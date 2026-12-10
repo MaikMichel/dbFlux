@@ -91,6 +91,24 @@
       color: var(--vscode-descriptionForeground);
       font-size: 0.9em;
     }
+    label.required::after {
+      content: " *";
+      color: var(--vscode-errorForeground, #f48771);
+    }
+    input.invalid {
+      border-color: var(--vscode-inputValidation-errorBorder, #be1100);
+    }
+    .field-error {
+      font-size: 0.85em;
+      color: var(--vscode-errorForeground, #f48771);
+      margin-left: 200px;
+      margin-top: -6px;
+      margin-bottom: 10px;
+    }
+    #save-result {
+      font-size: 0.9em;
+      color: var(--vscode-errorForeground, #f48771);
+    }
     .optional-tag {
       font-style: italic;
       font-size: 0.85em;
@@ -113,7 +131,7 @@
   <!-- ── Project Name ── -->
   <div class="form-row">
     <label for="projectName">Project Name</label>
-    <input type="text" id="projectName" value="{{projectName}}" placeholder="myproject">
+    <input type="text" id="projectName" value="{{projectName}}" placeholder="e.g. myproject" data-required>
   </div>
 
   <!-- ════════════════════════════════════
@@ -125,11 +143,11 @@
 
     <div class="form-row">
       <label for="dbTns">DB Connection</label>
-      <input type="text" id="dbTns" value="{{dbTns}}" placeholder="localhost:1521/XEPDB1">
+      <input type="text" id="dbTns" value="{{dbTns}}" placeholder="e.g. localhost:1521/XEPDB1" data-required>
     </div>
     <div class="form-row">
       <label for="dbAppUser">App User</label>
-      <input type="text" id="dbAppUser" value="{{dbAppUser}}" placeholder="myproject_depl">
+      <input type="text" id="dbAppUser" value="{{dbAppUser}}" placeholder="e.g. myproject_depl" data-required>
     </div>
     <div class="form-row">
       <label for="dbAppPwd">App Password</label>
@@ -137,7 +155,7 @@
     </div>
     <div class="form-row">
       <label for="dbAdminUser">Admin User</label>
-      <input type="text" id="dbAdminUser" value="{{dbAdminUser}}" placeholder="sys">
+      <input type="text" id="dbAdminUser" value="{{dbAdminUser}}" placeholder="e.g. sys">
     </div>
 
     <h2>Project Layout</h2>
@@ -154,7 +172,7 @@
 
     <div class="form-row">
       <label for="workspace">APEX Workspace</label>
-      <input type="text" id="workspace" value="{{workspace}}" placeholder="MYWORKSPACE">
+      <input type="text" id="workspace" value="{{workspace}}" placeholder="e.g. MYWORKSPACE">
     </div>
 
     <!-- App schema — hidden in FLEX mode -->
@@ -187,20 +205,20 @@
     <div class="form-row">
       <label for="restSqlUrl">REST SQL URL</label>
       <input type="text" id="restSqlUrl" value="{{restSqlUrl}}"
-             placeholder="https://host/ords/WORKSPACE/dbflow/deploy">
+             placeholder="e.g. https://host/ords/WORKSPACE/dbflow/deploy" data-required>
     </div>
     <div class="form-row">
       <label for="restOauthTokenUrl">OAuth Token URL</label>
       <input type="text" id="restOauthTokenUrl" value="{{restOauthTokenUrl}}"
-             placeholder="https://host/ords/oauth/token">
+             placeholder="e.g. https://host/ords/oauth/token" data-required>
     </div>
     <div class="form-row">
       <label for="restWorkspace">Workspace</label>
-      <input type="text" id="restWorkspace" value="{{restWorkspace}}" placeholder="MYWORKSPACE">
+      <input type="text" id="restWorkspace" value="{{restWorkspace}}" placeholder="e.g. MYWORKSPACE">
     </div>
     <div class="form-row">
       <label for="restAppSchema">App Schema</label>
-      <input type="text" id="restAppSchema" value="{{restAppSchema}}" placeholder="MYSCHEMA">
+      <input type="text" id="restAppSchema" value="{{restAppSchema}}" placeholder="e.g. MYSCHEMA">
     </div>
     <div class="form-row">
       <label for="restOauthBasicB64">OAuth Basic B64</label>
@@ -210,7 +228,7 @@
     <div class="form-row">
       <label for="restAppIdMap">App ID Map <span class="optional-tag">(optional)</span></label>
       <input type="text" id="restAppIdMap" value="{{restAppIdMap}}"
-             placeholder="100:MYAPP,200:OTHERAPP">
+             placeholder="e.g. 100:MYAPP,200:OTHERAPP">
     </div>
     <div class="hint">Format: APEX_APP_ID:REST_MODULE_NAME, comma-separated for multiple apps</div>
 
@@ -222,6 +240,7 @@
     <button class="secondary" id="btn-test" onclick="testConnection()"
             {{#unless connModeIsRest}}style="display:none"{{/unless}}>Test Connection</button>
     <span id="test-result"></span>
+    <span id="save-result"></span>
   </div>
 
   <script>
@@ -240,7 +259,48 @@
       document.getElementById('row-app-schema').style.display        = mode === 'FLEX'  ? 'none' : '';
     }
 
+    // Required fields are marked with data-required. Only visible fields are checked,
+    // so hidden sections (other connection mode, FLEX schemas) never block anything.
+    function validateField(input) {
+      const row = input.closest('.form-row');
+      const old = row.nextElementSibling;
+      if (old && old.classList.contains('field-error') && old.dataset.for === input.id) {
+        old.remove();
+      }
+      const missing = input.offsetParent !== null && input.value.trim() === '';
+      input.classList.toggle('invalid', missing);
+      if (missing) {
+        const err = document.createElement('div');
+        err.className = 'field-error';
+        err.dataset.for = input.id;
+        err.textContent = 'Required: this field is empty.';
+        row.after(err);
+      }
+      return !missing;
+    }
+
+    function validateRequired() {
+      let missing = 0;
+      document.querySelectorAll('input[data-required]').forEach(function(input) {
+        input.dataset.touched = '1';
+        if (!validateField(input)) { missing++; }
+      });
+      return missing;
+    }
+
+    document.querySelectorAll('input[data-required]').forEach(function(input) {
+      const label = document.querySelector('label[for="' + input.id + '"]');
+      if (label) { label.classList.add('required'); }
+      // validate once the user touched the field, then keep it in sync while typing
+      input.addEventListener('blur', function() { input.dataset.touched = '1'; validateField(input); });
+      input.addEventListener('input', function() { if (input.dataset.touched) { validateField(input); } });
+    });
+
     function save() {
+      const missing = validateRequired();
+      document.getElementById('save-result').textContent = missing
+        ? 'Saved, but ' + missing + ' required field' + (missing > 1 ? 's are' : ' is') + ' empty.'
+        : '';
       const mode = document.getElementById('connMode').value;
       const msg = {
         command: 'save',
