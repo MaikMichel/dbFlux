@@ -6,6 +6,7 @@ import { getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfo
 import { getRestServerInfo } from "../helper/RestApiUtils";
 import { LoggingService } from "../helper/LoggingService";
 import { getWorkspaceRootPath } from "../helper/utilities";
+import { createProjectFolders, hasProjectStructure, ProjectFolderType } from "../wizards/InitializeProjectWizard";
 
 const PWD_MASK = "••••••••";
 
@@ -125,10 +126,48 @@ export class DBFluxConfigPanel {
       }
     }
 
+    await this.offerProjectStructure(msg);
+
     const applied = await refreshActiveProjectInfos(context);
     const sel = await window.showInformationMessage(applied ? "dbFlux: Configuration saved and applied." : "dbFlux: Configuration saved.", "Reload Window");
     if (sel) {
       commands.executeCommand("workbench.action.reloadWindow");
+    }
+  }
+
+  /**
+   * Pure configuration changes must not touch the file tree. Only if the project
+   * folders do not exist yet (initialization), the user is offered to create them.
+   */
+  private async offerProjectStructure(msg: any, rootPath: string = getWorkspaceRootPath()): Promise<void> {
+    const projectName = (msg.projectName ?? "").toLowerCase();
+    if (!rootPath || !projectName || hasProjectStructure(rootPath)) {
+      return;
+    }
+
+    const restMode = msg.connMode === "REST";
+    const typeByMode: Record<string, ProjectFolderType> = {
+      SINGLE: "SingleSchema",
+      MULTI: "MultiSchema",
+      FLEX: "FlexSchema"
+    };
+    const projectType = typeByMode[msg.projectMode] ?? "SingleSchema";
+    const lower = (value?: string) => (value ?? "").toLowerCase() || undefined;
+
+    const sel = await window.showInformationMessage(
+      "dbFlux: The project folder structure does not exist yet. Create it now?",
+      "Create folders"
+    );
+    if (sel) {
+      createProjectFolders(rootPath, {
+        projectName,
+        projectType,
+        restMode,
+        appSchema:   lower(restMode ? msg.restAppSchema : msg.appSchema),
+        dataSchema:  lower(msg.dataSchema),
+        logicSchema: lower(msg.logicSchema)
+      });
+      window.showInformationMessage(`dbFlux: Folder structure for '${projectName}' created.`);
     }
   }
 

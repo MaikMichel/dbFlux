@@ -448,58 +448,11 @@ export async function initializeProjectWizard(context: ExtensionContext) {
 
   function createFolders(state: State) {
     if (workspace.workspaceFolders) {
-
-      const schemaDef:any = dbFolderDef;
-
-      const dataSchema = state.projectName + "_data";
-      const logicSchema = state.projectName + "_logic";
-      const appSchema = state.projectName + ((state.projectType.label !== "SingleSchema") ? "_app" : "");
-
-      const folderDef:any = {
-        ".hooks": {
-            pre: "",
-            post: ""
-        },
-        "apex" : "",
-        "db" : {
-          ".hooks": {
-            pre: "",
-            post: ""
-          },
-          ["_setup"]: state.connectionMode?.label === "REST"
-            ? { "rest-compile": "" }
-            : { users: "", workspaces: "" },
-          [dataSchema] : schemaDef,
-          [logicSchema] : schemaDef,
-          [appSchema] : schemaDef,
-          },
-        "reports": "",
-        "rest": {
-          "access": {
-            mapping: "",
-            roles: "",
-            privileges: ""
-          },
-          "modules": ""
-        },
-        "static": ""
-      };
-
-      if (state.projectType.label === "SingleSchema") {
-        delete folderDef.db[dataSchema];
-        delete folderDef.db[logicSchema];
-      } else if (state.projectType.label === "FlexSchema") {
-        delete folderDef.db[dataSchema];
-        delete folderDef.db[logicSchema];
-        delete folderDef.db[appSchema];
-
-        delete folderDef.rest.access;
-        delete folderDef.rest.modules;
-        folderDef.rest = "";
-
-      }
-
-      createDirectoryPath(folderDef, "/", workspace.workspaceFolders[0].uri.fsPath) ;
+      createProjectFolders(workspace.workspaceFolders[0].uri.fsPath, {
+        projectName: state.projectName,
+        projectType: state.projectType.label as ProjectFolderType,
+        restMode: state.connectionMode?.label === "REST"
+      });
     }
   }
 
@@ -687,6 +640,82 @@ export async function initializeProjectWizard(context: ExtensionContext) {
 
 
   window.showInformationMessage(`Application structure for '${state.projectName}' successfully created`);
+}
+
+export type ProjectFolderType = "SingleSchema" | "MultiSchema" | "FlexSchema";
+
+export interface IProjectFolderOptions {
+  projectName: string;
+  projectType: ProjectFolderType;
+  restMode?: boolean;
+  /** Overrides the schema folder names derived from projectName (e.g. when configured explicitly) */
+  appSchema?: string;
+  dataSchema?: string;
+  logicSchema?: string;
+}
+
+/**
+ * Checks if the file tree of a dbFlux project already exists.
+ * The `db` folder is the marker, because it is created by every project type.
+ */
+export function hasProjectStructure(rootPath: string): boolean {
+  return existsSync(path.join(rootPath, ConfigurationManager.getDBFolderName()));
+}
+
+/**
+ * Creates the folder structure of a project below rootPath. Existing folders are left untouched.
+ */
+export function createProjectFolders(rootPath: string, options: IProjectFolderOptions) {
+  const schemaDef: any = dbFolderDef;
+  const projectType = options.restMode ? "SingleSchema" : options.projectType; // REST forces SingleSchema
+
+  const dataSchema = options.dataSchema || options.projectName + "_data";
+  const logicSchema = options.logicSchema || options.projectName + "_logic";
+  const appSchema = options.appSchema || options.projectName + ((projectType !== "SingleSchema") ? "_app" : "");
+
+  const dbFolder = ConfigurationManager.getDBFolderName();
+  const folderDef: any = {
+    ".hooks": {
+      pre: "",
+      post: ""
+    },
+    "apex": "",
+    [dbFolder]: {
+      ".hooks": {
+        pre: "",
+        post: ""
+      },
+      ["_setup"]: options.restMode
+        ? { "rest-compile": "" }
+        : { users: "", workspaces: "" },
+      [dataSchema]: schemaDef,
+      [logicSchema]: schemaDef,
+      [appSchema]: schemaDef,
+    },
+    "reports": "",
+    "rest": {
+      "access": {
+        mapping: "",
+        roles: "",
+        privileges: ""
+      },
+      "modules": ""
+    },
+    "static": ""
+  };
+
+  if (projectType === "SingleSchema") {
+    delete folderDef[dbFolder][dataSchema];
+    delete folderDef[dbFolder][logicSchema];
+  } else if (projectType === "FlexSchema") {
+    delete folderDef[dbFolder][dataSchema];
+    delete folderDef[dbFolder][logicSchema];
+    delete folderDef[dbFolder][appSchema];
+
+    folderDef.rest = "";
+  }
+
+  createDirectoryPath(folderDef, "/", rootPath);
 }
 
 export async function getAvailableProjectTypes(): Promise<QuickPickItem[]> {
