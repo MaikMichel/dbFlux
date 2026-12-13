@@ -36,7 +36,7 @@ export interface State {
   defaulsModules:      string;           // api,test
 
   logtopath:           string;           // log to path
-  doNotClearSchemaOnInit: string;        // DO_NOT_CLEAR_SCHEMA_ON_INIT
+  clearSchemaOnInit: string;        // CLEAR_SCHEMA_ON_INIT
   envOnly:             string;           // YES | NO
   applyOnly:           string;           // YES | NO
 
@@ -129,7 +129,7 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
           "wiz_rest_app_id_map":       definition.state.restAppIdMap || "",
           "wiz_rest_oauth_basic_b64":  definition.state.restOauthBasicB64 || "",
           "wiz_rest_uses_oauth":       definition.state.restUsesOauth || "TRUE",
-          "wiz_do_not_clear_schema_on_init": definition.state.doNotClearSchemaOnInit || "NO",
+          "wiz_clear_schema_on_init": definition.state.clearSchemaOnInit || "NO",
           "env_only":                  definition.state.envOnly || "NO"
         },
       })
