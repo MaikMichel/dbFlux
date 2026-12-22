@@ -1,12 +1,13 @@
 
 
-import { commands, ExtensionContext, QuickPickItem, Range, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, Uri, ViewColumn, window, workspace } from "vscode";
+import { commands, ExtensionContext, QuickPickItem, Range, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, ViewColumn, window, workspace } from "vscode";
 import * as path from "path";
 import * as Handlebars from "handlebars";
 import { getPassword, getWorkingFile, getWorkspaceRootPath, matchRuleShort } from "../helper/utilities";
 import { AbstractBashTaskProvider, getDBSchemaFolders, getDBUserFromPath, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { TestTaskStore } from "../stores/TestTaskStore";
+import { TestMode, testRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 
@@ -19,7 +20,7 @@ import { refuseInRestMode } from "../helper/RestModeGuard";
 const which = require('which');
 
 interface TestTaskDefinition extends TaskDefinition {
-  name: string;
+  name: TestMode;
   runner: ISQLTestInfos;
 }
 
@@ -35,12 +36,9 @@ interface ISQLTestInfos extends IBashInfos {
 export class TestTaskProvider extends AbstractBashTaskProvider implements TaskProvider {
   static dbFluxType: string = "dbFlux";
 
-  constructor(context: ExtensionContext, private mode:string){
-    super(context);
-  };
-
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getTestTasks();
+    const request = testRequest.take();
+    return request ? this.getTestTasks(request.mode) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -48,17 +46,17 @@ export class TestTaskProvider extends AbstractBashTaskProvider implements TaskPr
   }
 
 
-  async getTestTasks(): Promise<Task[]> {
+  async getTestTasks(mode: TestMode): Promise<Task[]> {
     const result: Task[] = [];
 
     const runTask: ISQLTestInfos = await this.prepTestInfos();
 
-    result.push(this.createTestTask(this.createTestTaskDefinition(this.mode, runTask)));
+    result.push(this.createTestTask(this.createTestTaskDefinition(mode, runTask)));
 
     return Promise.resolve(result);
   }
 
-  createTestTaskDefinition(name: string, runner: ISQLTestInfos): TestTaskDefinition {
+  createTestTaskDefinition(name: TestMode, runner: ISQLTestInfos): TestTaskDefinition {
     return {
       type: TestTaskProvider.dbFluxType,
       name,
@@ -67,6 +65,7 @@ export class TestTaskProvider extends AbstractBashTaskProvider implements TaskPr
   }
 
   createTestTask(definition: TestTaskDefinition): Task {
+    const mode = definition.name;
     const _task = new Task(
       definition,
       TaskScope.Workspace,
@@ -78,9 +77,9 @@ export class TestTaskProvider extends AbstractBashTaskProvider implements TaskPr
           DBFLOW_DBTNS:      definition.runner.connectionTns,
           DBFLOW_DBPASS:     definition.runner.connectionPass,
           DBFLOW_DBPASSES:   definition.runner.connectionPasses.join("°"),
-          DBFLOW_FILE2TEST:  this.mode === "executeTests" ? "" : definition.runner.fileToTest,
-          DBFLOW_METHOD2TEST: this.mode === "executeTests" || this.mode === "executeTestPackageWithCodeCoverage" ? "" : definition.runner.methodToTest.length > 0 ? "."+definition.runner.methodToTest : "",
-          DBFLOW_TARGET2COVER: this.mode === "executeTests" || this.mode !== "executeTestPackageWithCodeCoverage" ? "" : definition.runner.targetToCover.length > 0 ? definition.runner.targetToCover : "",
+          DBFLOW_FILE2TEST:  mode === "executeTests" ? "" : definition.runner.fileToTest,
+          DBFLOW_METHOD2TEST: mode === "executeTests" || mode === "executeTestPackageWithCodeCoverage" ? "" : definition.runner.methodToTest.length > 0 ? "."+definition.runner.methodToTest : "",
+          DBFLOW_TARGET2COVER: mode === "executeTests" || mode !== "executeTestPackageWithCodeCoverage" ? "" : definition.runner.targetToCover.length > 0 ? definition.runner.targetToCover : "",
           DBFLOW_TESTOUTPUT:  ConfigurationManager.getTestOutputFormat()
         }
       })
@@ -164,8 +163,7 @@ export function registerExecuteTestPackageCommand(projectInfos: IProjectInfos, c
             TestTaskStore.getInstance().fileName = fileName;
             TestTaskStore.getInstance().selectedMethod = methodName;
 
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new TestTaskProvider(context, "executeTestPackage")));
-            commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: executeTestPackage");
+            testRequest.run({ mode: "executeTestPackage" });
           }).catch(() => {
             window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
           });
@@ -204,8 +202,7 @@ export function registerExecuteTestPackageCommandWithCodeCoverage(projectInfos: 
             TestTaskStore.getInstance().targetPackage = (await getTargetPackages())?.join('|');
 
             if (TestTaskStore.getInstance().targetPackage) {
-              context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new TestTaskProvider(context, "executeTestPackageWithCodeCoverage")));
-              commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: executeTestPackageWithCodeCoverage");
+              testRequest.run({ mode: "executeTestPackageWithCodeCoverage" });
             }
           }).catch((e:any) => {
             window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path! ${e}`);
@@ -252,8 +249,7 @@ export function registerExecuteTestsTaskCommand(projectInfos: IProjectInfos, con
 
         if (schemaSelected) {
           which(ConfigurationManager.getCliToUseForCompilation()).then(async () => {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new TestTaskProvider(context, "executeTests")));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: executeTests");
+            await testRequest.run({ mode: "executeTests" });
           }).catch((error: any) => {
             LoggingService.logError(error, error);
             window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);

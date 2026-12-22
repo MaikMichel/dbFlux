@@ -34,6 +34,8 @@ Press **F5** in VS Code to launch the extension host (uses the `watch` task auto
 
 All functionality is exposed as VS Code tasks of type `dbFlux`. Each feature has a provider that extends `AbstractBashTaskProvider`, builds a `ShellExecution` pointing to a shell script in `dist/shell/`, and passes configuration as `DBFLOW_*` environment variables.
 
+Every provider type is registered once at activation (`registerTaskProviders` in `src/provider/TaskProviders.ts`). A command never calls `tasks.registerTaskProvider`: it calls `run(...)` on the run request of its provider type (`src/stores/TaskRunRequest.ts`), which runs the task the request is named after. The provider takes the request in `provideTasks` and returns no task without one. Values that are read after the task ends (e.g. `TestTaskStore.selectedSchemas` for the test report) stay in their store.
+
 Critical providers:
 - `CompileTaskProvider` → `deploy.sh` or `rest_compile.sh` (PL/SQL compile / REST upload)
 - `ExportTaskProvider` → `export_app.sh` (APEX export)
@@ -66,7 +68,9 @@ Connection modes:
 
 ### Stores (Singleton session state)
 
-`src/stores/` holds singletons that cache state across task invocations: selected schemas, APEX app IDs, and passwords. Passwords entered during a session are kept in `CompileTaskStore.appPwd` / `adminPwd` until explicitly reset via `dbFlux.resetPassword`.
+`src/stores/` holds singletons that cache state across task invocations: selected schemas and passwords. Passwords entered during a session are kept in `CompileTaskStore.appPwd` / `adminPwd` until explicitly reset via `dbFlux.resetPassword`.
+
+`src/stores/TaskRunRequest.ts` is the exception: one run request per provider type, holding the arguments of a single task run, taken by the provider and dropped when the run ends (see Task Provider Pattern).
 
 ### Wizards
 

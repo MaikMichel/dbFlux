@@ -2,6 +2,10 @@ import * as assert from 'assert';
 import * as vscode from 'vscode';
 import { ViewFileDecorationProvider } from '../../../provider/ViewFileDecorationProvider';
 import { DBLockTreeView } from '../../../ui/DBLockTreeView';
+import { ConfigurationManager } from '../../../helper/ConfigurationManager';
+import { dbFlowSqlnetSingle } from '../../helpers/fixtureProjects';
+import { captureTaskProviders, providerTypes } from '../../helpers/taskProviders';
+import { clearTestWorkspace, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // Issue #42: "Reload dbFlux" fails when dbLock is enabled
 suite('Reload dbFlux', () => {
@@ -60,6 +64,46 @@ suite('Reload dbFlux', () => {
       for (const cmd of globalCommands) {
         assert.ok(registered.includes(cmd), `reload ${i + 1}: ${cmd} must be registered`);
       }
+    }
+  });
+
+  // Issue #54 (the test deferred from #42): activate() reaches the dbLock branch with a project in the workspace
+  test('with a dbFlow project and dbLock enabled, "Reload dbFlux" runs twice and keeps one task provider per type', async () => {
+    const ext = vscode.extensions.getExtension('MaikMichel.dbflow');
+    assert.ok(ext, 'extension must be present');
+    await ext.activate();
+
+    const originals = {
+      isDBLockEnabled: ConfigurationManager.isDBLockEnabled,
+      showErrorMessage: vscode.window.showErrorMessage,
+    };
+    const errors: string[] = [];
+    const capture = captureTaskProviders();
+    writeProjectFiles(testWorkspaceRoot(), dbFlowSqlnetSingle());
+    (ConfigurationManager as any).isDBLockEnabled = () => true;
+    (vscode.window as any).showErrorMessage = async (msg: string) => { errors.push(msg); return undefined; };
+
+    try {
+      for (let i = 0; i < 2; i++) {
+        await vscode.commands.executeCommand('dbFlux.reloadExtension');
+
+        assert.deepStrictEqual(errors.filter(e => e.startsWith('dbFlux: Reload failed')), [], `reload ${i + 1}`);
+        const registered = await vscode.commands.getCommands(true);
+        for (const cmd of [...dbLockCommands, 'dbFlux.lockCurrentFile', 'dbFlux.unlockCurrentFile', 'dbFlux.refreshLockedFiles', 'dbFlux.compileFile', 'dbFlux.addFeatureSet']) {
+          assert.ok(registered.includes(cmd), `reload ${i + 1}: ${cmd} must be registered`);
+        }
+        assert.deepStrictEqual(capture.live().map(r => r.provider.constructor.name).sort(), providerTypes, `reload ${i + 1}: one task provider per type`);
+      }
+      // activate refreshes the dbLock tree 100 ms later; without a dbLock URL that shows an error,
+      // which must land here and not in the next test
+      await new Promise(resolve => setTimeout(resolve, 500));
+    } finally {
+      capture.restore();
+      (ConfigurationManager as any).isDBLockEnabled = originals.isDBLockEnabled;
+      (vscode.window as any).showErrorMessage = originals.showErrorMessage;
+      clearTestWorkspace();
+      // back to the empty workspace the other tests expect
+      await vscode.commands.executeCommand('dbFlux.reloadExtension');
     }
   });
 });

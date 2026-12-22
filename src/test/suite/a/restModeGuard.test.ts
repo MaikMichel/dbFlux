@@ -13,6 +13,7 @@ import { registerConvert2dbFLow } from '../../../provider/ConvertToDBFlow';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import * as utilities from '../../../helper/utilities';
 import { ConfigurationManager } from '../../../helper/ConfigurationManager';
+import { waitUntil } from '../../helpers/testProject';
 
 // the workspace folder the test host has open (see runTest.ts)
 function openWorkspaceRoot(): string {
@@ -248,13 +249,7 @@ suite('REST mode guard', () => {
 		}
 
 		// the handlers start their task after an un-awaited CLI check, so wait for it
-		async function waitFor(condition: () => boolean, what: string) {
-			const end = Date.now() + 5000;
-			while (!condition() && Date.now() < end) {
-				await new Promise(resolve => setTimeout(resolve, 20));
-			}
-			assert.ok(condition(), `${what} (warnings: ${JSON.stringify(warnings)}, errors: ${JSON.stringify(errors)})`);
-		}
+		const waitFor = (condition: () => boolean, what: string) => waitUntil(condition, () => `${what} (warnings: ${JSON.stringify(warnings)}, errors: ${JSON.stringify(errors)})`);
 
 		// the files and folders the SQLNET paths read: schema folders of the opened workspace,
 		// the working file and the package folder below the stubbed workspace root
@@ -278,7 +273,8 @@ suite('REST mode guard', () => {
 				await handler!();
 				await waitFor(() => runTasks === 1, 'one task started');
 				assertNotRefused();
-				assert.strictEqual(taskProviders, 1, 'one task provider registered');
+				// #54: the providers are registered once at activation, the command only submits a run request
+				assert.strictEqual(taskProviders, 0, 'the command registers no task provider');
 				assert.deepStrictEqual(errors, []);
 			});
 		}
@@ -324,7 +320,7 @@ suite('REST mode guard', () => {
 		});
 
 		test('Convert Project to dbFlow: REST refuses without writing files', async () => {
-			registerConvert2dbFLow(createProjectInfos('REST'), 'dbFlux.convert.to.dbFlow', fakeContext());
+			registerConvert2dbFLow(createProjectInfos('REST'), 'dbFlux.convert.to.dbFlow');
 			await handler!();
 			assertRefused();
 			assert.ok(!fs.existsSync(path.join(tmpDir, 'build.env')));
@@ -332,12 +328,12 @@ suite('REST mode guard', () => {
 		});
 
 		test('Convert Project to dbFlow: SQLNET builds the task', async () => {
-			registerConvert2dbFLow(createProjectInfos('SQLNET'), 'dbFlux.convert.to.dbFlow', fakeContext());
+			registerConvert2dbFLow(createProjectInfos('SQLNET'), 'dbFlux.convert.to.dbFlow');
 			await handler!();
 			assertNotRefused();
 			assert.ok(fs.existsSync(path.join(tmpDir, 'build.env')));
 			assert.ok(fs.existsSync(path.join(tmpDir, 'apply.env')));
-			assert.strictEqual(taskProviders, 1);
+			assert.strictEqual(taskProviders, 0, 'the command registers no task provider');
 			assert.strictEqual(runTasks, 1);
 		});
 	});

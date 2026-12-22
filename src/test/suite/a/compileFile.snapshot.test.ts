@@ -1,6 +1,7 @@
 import * as assert from 'assert';
 
 import { CompileTaskProvider } from '../../../provider/CompileTaskProvider';
+import { compileFileRequest } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot } from '../../helpers/environmentSnapshot';
 import { dbFlowRest, dbFlowSqlnetSingle, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
@@ -23,7 +24,8 @@ suite('Level A: Compile current File environment snapshots', () => {
 		const root = testWorkspaceRoot();
 		writeProjectFiles(root, files);
 		await openInEditor(root, packageSpecPath);
-		const tasks = await new CompileTaskProvider(fakeContext()).getCompileTasks();
+		compileFileRequest.submit({ onlyTrigger: false });
+		const tasks = await new CompileTaskProvider(fakeContext()).provideTasks() ?? [];
 		assert.strictEqual(tasks.length, 1);
 		return { root, task: tasks[0] };
 	}

@@ -3,7 +3,8 @@ import * as path from "path";
 
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, Uri, window, workspace } from "vscode";
+import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
+import { exportCurrentPluginFileRequest, exportPluginFilesRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { getActiveFileUri, getRelativePartsFromFile, getWorkingFile, getWorkspaceRootPath, ltrim, matchRuleShort } from "../helper/utilities";
@@ -30,7 +31,8 @@ export class ExportPluingFilesProvider extends AbstractBashTaskProvider implemen
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExportPluginFilesTask();
+    const request = exportPluginFilesRequest.take();
+    return request ? this.getExportPluginFilesTask(request.pluginFolder) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -38,15 +40,9 @@ export class ExportPluingFilesProvider extends AbstractBashTaskProvider implemen
   }
 
 
-  async getExportPluginFilesTask(): Promise<Task[]> {
-    const result: Task[] = [];
-
-    if (ExportTaskStore.getInstance().expPlugin) {
-      const runTask: ISQLExportInfos = await this.prepExportInfos(ExportTaskStore.getInstance().expPlugin);
-      result.push(this.createExpTask(this.createExpTaskDefinition("exportPluginFiles", runTask)));
-    }
-
-    return Promise.resolve(result);
+  async getExportPluginFilesTask(pluginFolder: string): Promise<Task[]> {
+    const runTask: ISQLExportInfos = await this.prepExportInfos(pluginFolder);
+    return [this.createExpTask(this.createExpTaskDefinition("exportPluginFiles", runTask))];
   }
 
   createExpTaskDefinition(name: string, runner: ISQLExportInfos): ExportTaskDefinition {
@@ -116,7 +112,7 @@ export class ExportPluingFilesProvider extends AbstractBashTaskProvider implemen
 }
 
 
-export function registerExportPluginFilesCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
+export function registerExportPluginFilesCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.exportPluginFiles", async () => {
 
     if (projectInfos.isValid) {
@@ -130,12 +126,10 @@ export function registerExportPluginFilesCommand(projectInfos: IProjectInfos, co
           : which(ConfigurationManager.getCliToUseForCompilation());
 
         cliCheck.then(async () => {
-          ExportTaskStore.getInstance().expPlugin = await ExportTaskStore.getInstance().getAppPlugID(projectInfos, false);
+          const pluginFolder = await ExportTaskStore.getInstance().getAppPlugID(projectInfos, false);
 
-
-          if (ExportTaskStore.getInstance().expPlugin !== undefined) {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportPluingFilesProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportPluginFiles");
+          if (pluginFolder !== undefined) {
+            await exportPluginFilesRequest.run({ pluginFolder });
           } else {
             window.setStatusBarMessage('dbFlux: No Application found or selected', 2000);
           }
@@ -156,7 +150,7 @@ export class ExportCurrentPluginFileProvider extends AbstractBashTaskProvider im
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExportObjectTask();
+    return exportCurrentPluginFileRequest.take() ? this.getExportObjectTask() : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -275,8 +269,7 @@ export function registerExportCurrentPluginFileCommand(projectInfos: IProjectInf
             : which(ConfigurationManager.getCliToUseForCompilation());
 
           cliCheck.then(async () => {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportCurrentPluginFileProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportCurrentPluginFile");
+            await exportCurrentPluginFileRequest.run({});
           }).catch(() => {
             window.showErrorMessage('dbFlux: No executable "sql" found on path!');
           });

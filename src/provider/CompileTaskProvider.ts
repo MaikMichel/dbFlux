@@ -6,14 +6,14 @@ import { ConfigurationManager, focusProblemPanel } from "../helper/Configuration
 import { getActiveFileUri, getApplicationIdFromApexPath, getPassword, getStaticReference, getWorkingFile, getWorkspaceRootPath, matchRuleShort, rtrim } from "../helper/utilities";
 import { AbstractBashTaskProvider, buildConnectionUser, getDBSchemaFolders, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { CompileTaskStore, setAdminPassword, setAdminUserName, setAppPassword } from "../stores/CompileTaskStore";
-import { commands, ExtensionContext, QuickPickItem, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, Uri, window, workspace } from "vscode";
+import { commands, ExtensionContext, QuickPickItem, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { Terserer } from "../templaters/Terserer";
 import { Uglifyer } from "../templaters/Uglifyer";
 import { SimpleUploader } from "../templaters/SimpleUploader";
 import { ReportTemplater } from "../templaters/ReportTemplater";
 import fetch from "node-fetch";
 
-import { CompileSchemasProvider } from "./CompileSchemasProvider";
+import { compileFileRequest, compileSchemasRequest } from "../stores/TaskRunRequest";
 import { homedir } from "os";
 import { LoggingService } from "../helper/LoggingService";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
@@ -51,28 +51,22 @@ interface ICompileInfos extends IBashInfos {
 
 
 export class CompileTaskProvider extends AbstractBashTaskProvider implements TaskProvider {
-  onlyTrigger: boolean = false;
-
-  constructor(context: ExtensionContext, onlyTrigger: boolean = false) {
-    super(context);
-    this.onlyTrigger = onlyTrigger;
-  }
-
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getCompileTasks();
+    const request = compileFileRequest.take();
+    return request ? this.getCompileTasks(request.onlyTrigger) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
     return task;
   }
 
-  async getCompileTasks(): Promise<Task[]> {
+  async getCompileTasks(onlyTrigger: boolean): Promise<Task[]> {
     const result: Task[] = [];
 
     const compileTask: ICompileInfos = await this.prepCompInfos();
 
     if (compileTask.activeFile) {
-      result.push(this.createOraTask(this.createOraTaskDefinition("compileFile", compileTask)));
+      result.push(this.createOraTask(this.createOraTaskDefinition("compileFile", compileTask), onlyTrigger));
     }
 
     return Promise.resolve(result);
@@ -86,7 +80,7 @@ export class CompileTaskProvider extends AbstractBashTaskProvider implements Tas
     };
   }
 
-  createOraTask(definition: OraTaskDefinition): Task {
+  createOraTask(definition: OraTaskDefinition, onlyTrigger: boolean): Task {
     const _task = new Task(
       definition,
       TaskScope.Workspace,
@@ -104,7 +98,7 @@ export class CompileTaskProvider extends AbstractBashTaskProvider implements Tas
           DBFLOW_ENABLE_WARNINGS:   definition.runner.enableWarnings,
           DBFLOW_ADDITIONAL_OUTPUT: definition.runner.additionalOutput,
 
-          DBFLOW_TRIGGER_ONLY:      this.onlyTrigger?"YES":"NO",
+          DBFLOW_TRIGGER_ONLY:      onlyTrigger?"YES":"NO",
           DBFLOW_CONN_RUNS:         definition.runner.trgRunsConn,
           DBFLOW_FILE_RUNS:         definition.runner.trgRunsFile,
 
@@ -267,8 +261,7 @@ export function registerCompileSchemasCommand(projectInfos: IProjectInfos, conte
               : which(ConfigurationManager.getCliToUseForCompilation());
 
             cliCheck.then(async () => {
-              context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new CompileSchemasProvider(context, "compileSchemas", compileOption.label)));
-              await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileSchemas");
+              await compileSchemasRequest.run({ compileOption: compileOption.label });
             }).catch(() => {
               window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
             });
@@ -369,8 +362,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
           if (compilable) {
             LoggingService.logDebug(`File is not locked, try to check if we can compile`);
 
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new CompileTaskProvider(context, commandKey !== 'dbFlux.compileFile')));
-
+            const runCompileTask = () => compileFileRequest.run({ onlyTrigger: commandKey !== 'dbFlux.compileFile' });
 
             LoggingService.logDebug(`Evaluate`, {
                 "extensionAllowed": extensionAllowed.map(ext => ext.toLowerCase()).includes(fileExtension.toLowerCase()),
@@ -413,7 +405,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               }
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile"`);
-              commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+              runCompileTask();
 
               // when configured, the problem panel will be focused
               focusProblemPanel();
@@ -426,7 +418,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               const success = await tersered.genFile();
               if (success) {
                 LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
-                commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+                runCompileTask();
               } else {
                 LoggingService.logError("dbFlux/terser: " + tersered.getLastErrorMessage());
                 window.showErrorMessage("dbFlux/terser: " + tersered.getLastErrorMessage());
@@ -439,7 +431,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               uglifyer.genFile();
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
-              commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+              runCompileTask();
             } else if (insideStatics) {
               LoggingService.logDebug(`We are inside statics an there not in inside "css,js"`);
 
@@ -448,7 +440,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               simpleUploader.genFile(fileName);
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
-              commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+              runCompileTask();
             } else if (insidePlugins && ['js'].includes(fileExtension.toLowerCase())) {
               LoggingService.logDebug(`We are plugins plugin an there inside "js", so just call Terserer to minify JavaScript`);
 
@@ -457,7 +449,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               const success = await tersered.genFile(true);
               if (success) {
                 LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
-                commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+                runCompileTask();
               } else {
                 LoggingService.logError("dbFlux/terser: " + tersered.getLastErrorMessage());
                 window.showErrorMessage("dbFlux/terser: " + tersered.getLastErrorMessage());
@@ -470,7 +462,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               uglifyer.genFile(true);
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
-              commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+              runCompileTask();
             } else if (insidePlugins) {
               LoggingService.logDebug(`We are inside plugins an there not in inside "css,js"`);
 
@@ -479,7 +471,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               simpleUploader.genFile(fileName, true);
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
-              commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+              runCompileTask();
             } else if (insideReports && !extensionAllowed.map(ext => ext.toLowerCase()).includes(fileExtension.toLowerCase())) {
               LoggingService.logDebug(`We are inside reports, let's try to search for a template`);
 
@@ -509,7 +501,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               const schemaSelected: boolean = (scheme !== undefined) || await selectSchema(dbSchemaFolders);
               if (schemaSelected) {
                 LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run selected file`);
-                commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
+                runCompileTask();
               }
             } else {
               LoggingService.logWarning(`Current filetype or location is not supported by dbFlux ...`);

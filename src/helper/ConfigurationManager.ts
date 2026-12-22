@@ -1,4 +1,4 @@
-import { commands, ExtensionContext, languages, Uri, ViewColumn, window, workspace } from "vscode";
+import { commands, Disposable, ExtensionContext, languages, Uri, ViewColumn, window, workspace } from "vscode";
 import { LoggingService } from "./LoggingService";
 import { getWorkspaceRootPath, showInformationProgress } from "./utilities";
 
@@ -170,26 +170,40 @@ export async function rmDBFluxConfig(context:ExtensionContext) {
   await commands.executeCommand("dbFlux.reloadExtension");
 }
 
-export function focusProblemPanel() {
+// the diagnostics listener of the last compile that has not fired yet
+let pendingProblemListener: Disposable | undefined;
+
+// Focuses the problem panel when the compile reports diagnostics for the active file.
+// The listener is disposed when it fires, after timeoutMs, or when the next compile starts waiting.
+export function focusProblemPanel(timeoutMs: number = 2 * 60 * 1000) {
+  pendingProblemListener?.dispose();
+  pendingProblemListener = undefined;
+
   if (ConfigurationManager.getFocusProblemPanelWhenExists()) {
-    const myEvent = languages.onDidChangeDiagnostics(event => {
+    const listener = languages.onDidChangeDiagnostics(event => {
       const myUri = window.activeTextEditor?.document.uri;
       if (myUri) {
-        let matched = false;
-        for (const euri of event.uris) {
-          if (euri.path === myUri?.path) {
-            matched = true;
-          }
-        }
-
+        const matched = event.uris.some(euri => euri.path === myUri.path);
         const diagnostics = languages.getDiagnostics(myUri);
         if (matched && diagnostics && diagnostics.length > 0) {
           commands.executeCommand("workbench.action.problems.focus");
-          myEvent.dispose();
+          stopWaiting.dispose();
         }
       }
-
     });
 
+    const timer = setTimeout(() => stopWaiting.dispose(), timeoutMs);
+    let disposed = false;
+    const stopWaiting = new Disposable(() => {
+      if (!disposed) {
+        disposed = true;
+        clearTimeout(timer);
+        listener.dispose();
+        if (pendingProblemListener === stopWaiting) {
+          pendingProblemListener = undefined;
+        }
+      }
+    });
+    pendingProblemListener = stopWaiting;
   }
 }

@@ -3,7 +3,8 @@ import * as path from "path";
 
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, window, workspace } from "vscode";
+import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, window, workspace } from "vscode";
+import { removeStaticFileRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { getActiveFileUri, getRelativePartsFromFile, getWorkingFile, getWorkspaceRootPath, ltrim, matchRuleShort } from "../helper/utilities";
@@ -30,7 +31,7 @@ export class RemoveStaticFileProvider extends AbstractBashTaskProvider implement
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getRemoveObjectTask();
+    return removeStaticFileRequest.take() ? this.getRemoveObjectTask() : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -145,8 +146,7 @@ export function registerRemoveCurrentStaticFileCommand(projectInfos: IProjectInf
             : which(ConfigurationManager.getCliToUseForCompilation());
 
           cliCheck.then(async () => {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new RemoveStaticFileProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: removeCurrentStaticFile");
+            await removeStaticFileRequest.run({});
           }).catch(() => {
             window.showErrorMessage('dbFlux: No executable "sql" found on path!');
           });
