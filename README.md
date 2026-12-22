@@ -54,6 +54,7 @@ Using this extension enables you to develop Oracle Database and APEX application
 
 - **dbFlux** is based on VSCode Tasks/Build System and uses bash commands under the hood to speek to your SQLcli (SQLPlus and/or SQLcl). So on Windows you have to use Git-Bash or similar to have a *`bash`* execuable in path available
 - **dbFlux** uses *`SQLcl`* to export Oracle APEX Applications and ORDS Moduls. So you have to have sql in path availably. Optionally you have the possibility to use *`SQLPlus`* as your standard SQLcli. This has the advantage that building or compiling the files for the database is much faster than using sqlcl, because no Java VM has to be started.
+- The snippets shipped with **dbFlux** (e.g. `dbf.tbl.*` and the object-type snippets) are registered for the language `plsql`. VS Code itself doesn't know this language, so install an extension that provides it, for example [PL/SQL](https://marketplace.visualstudio.com/items?itemName=xyz.plsql-language) (`xyz.plsql-language`). Without it, the snippets are not available.
 
 ## A bit of theory
 ### Project Configuration
@@ -70,6 +71,17 @@ Using this extension enables you to develop Oracle Database and APEX application
 The Mode which dbFlux is using, will be display inside the statusbar with a little database icon in front. By Clicking on this item the configuration files will be opened or the configuration will be printed to the output panel when mode is dbFlux.
 
 ![Toolbar show dbFlux-Mode](images/doc_toolbar_dbflux_mode.png)
+
+### REST connection mode
+
+Besides a SQL*Net connection (`SQLNET`), a project can connect through ORDS (`REST`, using the server side rest_compile package). REST projects are always SingleSchema. The following commands need a SQL*Net connection, so they are hidden in REST projects and refuse to run when called anyway (keybinding or `executeCommand`):
+
+- `dbFlux: Execute utPLSQL tests`, `Execute utPLSQL test with current Package` and `Execute utPLSQL code coverage for current Package`
+- `dbFlux: Run SQLcl` and `dbFlux: Run SQL+`
+- `dbFlux: Run trigger for current File` (custom trigger runs and calls)
+- `dbFlux: Enable FlexMode`
+- `dbFlux: Convert Project to dbFlow - Project`
+- `dbFlux: Compile current File` for files in `db/_setup` (they need the admin connection)
 
 
 ### Project Structure  [#](#features 'Jumpt back to Features')

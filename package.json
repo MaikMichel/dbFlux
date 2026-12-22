@@ -32,8 +32,7 @@
 	],
 	"activationEvents": [
 		"workspaceContains:build.env",
-		"onStartupFinished",
-		""
+		"onStartupFinished"
 	],
 	"main": "./out/extension.js",
 	"contributes": {
@@ -398,7 +397,7 @@
 				"command": "dbFlux.runTriggerForCurrentFile",
 				"title": "Run trigger for current File",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject"
+				"enablement": "inDbFlowProject && !isRestMode"
 			},
 			{
 				"command": "dbFlux.compileSchemas",
@@ -458,7 +457,7 @@
 				"command": "dbFlux.enableFlexMode",
 				"title": "Enable FlexMode",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && !isDbFlowFlexMode"
+				"enablement": "inDbFlowProject && !isRestMode && !isDbFlowFlexMode"
 			},
 			{
 				"command": "dbFlux.addStaticFolder",
@@ -530,19 +529,19 @@
 				"command": "dbFlux.executeTests",
 				"title": "Execute utPLSQL tests",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject"
+				"enablement": "inDbFlowProject && !isRestMode"
 			},
 			{
 				"command": "dbFlux.executeTestPackage",
 				"title": "Execute utPLSQL test with current Package",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && isInTestDir"
+				"enablement": "inDbFlowProject && !isRestMode && isInTestDir"
 			},
 			{
 				"command": "dbFlux.executeTestPackageWithCodeCoverage",
 				"title": "Execute utPLSQL code coverage for current Package",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && isInTestDir"
+				"enablement": "inDbFlowProject && !isRestMode && isInTestDir"
 			},
 			{
 				"command": "dbFlux.resetPassword",
@@ -608,19 +607,19 @@
 				"command": "dbFlux.run.SQLcl",
 				"title": "Run SQLcl",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject"
+				"enablement": "inDbFlowProject && !isRestMode"
 			},
 			{
 				"command": "dbFlux.run.SQLplus",
 				"title": "Run SQL+",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject"
+				"enablement": "inDbFlowProject && !isRestMode"
 			},
 			{
 				"command": "dbFlux.convert.to.dbFlow",
 				"title": "Convert Project to dbFlow - Project",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && isDBFluxMode"
+				"enablement": "inDbFlowProject && !isRestMode && isDBFluxMode"
 			},
 			{
 				"command": "dbFlux.reloadExtension",
@@ -992,7 +991,8 @@
 		"lint": "eslint src --ext ts",
 		"lint:fix": "eslint src --ext ts --fix",
 		"test": "node ./out/test/runTest.js",
-		"vscode:prepublish": "npm run -S esbuild-base -- --minify",
+		"test:update-snapshots": "npm run pretest && DBFLUX_UPDATE_SNAPSHOTS=1 node ./out/test/runTest.js",
+		"vscode:prepublish": "node -e \"require('fs').rmSync('out', {recursive: true, force: true})\" && npm run compile",
 		"esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=out/main.js --external:vscode --format=cjs --platform=node",
 		"esbuild": "npm run -S esbuild-base -- --sourcemap",
 		"esbuild-watch": "npm run -S esbuild-base -- --sourcemap --watch",
@@ -1003,7 +1003,9 @@
 		"@types/fs-extra": "^11.0.4",
 		"@types/mocha": "^10.0.10",
 		"@types/node": "^25.9.5",
+		"@types/node-fetch": "^2.6.2",
 		"@types/vscode": "^1.120.0",
+		"@types/xml2js": "^0.4.11",
 		"@typescript-eslint/eslint-plugin": "^8.70.0",
 		"@typescript-eslint/parser": "^8.70.0",
 		"@vscode/test-electron": "^2.5.2",
@@ -1020,8 +1022,6 @@
 		"serialize-javascript": "^7.0.5"
 	},
 	"dependencies": {
-		"@types/node-fetch": "^2.6.2",
-		"@types/xml2js": "^0.4.11",
 		"ansi-to-html": "^0.7.2",
 		"dotenv": "^17.4.2",
 		"fs-extra": "^11.3.5",

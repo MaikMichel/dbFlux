@@ -1,0 +1,3 @@
+ERROR PLS-00103 db/demo/sources/packages/demo_pkg.pks:3:5 Encountered the symbol "END" when expecting one of the following: := . ( @ % ;
+------------------------------------------------------------------------------------
+due to a bug (#170898) in VSCode there are no multiline error messages at the moment

@@ -1,0 +1,6 @@
+{
+  "success": false,
+  "error": "Unauthorized",
+  "status": 401,
+  "message": "Invalid or missing x-dbflow-token header"
+}

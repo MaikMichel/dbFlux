@@ -254,7 +254,7 @@ else
 
     for i in "${!connection[@]}"; do
       printf "${CLR_LBLUE}Write Method: ${methods[$i]} to File: ${tfiles[$i]}${NC}\n"
-      ${DBFLOW_SQLCLI} -s -l ${connection[$i]} << EOF > "${tfiles[$i]}"
+      ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF > "${tfiles[$i]}"
       $(
         for call_setting in "${call_settings[@]}"
         do
@@ -292,7 +292,7 @@ EOF
 
       # run file
       printf "${CLR_LBLUE}Running File: ${tfiles[$i]}${NC}\n"
-      ${DBFLOW_SQLCLI} -s -l ${connection[$i]} << EOF
+      ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
         for element in "${settings[@]}"
         do
@@ -318,7 +318,7 @@ EOF
 
     for i in "${!connection[@]}"; do
       # echo "Conn $i: ${connection[$i]}}"
-      ${DBFLOW_SQLCLI} -s -l ${connection[$i]} << EOF
+      ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
         for element in "${settings[@]}"
         do

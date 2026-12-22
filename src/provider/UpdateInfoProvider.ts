@@ -1,13 +1,9 @@
-import { join, posix } from "path";
-import { commands, extensions, Uri, window, workspace } from "vscode";
+import { existsSync } from "fs";
+import { join } from "path";
+import { commands, ExtensionContext, Uri, window } from "vscode";
 
-const DBFLUX_EXT_ID = "MaikMichel.dbFlow";
-const USER_CONFIG_FILE_NAME = 'user.dbFlux.config.json';
-
-
-type VersionConfig = {
-  changelog?: { lastversion?: string };
-};
+// globalState key holding the version that was active on the last start
+const LAST_VERSION_KEY = 'dbFlux_changelog_lastversion';
 
 type PackageJSON = {
   version: string;
@@ -19,74 +15,55 @@ type InstallationType = {
 };
 
 export interface IUpdateInfoProvider {
-  init: () => Promise<void>;
+  init: (context: ExtensionContext) => Promise<void>;
   getPackageJSON: () => PackageJSON;
   getInstallationType: () => Record<string, unknown>;
 }
 
 class UpdateInfoProvider implements IUpdateInfoProvider {
   installationType: InstallationType = {firstInstall:false, update:false};
-  private readonly userConfigFileUri: Uri;
-
-
-  constructor() {
-    const extensionFolderUri = Uri.file(extensions.getExtension(DBFLUX_EXT_ID)!.extensionPath);
-
-    this.userConfigFileUri = extensionFolderUri.with({path: posix.join(extensionFolderUri.path, USER_CONFIG_FILE_NAME)});
-  }
+  private context: ExtensionContext | undefined;
 
   getPackageJSON(): PackageJSON {
-    return extensions.getExtension(DBFLUX_EXT_ID)?.packageJSON;
+    return this.context!.extension.packageJSON;
   }
 
   getInstallationType(): InstallationType {
     return this.installationType;
   }
 
-  async init(): Promise<void> {
+  async init(context: ExtensionContext): Promise<void> {
+    this.context = context;
     try {
       const version = this.getPackageJSON().version;
-      const userConfig = await this.getUserConfig();
+      const lastVersion = context.globalState.get<string>(LAST_VERSION_KEY);
       this.installationType = {
-        update: (userConfig! && this.isVersionUpdate(userConfig)),
-        firstInstall: !userConfig
+        update: (lastVersion !== undefined && this.isVersionUpdate(version, lastVersion)),
+        firstInstall: lastVersion === undefined
       };
 
-      const userConfigUpdate = {changelog: {lastversion: version}};
-      await workspace.fs.writeFile(this.userConfigFileUri, Buffer.from(JSON.stringify(userConfigUpdate), 'utf-8'));
+      if (lastVersion !== version) {
+        await context.globalState.update(LAST_VERSION_KEY, version);
+      }
     } catch (error) {
         await window.showErrorMessage(`dbFlux: there was an error while loading the configuration. Please retry or open an issue: ${String(error)}`);
     }
   }
 
-  private isVersionUpdate(userConfig: VersionConfig): boolean {
-    const splitVersion = (input: string): {major: number; minor: number; patch: number} => {
-      const [major, minor, patch] = input.split('.').map(i => parseInt(i, 10));
-      return {major, minor, patch};
-    };
+  private isVersionUpdate(currentVersion: string, oldVersion: string): boolean {
+    const splitVersion = (input: string): number[] => input.split('.').map(i => parseInt(i, 10) || 0);
 
-    const packageJSON = this.getPackageJSON();
+    const versionCurrent = splitVersion(currentVersion);
+    const versionOld = splitVersion(oldVersion);
 
-    const versionCurrent = splitVersion(packageJSON.version);
-    const versionOld = splitVersion(userConfig.changelog?.lastversion || "0.0.0");
-
-    const update = (
-      versionCurrent.major > versionOld.major ||
-      versionCurrent.minor > versionOld.minor ||
-      versionCurrent.patch > versionOld.patch
-    );
-
-    return update;
-  }
-
-  private async getUserConfig(): Promise<VersionConfig | undefined> {
-    try {
-      const configBuffer = await workspace.fs.readFile(this.userConfigFileUri);
-      const configContent = Buffer.from(configBuffer).toString('utf8');
-      return JSON.parse(configContent) as VersionConfig;
-    } catch {
-      // File does not exist
+    for (let i = 0; i < 3; i++) {
+      const current = versionCurrent[i] ?? 0;
+      const old = versionOld[i] ?? 0;
+      if (current !== old) {
+        return current > old;
+      }
     }
+    return false;
   }
 
   async askShowChangelog(): Promise<boolean> {
@@ -96,8 +73,11 @@ class UpdateInfoProvider implements IUpdateInfoProvider {
   }
 
   showChangeLog():void {
-    const uri = Uri.file(join(__dirname, '..', '..', 'CHANGELOG.md'));
-    commands.executeCommand('markdown.showPreview', uri);
+    // vsce stores the changelog as "changelog.md" inside the VSIX; the source tree has "CHANGELOG.md"
+    const extensionPath = this.context!.extensionPath;
+    const packaged = join(extensionPath, 'changelog.md');
+    const file = existsSync(packaged) ? packaged : join(extensionPath, 'CHANGELOG.md');
+    commands.executeCommand('markdown.showPreview', Uri.file(file));
   }
 }
 

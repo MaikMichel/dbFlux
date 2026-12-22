@@ -1,14 +1,14 @@
 import * as assert from 'assert';
 import { existsSync, readFileSync } from 'fs';
 import * as path from 'path';
-import { toFlatPropertyMap } from '../../helper/utilities';
-import { dbFolderDef, restFolderDef } from '../../wizards/InitializeProjectWizard';
+import { toFlatPropertyMap } from '../../../helper/utilities';
+import { dbFolderDef, restFolderDef } from '../../../wizards/InitializeProjectWizard';
 
 // generic folder names that intentionally keep the default folder icon,
 // because the icon theme matches by name in every workspace
 const GENERIC_FOLDER_NAMES = ['init', 'patch', 'pre', 'post', 'base'];
 
-const extensionRoot = path.resolve(__dirname, '..', '..', '..');
+const extensionRoot = path.resolve(__dirname, '..', '..', '..', '..');
 const themeFile = path.join(extensionRoot, 'icons', 'dbflux-icon-theme.json');
 
 function folderNamesOf(def: object): string[] {

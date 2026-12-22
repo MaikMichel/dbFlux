@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "file_name": "db/demo/sources/packages/demo_pkg.pks",
+  "is_zip": true,
+  "info": {
+    "total_statements": 1,
+    "executed_count": 1,
+    "duration_ms": 12
+  },
+  "log_results": [
+    {
+      "statement_type": "PLSQL",
+      "status": "SUCCESS",
+      "error_message": null,
+      "duration_ms": 12,
+      "statement_preview": ["create or replace package demo_pkg is"]
+    }
+  ]
+}

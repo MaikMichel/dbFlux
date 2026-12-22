@@ -4,8 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
-import { DBFluxConfigPanel } from '../../ui/DBFluxConfigPanel';
-import { createProjectFolders, hasProjectStructure } from '../../wizards/InitializeProjectWizard';
+import { DBFluxConfigPanel } from '../../../ui/DBFluxConfigPanel';
+import { createProjectFolders, hasProjectStructure } from '../../../wizards/InitializeProjectWizard';
 
 suite('Project structure', () => {
 	let root: string;

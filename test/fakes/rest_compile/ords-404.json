@@ -1,0 +1,6 @@
+{
+  "code": "NotFound",
+  "message": "The request could not be mapped to any database. Check the request URL is correct, and that URL to database mappings have been correctly configured",
+  "type": "tag:oracle.com,2020:error/NotFound",
+  "instance": "tag:oracle.com,2020:ecid/fake"
+}

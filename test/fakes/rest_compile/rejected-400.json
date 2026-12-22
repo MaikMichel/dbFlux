@@ -1,0 +1,6 @@
+{
+  "success": false,
+  "error": "Bad Request",
+  "status": 400,
+  "message": "Bad Request"
+}

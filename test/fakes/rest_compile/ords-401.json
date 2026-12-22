@@ -1,0 +1,6 @@
+{
+  "code": "Unauthorized",
+  "message": "Unauthorized",
+  "type": "tag:oracle.com,2020:error/Unauthorized",
+  "instance": "tag:oracle.com,2020:ecid/fake"
+}

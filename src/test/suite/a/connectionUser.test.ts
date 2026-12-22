@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 
-import { IProjectInfos, buildConnectionUser } from '../../provider/AbstractBashTaskProvider';
-import { getWorkspaceRootPath } from '../../helper/utilities';
+import { IProjectInfos, buildConnectionUser } from '../../../provider/AbstractBashTaskProvider';
+import { getWorkspaceRootPath } from '../../../helper/utilities';
 
 function wsPath(relativePath: string): string {
 	return `${getWorkspaceRootPath()}/${relativePath}`;

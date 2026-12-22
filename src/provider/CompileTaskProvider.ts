@@ -17,6 +17,8 @@ import { CompileSchemasProvider } from "./CompileSchemasProvider";
 import { homedir } from "os";
 import { LoggingService } from "../helper/LoggingService";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { singleProxyCheck } from "../helper/SingleProxyCheck";
+import { refuseInRestMode } from "../helper/RestModeGuard";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const which = require('which');
@@ -283,6 +285,11 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
   return commands.registerCommand(commandKey, async () => {
     LoggingService.logDebug(`Enter commandKey`);
 
+    // rest_compile.sh reads only DBFLOW_FILE, so custom trigger runs/calls would be ignored silently
+    if (commandKey === 'dbFlux.runTriggerForCurrentFile' && refuseInRestMode(projectInfos, "Run trigger for current File")) {
+      return;
+    }
+
     const fileUri:Uri|undefined = window.activeTextEditor?.document.uri;
     if (fileUri !== undefined) {
       LoggingService.logInfo(`saving file`);
@@ -310,6 +317,11 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
       const insideREST = matchRuleShort(relativeFileName, 'rest/*');
       const fileExtension: string = "" + relativeFileName.split('.').pop();
       const extensionAllowed = ConfigurationManager.getKnownSQLFileExtensions();
+
+      // REST has no admin connection: rest_compile.sh would run the file as the REST app schema
+      if (insideSetup && refuseInRestMode(projectInfos, `Compiling files in ${ConfigurationManager.getDBFolderName()}/_setup`)) {
+        return;
+      }
 
       // Set password and userinfo to taskStore
       let appPasswordAvailable = false;
@@ -388,6 +400,17 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
                 }
               }
 
+
+              // SINGLE: warn about a leftover proxy setup, runs in the background and never holds back the compile
+              if (insideDb) {
+                singleProxyCheck.start({
+                  projectMode:  projectInfos.projectMode,
+                  dbConnMode:   projectInfos.dbConnMode,
+                  dbAppUser:    projectInfos.dbAppUser,
+                  dbTns:        projectInfos.dbTns,
+                  schemaFolder: relativeFileName.split("/")[1],
+                }, ConfigurationManager.getCliToUseForCompilation(), getPassword(projectInfos, projectInfos.dbAppUser ?? "", false, context));
+              }
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile"`);
               commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: compileFile");
@@ -559,6 +582,10 @@ async function isfileLockedByAnotherUser(projectName: string, relativeFileName: 
 
 export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, cli: string, context: ExtensionContext) {
   return commands.registerCommand(command, async () => {
+    // a terminal needs a TNS connection; in REST the password would be the API key
+    if (refuseInRestMode(projectInfos, cli === "sqlplus" ? "Run SQL+" : "Run SQLcl")) {
+      return;
+    }
     const dbSchemaFolders = await getDBSchemaFolders();
     const schemaSelected: boolean = await selectSchema(dbSchemaFolders);
     const selectedSchemas = CompileTaskStore.getInstance().selectedSchemas;

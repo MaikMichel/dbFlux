@@ -6,6 +6,7 @@ import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskP
 import { ConfigurationManager} from "../helper/ConfigurationManager";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { refuseInRestMode } from "../helper/RestModeGuard";
 
 
 
@@ -88,6 +89,10 @@ export class ConvertToDBFlowProvider extends AbstractBashTaskProvider implements
 
 export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: string, context: ExtensionContext) {
   return commands.registerCommand(command, async () => {
+    // the dbFlow templates have no REST keys, the result would be a SQLNET project with the API key as password
+    if (refuseInRestMode(projectInfos, "Convert Project to dbFlow")) {
+      return;
+    }
     const ws = getWorkspaceRootPath();
 
     // write dbFlow build file

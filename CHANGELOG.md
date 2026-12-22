@@ -16,9 +16,11 @@
 - New: Webview configuration panel for dbFlow projects (shows a hint when the project mode is not saved yet)
 - New: `VAR_LIST` substitutions are expanded during SQL compilation
 - New: Synonyms folder is created when initializing a dbFlux project
+- New: SINGLE over SQLNET warns once per session when the schema folder differs from `DB_APP_USER` and `DB_APP_USER` still holds a proxy grant to a user of that name (leftover proxy setup, `user_proxies`). The objects are created in `DB_APP_USER`; the compile still runs
 - Chg: **Breaking** - SINGLE projects always connect as plain `DB_APP_USER` (no proxy) and per-schema secrets are ignored. Projects relying on a proxy (e.g. `deploy_user[myschema]`) now connect directly as `DB_APP_USER`. This also applies to dbFlux projects without a stored project mode that are detected as SINGLE
 - Chg: Missing project mode is inferred from the schema folders under `db/` and the configured schemas (never saved automatically)
 - Chg: Saved configuration is applied live and settings are reloaded on each SQL CLI run
+- Chg: #32 dbFlow config panel and project generator use `CLEAR_SCHEMA_ON_INIT` (opt-in, default `NO`, as in dbFlow 4.0.0) instead of `DO_NOT_CLEAR_SCHEMA_ON_INIT`; saving the panel drops an old `DO_NOT_CLEAR_SCHEMA_ON_INIT` line
 - Chg: App password prompt is skipped when every schema has its own password
 - Fix: Schema secrets no longer end up in the app password; schema passwords are resolved case-insensitively and take precedence
 - Fix: Files in `db/_setup` connect with the admin credentials
@@ -28,11 +30,14 @@
 - Fix: Connection config is validated in dbFlux project mode
 - Fix: #15 Button does not run the command when the file is not underneath db or static
 - Fix: Wrap log commands no longer fail without an active editor
+- Fix: "Reload dbFlux" failed when dbLock was enabled (commands already registered); reload errors are now reported (#42)
+- Fix: Custom trigger runs and calls fail when the password contains a space (sqlplus and SQLcl printed their usage text instead of connecting)
+- Fix: The VSIX is built from a fresh `tsc` run and no longer ships dev files, README recordings or the unused esbuild bundle (23.6 MB → 3.6 MB); the changelog prompt after an update now uses VS Code's global state and opens the packaged changelog on case-sensitive file systems
 - Chg: Minimum required VS Code version is now 1.120.0
 - Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), esbuild, `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
 - Chg: dbFlux checks the server side rest_compile version (api_level) and offers the install guide when an upgrade is needed
 - Chg: Projects configured only with `xcl.yml` / `.xcl/env.yml` are no longer detected. Migrate them to dbFlow (`build.env` + `apply.env`) or initialize them as dbFlux project
-- Not supported in REST mode (by design): utPLSQL tests, dbLock, Run SQLcl/SQLplus terminal
+- Chg: Commands that need a SQL*Net connection are hidden in REST mode and refuse to run when called anyway: utPLSQL tests and code coverage, Run SQLcl/SQL+, Run trigger for current File, Enable FlexMode, Convert Project to dbFlow. Compiling files in `db/_setup` is refused in REST mode before asking for admin credentials
 
 ## [5.7.0 - 2025-02-19]
 - New: Command to Set Schema Password to have a dedicated user/pass per schema

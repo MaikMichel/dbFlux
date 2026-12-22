@@ -53,8 +53,8 @@ export class DBLockTreeView implements TreeDataProvider<DBLockTreeItem>
       decoProvider.context.subscriptions.push(this.treeView );
 
       this.mDecoProvider = decoProvider;
-      commands.registerCommand('dbflux.dblock.treeview.item_clicked', r => this.itemClicked(r));
-      commands.registerCommand('dbflux.dblock.treeview.view_refresh', () => this.refresh());
+      decoProvider.context.subscriptions.push(commands.registerCommand('dbflux.dblock.treeview.item_clicked', r => this.itemClicked(r)));
+      decoProvider.context.subscriptions.push(commands.registerCommand('dbflux.dblock.treeview.view_refresh', () => this.refresh()));
     }
 
 

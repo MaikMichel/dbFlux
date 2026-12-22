@@ -12,6 +12,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 
 import { parse } from "junit2json";
 import { LoggingService } from "../helper/LoggingService";
+import { refuseInRestMode } from "../helper/RestModeGuard";
 
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -127,6 +128,10 @@ export class TestTaskProvider extends AbstractBashTaskProvider implements TaskPr
 
 export function registerExecuteTestPackageCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.executeTestPackage", async () => {
+    // test.sh runs utPLSQL through sqlplus/sql, which has no REST connection
+    if (refuseInRestMode(projectInfos, "Execute utPLSQL test with current Package")) {
+      return;
+    }
 
     if (projectInfos.isValid) {
 
@@ -174,6 +179,10 @@ export function registerExecuteTestPackageCommand(projectInfos: IProjectInfos, c
 
 export function registerExecuteTestPackageCommandWithCodeCoverage(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.executeTestPackageWithCodeCoverage", async () => {
+    // test.sh runs utPLSQL through sqlplus/sql, which has no REST connection
+    if (refuseInRestMode(projectInfos, "Execute utPLSQL code coverage for current Package")) {
+      return;
+    }
 
     if (projectInfos.isValid) {
 
@@ -212,6 +221,10 @@ export function registerExecuteTestPackageCommandWithCodeCoverage(projectInfos: 
 
 export function registerExecuteTestsTaskCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.executeTests", async () => {
+    // test.sh runs utPLSQL through sqlplus/sql, which has no REST connection
+    if (refuseInRestMode(projectInfos, "Execute utPLSQL tests")) {
+      return;
+    }
     if (projectInfos.isValid) {
       if (await setAppPassword(projectInfos)) {
 

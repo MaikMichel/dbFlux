@@ -1,6 +1,7 @@
 .vscode/**
 .vscode-test/**
 out/test/**
+test/**
 src/**
 .gitignore
 .yarnrc
@@ -10,3 +11,14 @@ vsc-extension-quickstart.md
 **/*.map
 **/*.ts
 scripts/**
+out/main.js
+.claude/**
+user.dbFlux.config.json
+CLAUDE.md
+AGENTS.md
+GLOSSARY.md
+docs/**
+notes.md
+eslint.config.mjs
+images/**
+!images/dbflux.png

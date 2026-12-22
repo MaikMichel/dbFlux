@@ -7,13 +7,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 npm run compile          # Compile TypeScript → out/
 npm run watch            # Incremental TS compilation (default dev task)
-npm run esbuild          # Bundle with esbuild + sourcemaps
-npm run esbuild-watch    # Bundle in watch mode
+npm run esbuild          # Dev-only esbuild bundle (out/main.js); not loaded by the extension, not shipped
+npm run esbuild-watch    # Same, in watch mode
 npm run lint             # ESLint on src/
 npm run lint:fix         # Auto-fix lint issues
 npm run test             # Run Mocha tests (requires compile first)
 npm run pretest          # compile + lint (runs automatically before test)
-npm run vscode:prepublish # Minified bundle for VS Code marketplace
+npm run test:update-snapshots # Rewrite the environment snapshots in test/snapshots (review the diff)
+npm run vscode:prepublish # Clean tsc build (deletes out/, then compile); vsce runs it before packaging
 ```
 
 Press **F5** in VS Code to launch the extension host (uses the `watch` task automatically).
@@ -77,7 +78,7 @@ Connection modes:
 
 ### Shell Scripts
 
-All business logic for DB interaction lives in `dist/shell/`. TypeScript providers are thin wrappers that set up the environment and launch the correct script. The scripts are bundled into the extension at publish time (not in `src/`).
+All business logic for DB interaction lives in `dist/shell/`. TypeScript providers are thin wrappers that set up the environment and launch the correct script. The scripts ship in the VSIX as they are (they are not in `src/`).
 
 ## Key Files
 
@@ -92,13 +93,19 @@ All business logic for DB interaction lives in `dist/shell/`. TypeScript provide
 
 ## Testing
 
-Tests use Mocha (TDD) + `@vscode/test-electron`. Test files live in `src/test/suite/`. Run tests with `npm test`; they launch an isolated VS Code instance.
+Tests use Mocha (TDD) + `@vscode/test-electron`. Run them with `npm test`; they launch an isolated VS Code instance with an empty temp workspace open (`src/test/runTest.ts`). Test levels are defined in `GLOSSARY.md`; the level C split is recorded in `docs/adr/0001-level-c-runs-scripts-not-vscode.md`.
+
+- `src/test/suite/a/`: level A, providers and commands inside the test host. Write the project into the temp workspace (`writeProjectFiles`) and clear it again (`clearTestWorkspace`).
+- `src/test/suite/b/`: level B, `dist/shell` scripts run with bash against the fake SQL client (`createFakeSqlClient`) and the fake rest_compile (`startFakeRestCompile`).
+- `src/test/helpers/`: shared helpers. `test/` at the repo root holds assets level C reads too: `test/snapshots/` (environment snapshots), `test/fakes/sqlcli/`, `test/fakes/rest_compile/`.
+- Every database command gets one environment snapshot per connection mode: level A compares the provider's script and `DBFLOW_*` env with it (`assertEnvironmentSnapshot`), level B replays it (`runSnapshotScript`). A changed snapshot fails until it's rewritten with `npm run test:update-snapshots`.
+- `src/test/suite/index.ts` runs level A before level B and skips compiled tests whose source is gone.
 
 ## Conventions
 
 **Never create commits** — the user commits manually.
 
-Linting uses ESLint with `@typescript-eslint` rules (`.eslintrc.json`). Local overrides go in `user.dbFlux.config.json` (not committed).
+Linting uses ESLint with `typescript-eslint` rules (`eslint.config.mjs`).
 
 ## Agent skills
 

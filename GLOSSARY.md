@@ -1,0 +1,35 @@
+# dbFlux
+
+A VS Code extension for Oracle Database and APEX development that works on dbFlux and dbFlow projects and talks to the database over SQLNET or REST.
+
+## Releases
+
+**Client contract**:
+The rules a client of rest_compile must follow (minimum `api_level`, credentials, header names, how to read the answer), as written in the "Client contract" section of dbFlow's `scripts/setup/rest_compile/readme.md` at a given dbFlow release tag. dbFlux is one such client; dbFlow's `apply.sh` is the other.
+_Avoid_: REST API spec, interface
+
+**Minimum api_level**:
+The lowest rest_compile `api_level` a dbFlux release accepts for every REST call. Any higher level is accepted; there is no maximum.
+_Avoid_: required version, supported version
+
+**Aligned release**:
+A dbFlux release that implements the client contract of one named dbFlow release, ships after that dbFlow release is tagged, and was smoke-tested against a rest_compile installed from that tag. dbFlux 6.0.0 is aligned with dbFlow 4.0.0.
+_Avoid_: joint release, synchronized versions
+
+## Testing
+
+**Command coverage**:
+The matrix of every dbFlux command by every connection mode it is offered in. Each cell needs at least one automated test, including a test that a command not supported in a mode is refused.
+_Avoid_: test coverage (line coverage is a different thing)
+
+**Test level**:
+How much of the real world a test needs. **A**: dbFlux's own code alone, checking what a command would hand to a script. **B**: a script run against fakes that stand in for the database client or rest_compile. **C**: a script run against a real database and a real rest_compile. A cell of the command coverage is tested at the cheapest level that can show it is right.
+_Avoid_: unit / integration / e2e test
+
+**Fake rest_compile**:
+A stand-in for rest_compile that answers like the real one as described in the client contract, so level B tests can run without a database. Level C is what proves the fake still matches reality.
+_Avoid_: mock server, stub API
+
+**Environment snapshot**:
+The recorded script and settings that dbFlux hands over for one database command in one connection mode. Level A checks that dbFlux still produces it; levels B and C run the script with it. It is the one place where the three test levels meet.
+_Avoid_: env fixture, golden file

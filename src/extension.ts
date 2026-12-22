@@ -45,7 +45,7 @@ import { registerShowRESTCompileGuide } from "./provider/RESTCompileGuideProvide
 export async function activate(context: ExtensionContext) {
   LoggingService.logDebug('Initialize Extension Manager');
 
-  await extensionManager.init();
+  await extensionManager.init(context);
   const installationType = extensionManager.getInstallationType();
 
   if ((installationType.update) && await extensionManager.askShowChangelog()) {
@@ -60,14 +60,20 @@ export async function activate(context: ExtensionContext) {
   context.subscriptions.push(registerCreateDBFlowProject("dbFlux.configure.dbFlow.Project", context));
   context.subscriptions.push(commands.registerCommand("dbFlux.reloadExtension", async () => {
     deactivate();
-    for (const sub of context.subscriptions) {
+    // splice: disposed subscriptions must not stay in the list and pile up with every reload
+    for (const sub of context.subscriptions.splice(0)) {
       try {
         sub.dispose();
       } catch (e) {
         console.error(e);
       }
     }
-    activate(context);
+    try {
+      await activate(context);
+    } catch (e) {
+      LoggingService.logError('Reload dbFlux failed', e);
+      window.showErrorMessage(`dbFlux: Reload failed: ${e instanceof Error ? e.message : e}`);
+    }
   }));
 
   // Wrap Selection for Logging
@@ -368,7 +374,7 @@ export async function activate(context: ExtensionContext) {
 
     }, undefined, context.subscriptions);
 
-    workspace.onDidChangeConfiguration( ( event ) => {
+    context.subscriptions.push(workspace.onDidChangeConfiguration( ( event ) => {
       if ( event.affectsConfiguration( 'dbFlux.mapping.dbFolder' ) ) {
         if (!existsSync(join(workspace.workspaceFolders![0].uri.fsPath, ConfigurationManager.getDBFolderName()))){
           window.setStatusBarMessage(`dbFlux: Databasefolder: ${ConfigurationManager.getDBFolderName()} does not exists! Change workspace settings ...`, 3000);
@@ -381,7 +387,7 @@ export async function activate(context: ExtensionContext) {
           });
         }
       }
-    });
+    }));
 
     if (!existsSync(join(workspace.workspaceFolders[0].uri.fsPath, ConfigurationManager.getDBFolderName()))){
       const msg = `dbFlux: Databasefolder: ${ConfigurationManager.getDBFolderName()} does not exists! Change workspace settings and reload.`;

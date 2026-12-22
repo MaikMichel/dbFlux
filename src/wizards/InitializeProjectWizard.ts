@@ -17,6 +17,7 @@ import { downloadFile, INSTALL_SCRIPT_URL } from '../provider/RESTCompileGuidePr
 import { CompileTaskStore } from '../stores/CompileTaskStore';
 import { MultiStepInput } from './InputFlowAction';
 import { ConfigurationManager } from '../helper/ConfigurationManager';
+import { refuseInRestMode } from '../helper/RestModeGuard';
 
 
 
@@ -910,6 +911,10 @@ export function rewriteInstall() {
 
 export function registerEnableFlexModeCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.enableFlexMode", async () => {
+    // REST supports only SINGLE projects
+    if (refuseInRestMode(projectInfos, "FlexMode")) {
+      return;
+    }
     if (!projectInfos.isFlexMode) {
       enableFlexMode(context, projectInfos);
     } else {

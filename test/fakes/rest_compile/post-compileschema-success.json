@@ -1,0 +1,10 @@
+{
+  "success": true,
+  "schema": "DEMO",
+  "errors": [],
+  "info": {
+    "total_statements": 3,
+    "executed_count": 3,
+    "duration_ms": 40
+  }
+}

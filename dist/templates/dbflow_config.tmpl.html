@@ -227,8 +227,8 @@
     <input type="text" id="logtopath" value="{{logtopath}}" placeholder="_logs">
   </div>
   <div class="form-row">
-    <label for="doNotClearSchemaOnInit">Do Not Clear Schema On Init</label>
-    <input type="checkbox" id="doNotClearSchemaOnInit" {{#if doNotClearEnabled}}checked{{/if}}>
+    <label for="clearSchemaOnInit">Clear Schema On Init</label>
+    <input type="checkbox" id="clearSchemaOnInit" {{#if clearSchemaOnInitEnabled}}checked{{/if}}>
   </div>
 
   <div id="section-generate-options">
@@ -329,7 +329,7 @@
         stageBranch: value('stageBranch'),
         sqlcli: value('sqlcli'),
         logtopath: value('logtopath'),
-        doNotClearSchemaOnInit: checked('doNotClearSchemaOnInit'),
+        clearSchemaOnInit: checked('clearSchemaOnInit'),
         includeDefaultTools: checked('includeDefaultTools'),
         defaultApps: value('defaultApps'),
         defaulsModules: value('defaulsModules')

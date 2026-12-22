@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 import { downloadAndUnzipVSCode, runTests } from '@vscode/test-electron';
@@ -33,7 +34,22 @@ async function main() {
         // Download VS Code, unzip it and run the integration test
         const downloadedPath = await downloadAndUnzipVSCode({ extensionDevelopmentPath });
         const vscodeExecutablePath = resolveVSCodeExecutablePath(downloadedPath);
-        await runTests({ vscodeExecutablePath, extensionDevelopmentPath, extensionTestsPath });
+
+        // an empty workspace folder: level A tests write projects into it (see src/test/helpers/testProject.ts).
+        // realpath, so paths VS Code reports match it (macOS: /var -> /private/var)
+        const testWorkspace = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dbflux-test-workspace-')));
+        try {
+            await runTests({
+                vscodeExecutablePath,
+                extensionDevelopmentPath,
+                extensionTestsPath,
+                launchArgs: [testWorkspace, '--disable-workspace-trust'],
+                // DBFLUX_UPDATE_SNAPSHOTS=1 rewrites the environment snapshots instead of comparing them
+                extensionTestsEnv: { DBFLUX_UPDATE_SNAPSHOTS: process.env.DBFLUX_UPDATE_SNAPSHOTS ?? '' },
+            });
+        } finally {
+            fs.rmSync(testWorkspace, { recursive: true, force: true });
+        }
     } catch (err) {
         console.error('Failed to run tests');
         process.exit(1);

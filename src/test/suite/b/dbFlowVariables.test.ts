@@ -4,43 +4,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { parseDBFlowVariables } from '../../provider/AbstractBashTaskProvider';
+import { shellDir } from '../../helpers/paths';
 
-suite('dbFlow VAR_LIST variables', () => {
-	test('parses allowlisted variables and preserves their apply.env values', () => {
-		const variables = parseDBFlowVariables(
-			{
-				VAR_LIST: 'STAGE:DEPOT_PATH:STAGE',
-				STAGE: 'develop',
-			},
-				{ DEPOT_PATH: '../_depot' },
-		);
-
-		assert.deepStrictEqual(variables.names, ['STAGE', 'DEPOT_PATH']);
-		assert.deepStrictEqual(variables.values, {
-			STAGE: 'develop',
-			DEPOT_PATH: '../_depot',
-		});
-	});
-
-	test('ignores invalid names and falls back to inherited environment values', () => {
-		const variables = parseDBFlowVariables(
-			{
-				VAR_LIST: 'STAGE:BAD-NAME:MISSING',
-				STAGE: '',
-			},
-			{ MISSING: 'from-process' },
-		);
-
-		assert.deepStrictEqual(variables.names, ['STAGE', 'MISSING']);
-		assert.deepStrictEqual(variables.values, {
-			STAGE: '',
-			MISSING: 'from-process',
-		});
-	});
-
+suite('dbFlow VAR_LIST variables in _lib.sh', () => {
 	test('defines fixed compile MODE and VERSION values', () => {
-		const shellPath = path.resolve(__dirname, '../../../dist/shell/_lib.sh');
+		const shellPath = path.join(shellDir, '_lib.sh');
 		const output = execFileSync('bash', ['-c', 'source "$1"; dbflow_sql_var_defines', 'test', shellPath], {
 			env: {
 				...process.env,
@@ -58,7 +26,7 @@ suite('dbFlow VAR_LIST variables', () => {
 	});
 
 	test('expands fixed compile values in REST payloads without changing the source', () => {
-		const shellPath = path.resolve(__dirname, '../../../dist/shell/_lib.sh');
+		const shellPath = path.join(shellDir, '_lib.sh');
 		const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dbflux-vars-'));
 		const sourcePath = path.join(tempDir, 'source.sql');
 		const expandedPath = path.join(tempDir, 'expanded.sql');

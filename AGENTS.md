@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-dbFlux is a TypeScript VS Code extension for Oracle Database and APEX workflows. Activation and command registration live in `src/extension.ts`. Feature code is split across `src/provider`, `src/wizards`, `src/stores`, `src/helper`, `src/templaters`, and `src/ui`. Tests are in `src/test/suite` and compile to `out/test`. Runtime shell, SQL, and HTML assets are in `dist`; snippets are in `snippets/snippets.json`; docs and screenshots are in `README.md`, `CHANGELOG.md`, and `images`.
+dbFlux is a TypeScript VS Code extension for Oracle Database and APEX workflows. Activation and command registration live in `src/extension.ts`. Feature code is split across `src/provider`, `src/wizards`, `src/stores`, `src/helper`, `src/templaters`, and `src/ui`. Tests are in `src/test/suite/a` (level A) and `src/test/suite/b` (level B) with helpers in `src/test/helpers`, and compile to `out/test`; test assets (environment snapshots, fakes) are in `test/`. Runtime shell, SQL, and HTML assets are in `dist`; snippets are in `snippets/snippets.json`; docs and screenshots are in `README.md`, `CHANGELOG.md`, and `images`.
 
 ## Architecture Notes
 
@@ -16,10 +16,11 @@ When no project mode is stored, `inferProjectMode` detects it from the schema fo
 
 - `npm install`: install dependencies from `package-lock.json`.
 - `npm run compile` / `npm run watch`: compile TypeScript into `out`; F5 uses the watch task for the extension host.
-- `npm run esbuild` / `npm run esbuild-watch`: bundle `src/extension.ts`.
+- `npm run esbuild` / `npm run esbuild-watch`: dev-only bundle of `src/extension.ts` (`out/main.js`); the extension and the VSIX don't use it.
 - `npm run lint` / `npm run lint:fix`: check or auto-fix ESLint issues in `src`.
 - `npm test`: run `pretest` first, then VS Code extension tests via `out/test/runTest.js`.
-- `npm run vscode:prepublish`: create the minified marketplace bundle.
+- `npm run test:update-snapshots`: rewrite the environment snapshots in `test/snapshots` after an intended change; review the diff.
+- `npm run vscode:prepublish`: clean `tsc` build (deletes `out/`, then compiles); `vsce package` runs it.
 
 ## Coding Style & Naming Conventions
 
@@ -27,7 +28,7 @@ Use TypeScript with `strict` compiler settings and CommonJS output. Follow the e
 
 ## Testing Guidelines
 
-Tests use Mocha with the TDD interface, Node `assert`, and `@vscode/test-electron`. Add tests under `src/test/suite` with the `*.test.ts` suffix. Prefer focused tests around providers, helpers, and command behavior. Run `npm test` before a pull request.
+Tests use Mocha with the TDD interface, Node `assert`, and `@vscode/test-electron`. Add tests with the `*.test.ts` suffix under `src/test/suite/a` (providers and commands in the test host, which opens an empty temp workspace) or `src/test/suite/b` (`dist/shell` scripts against the fake SQL client and fake rest_compile). Every database command gets an environment snapshot per connection mode that level A asserts and level B replays; see `GLOSSARY.md` and `docs/adr/0001-level-c-runs-scripts-not-vscode.md`. Prefer focused tests around providers, helpers, and command behavior. Run `npm test` before a pull request.
 
 ## Commit & Pull Request Guidelines
 
@@ -35,4 +36,4 @@ Recent history follows short Conventional Commit-style subjects such as `feat(re
 
 ## Security & Configuration Tips
 
-Do not commit Oracle credentials, generated environment files with secrets, local VS Code state, or `user.dbFlux.config.json`. Connection secrets may live in the VS Code secrets API, including keys like `dbFlux_[SCHEMA]_PWD`. Treat `dist/shell` and `dist/templates` changes carefully because they affect generated behavior and database execution paths.
+Do not commit Oracle credentials, generated environment files with secrets, local VS Code state, or a leftover `user.dbFlux.config.json` (written by dbFlux before 6.0.0). Connection secrets may live in the VS Code secrets API, including keys like `dbFlux_[SCHEMA]_PWD`. Treat `dist/shell` and `dist/templates` changes carefully because they affect generated behavior and database execution paths.

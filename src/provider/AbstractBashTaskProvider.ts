@@ -8,6 +8,7 @@ import { CompileTaskStore } from "../stores/CompileTaskStore";
 import { commands, ExtensionContext, QuickPickItem, Uri, window, workspace } from "vscode";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { LoggingService } from "../helper/LoggingService";
+import { isRestMode } from "../helper/RestModeGuard";
 
 export interface IBashInfos {
   runFile:        string;
@@ -687,6 +688,7 @@ export function setProjectContextKeys(projectInfos: IProjectInfos, context: Exte
   commands.executeCommand("setContext", "isDbFlowFlexMode", projectInfos.isFlexMode);
   commands.executeCommand("setContext", "isDBFluxMode", (getDBFlowMode(context) === "dbFlux"));
   commands.executeCommand("setContext", "isSingleMode", projectInfos.projectMode === "SINGLE");
+  commands.executeCommand("setContext", "isRestMode", isRestMode(projectInfos));
 }
 
 // Reloads the shared projectInfos in place, so commands use the saved config without a window reload.
