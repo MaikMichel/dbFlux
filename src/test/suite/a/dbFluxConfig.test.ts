@@ -126,8 +126,9 @@ suite('Level A: dbFlux configuration panel', function () {
 	});
 
 	suite('Remove dbFlux configuration', () => {
+		// the SINGLE fixture project (REST is always SINGLE) with the REST settings
 		const restState = {
-			dbFlux_mode: 'dbFlux', dbFlux_CONN_MODE: 'REST', dbFlux_PROJECT: 'demo', dbFlux_PROJECT_MODE: 'SINGLE',
+			...fixtureProjects.SINGLE.dbFluxState, dbFlux_CONN_MODE: 'REST',
 			dbFlux_REST_SQL_URL: levelAValues.restUrl, dbFlux_REST_OAUTH_TOKEN_URL: levelAValues.restTokenUrl,
 			dbFlux_REST_WORKSPACE: 'DEMO', dbFlux_REST_APP_SCHEMA: 'DEMO', dbFlux_REST_APP_ID_MAP: '100:200',
 		};
