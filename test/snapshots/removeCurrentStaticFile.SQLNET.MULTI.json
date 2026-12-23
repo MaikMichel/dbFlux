@@ -1,0 +1,25 @@
+{
+  "cell": "Remove Static Application File (current) / SQLNET",
+  "description": "dbFlow project, MULTI",
+  "file": "static/f18002/src/js/demo.js",
+  "script": "remove_static_file.sh",
+  "env": {
+    "DBFLOW_COLOR_ON": "true",
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_DBUSER": "demo_multi_depl[demo_multi_app]",
+    "DBFLOW_EXP_APP_ID": "{{APP_ID}}",
+    "DBFLOW_EXP_FEXT": "js",
+    "DBFLOW_EXP_FNAME": "js/demo.js",
+    "DBFLOW_EXP_PATH": "static/f{{APP_ID}}/src",
+    "DBFLOW_REST_APP_SCHEMA": "",
+    "DBFLOW_REST_COMPILE_MAX_TIME": "120",
+    "DBFLOW_REST_CONNECT_TIMEOUT": "10",
+    "DBFLOW_REST_EXPORT_MAX_TIME": "600",
+    "DBFLOW_REST_OAUTH_TOKEN_URL": "",
+    "DBFLOW_REST_SQL_URL": "",
+    "DBFLOW_REST_TOKEN_MAX_TIME": "30",
+    "DBFLOW_REST_WORKSPACE": "",
+    "DBFLOW_SQLCLI": "sqlplus"
+  }
+}

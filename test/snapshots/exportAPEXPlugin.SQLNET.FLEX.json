@@ -1,0 +1,24 @@
+{
+  "cell": "Export APEX Plugin / SQLNET",
+  "description": "dbFlow project, FLEX",
+  "file": "plugin/02_demo_flex_app/demo_flex_ws/f18003/demo_plugin",
+  "script": "export_plug.sh",
+  "env": {
+    "DBFLOW_APPID": "f{{APP_ID}}",
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_DBUSER": "demo_flex_depl[demo_flex_app]",
+    "DBFLOW_EXPORT_OPTION": "",
+    "DBFLOW_MODE": "FLEX",
+    "DBFLOW_PLGFOLDER": "plugin/02_demo_flex_app/demo_flex_ws/f{{APP_ID}}/demo_plugin",
+    "DBFLOW_PLGID": "demo_plugin",
+    "DBFLOW_REST_APP_SCHEMA": "",
+    "DBFLOW_REST_COMPILE_MAX_TIME": "120",
+    "DBFLOW_REST_CONNECT_TIMEOUT": "10",
+    "DBFLOW_REST_EXPORT_MAX_TIME": "600",
+    "DBFLOW_REST_OAUTH_TOKEN_URL": "",
+    "DBFLOW_REST_SQL_URL": "",
+    "DBFLOW_REST_TOKEN_MAX_TIME": "30",
+    "DBFLOW_REST_WORKSPACE": ""
+  }
+}

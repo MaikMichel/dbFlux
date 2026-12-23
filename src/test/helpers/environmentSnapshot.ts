@@ -21,7 +21,7 @@ export interface IEnvironmentSnapshot {
 	description?: string;
 	file?: string;                        // workspace-relative file the command ran on
 	script: string;                       // file in dist/shell
-	args?: string[];                      // ShellExecution args, as VS Code pastes them into the command line
+	args?: string[];                      // ShellExecution args as VS Code gets them (test.sh: the connection users)
 	env: Record<string, string | null>;   // DBFLOW_* only; null: the provider set the key to undefined
 }
 
@@ -54,7 +54,6 @@ export function captureEnvironment(task: Task): { script: string, args: string[]
 			env[key] = value;
 		}
 	}
-	// string args only: VS Code leaves an arg without an unquoted space as it is (the providers quote theirs)
 	const args = (execution.args ?? []).map(arg => typeof arg === 'string' ? arg : arg.value);
 	return { script, args, env };
 }
@@ -143,6 +142,12 @@ export function stripAnsi(text: string): string {
 	return text.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
+// the snapshot args as the task shell hands them to the script: VS Code keeps an argument that is
+// already wrapped in double quotes ("demo_depl[demo_app]") as it is, the shell removes the quotes
+export function resolveSnapshotArgs(snapshot: IEnvironmentSnapshot, values: PlaceholderValues): string[] {
+	return (snapshot.args ?? []).map(arg => fill(arg, values, `${snapshot.cell}: args`).replace(/^"(.*)"$/, '$1'));
+}
+
 // only what bash and the clients need from the test host, so the snapshot is the only DBFLOW_* source
 const inheritedKeys = ['PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL', 'TERM'];
 
@@ -158,12 +163,7 @@ export function runSnapshotScript(snapshot: IEnvironmentSnapshot, values: Placeh
 	Object.assign(env, resolveSnapshotEnv(snapshot, values), options.env ?? {});
 
 	return new Promise((resolve, reject) => {
-		const script = path.join(shellDir, fill(snapshot.script, values, `${snapshot.cell}: script`));
-		// with args the command line is evaluated by bash, like the one VS Code builds: script arg1 arg2
-		const argv = snapshot.args
-			? ['-c', `bash "$0" ${snapshot.args.map(arg => fill(arg, values, `${snapshot.cell}: args`)).join(' ')}`, script]
-			: [script];
-		const child = spawn('bash', argv, { cwd: options.cwd, env });
+		const child = spawn('bash', [path.join(shellDir, fill(snapshot.script, values, `${snapshot.cell}: script`)), ...resolveSnapshotArgs(snapshot, values)], { cwd: options.cwd, env });
 		let stdout = '';
 		let stderr = '';
 		const timer = setTimeout(() => {

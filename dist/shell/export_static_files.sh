@@ -102,6 +102,7 @@ fi
      tput setaf default
 
      rm "${DBFLOW_EXP_PATH}.zip.base64"
+     exit 1
    else
      printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Decoding exported static file ... ${NC}\n"
      base64 -d -i "${DBFLOW_EXP_PATH}.zip.base64" > "${DBFLOW_EXP_PATH}.zip"

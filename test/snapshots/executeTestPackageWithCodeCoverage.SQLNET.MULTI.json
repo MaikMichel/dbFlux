@@ -1,0 +1,19 @@
+{
+  "cell": "Execute utPLSQL code coverage for current Package / SQLNET",
+  "description": "dbFlow project, MULTI, coverage of demo_pkg in the app schema",
+  "file": "db/demo_multi_app/tests/packages/test_demo_pkg.pks",
+  "script": "test.sh",
+  "args": [
+    "\"demo_multi_depl[demo_multi_app]\""
+  ],
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBPASSES": "\"{{APP_PWD}}\"",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_FILE2TEST": "{{WORKSPACE}}/db/demo_multi_app/tests/packages/test_demo_pkg.pks",
+    "DBFLOW_METHOD2TEST": "",
+    "DBFLOW_SQLCLI": "sqlplus",
+    "DBFLOW_TARGET2COVER": "demo_pkg",
+    "DBFLOW_TESTOUTPUT": "ANSI Console"
+  }
+}

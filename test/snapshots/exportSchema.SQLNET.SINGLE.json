@@ -1,0 +1,23 @@
+{
+  "cell": "Export DB Schema into Folder / SQLNET",
+  "description": "dbFlow project, SINGLE",
+  "file": "db/demo",
+  "script": "export_schema.sh",
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_DBUSER": "demo",
+    "DBFLOW_EXP_GRANTS_W_OBJ": "false",
+    "DBFLOW_REST_APP_SCHEMA": "",
+    "DBFLOW_REST_COMPILE_MAX_TIME": "120",
+    "DBFLOW_REST_CONNECT_TIMEOUT": "10",
+    "DBFLOW_REST_EXPORT_MAX_TIME": "600",
+    "DBFLOW_REST_OAUTH_TOKEN_URL": "",
+    "DBFLOW_REST_SQL_URL": "",
+    "DBFLOW_REST_TOKEN_MAX_TIME": "30",
+    "DBFLOW_REST_WORKSPACE": "",
+    "DBFLOW_SCHEMA": "demo",
+    "DBFLOW_SCHEMA_NEW": "demo_new",
+    "DBFLOW_SQLCLI": "sqlplus"
+  }
+}
