@@ -94,17 +94,23 @@ for (const c of compileCases) {
 	}
 }
 
-for (const cli of clients) {
-	suite(`Level B: Run trigger for current File with ${cli} (deploy.sh, fake SQL client)`, () => {
+const triggerCases = [
+	{ snapshot: 'runTrigger.SQLNET', mode: 'SINGLE', folder: 'demo', user: 'demo' },
+	{ snapshot: 'runTrigger.SQLNET.multi', mode: 'MULTI', folder: 'demo_multi_app', user: 'demo_multi_depl[demo_multi_app]' },
+	{ snapshot: 'runTrigger.SQLNET.flex', mode: 'FLEX', folder: '02_demo_flex_app', user: 'demo_flex_depl[demo_flex_app]' },
+];
+
+for (const [t, cli] of triggerCases.flatMap(c => clients.map(client => [c, client] as const))) {
+	suite(`Level B: Run trigger for current File, ${t.mode}, with ${cli} (deploy.sh, fake SQL client)`, () => {
 		let snapshot: IEnvironmentSnapshot;
 		let project: string;
 		let sqlcli: IFakeSqlClient;
-		const logon = `demo/"${appPwd}"@${tns}`;
+		const logon = `${t.user}/"${appPwd}"@${tns}`;
 
-		suiteSetup(() => { snapshot = loadEnvironmentSnapshot('runTrigger.SQLNET'); });
+		suiteSetup(() => { snapshot = loadEnvironmentSnapshot(t.snapshot); });
 
 		setup(() => {
-			project = createScriptProject({ [snapshot.file!]: 'prompt the file\n', 'db/demo/scripts/after_compile.sql': 'prompt after\n' });
+			project = createScriptProject({ [snapshot.file!]: 'prompt the file\n', [`db/${t.folder}/scripts/after_compile.sql`]: 'prompt after\n' });
 			sqlcli = createFakeSqlClient();
 		});
 
@@ -122,10 +128,10 @@ for (const cli of clients) {
 
 			// 1: the method result is written to the target file, the way the client prints a clob
 			assert.ok(calls[0].stdin.includes(cli === 'sqlplus' ? ':contents := demo_pkg.get_script;' : 'print_clob_to_output(demo_pkg.get_script);'), calls[0].stdin);
-			assert.strictEqual(fs.readFileSync(path.join(project, 'db/demo/scripts/generated.sql'), 'utf8'), sqlcli.cannedOutput('success'));
+			assert.strictEqual(fs.readFileSync(path.join(project, `db/${t.folder}/scripts/generated.sql`), 'utf8'), sqlcli.cannedOutput('success'));
 			// 2: the target file runs, 3: the custom trigger run with its quoted parameters
-			assert.ok(calls[1].stdin.includes('@db/demo/scripts/generated.sql'), calls[1].stdin);
-			assert.ok(calls[2].stdin.includes('@db/demo/scripts/after_compile.sql "first value" "second"'), calls[2].stdin);
+			assert.ok(calls[1].stdin.includes(`@db/${t.folder}/scripts/generated.sql`), calls[1].stdin);
+			assert.ok(calls[2].stdin.includes(`@db/${t.folder}/scripts/after_compile.sql "first value" "second"`), calls[2].stdin);
 			assert.ok(!calls.some(call => call.stdin.includes(`@"${path.join(project, snapshot.file!)}"`)), 'the file itself is not compiled');
 		});
 	});
@@ -176,6 +182,14 @@ for (const cli of clients) {
 				['-s', '-l', `demo_multi_depl[demo_multi_logic]/"${appPwd}"@${tns}`],
 				['-s', '-l', `demo_multi_depl[demo_multi_app]/@${tns}`],
 			]);
+		});
+
+		test('FLEX: one connection per numbered schema folder, through the proxy user without the number', async () => {
+			const result = await run('compileSchemas.SQLNET.flex', 'success');
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), ['data', 'app'].map(schema =>
+				['-s', '-l', `demo_flex_depl[demo_flex_${schema}]/"${appPwd}"@${tns}`]));
 		});
 
 		test('compile errors reach the problem matcher', async () => {

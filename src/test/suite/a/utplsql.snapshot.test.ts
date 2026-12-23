@@ -142,4 +142,13 @@ suite('Level A: utPLSQL environment snapshots', () => {
 		assertEnvironmentSnapshot('executeTestPackageWithCodeCoverage.SQLNET.MULTI', task, levelAPlaceholders(root),
 			{ cell: 'Execute utPLSQL code coverage for current Package / SQLNET', description: 'dbFlow project, MULTI, coverage of demo_pkg in the app schema', file: testPackageSpecPath(fixtureProjects.MULTI) });
 	});
+
+	test('executeTestPackageWithCodeCoverage: dbFlow FLEX covers through the proxy user', async () => {
+		const root = testWorkspaceRoot();
+		writeProjectFiles(root, dbFlowUtplsqlProject('FLEX'));
+		const task = await executePackage('executeTestPackageWithCodeCoverage', fixtureProjects.FLEX, { target: 'demo_pkg' });
+
+		assertEnvironmentSnapshot('executeTestPackageWithCodeCoverage.SQLNET.FLEX', task, levelAPlaceholders(root),
+			{ cell: 'Execute utPLSQL code coverage for current Package / SQLNET', description: 'dbFlow project, FLEX, coverage of demo_pkg in 02_demo_flex_app', file: testPackageSpecPath(fixtureProjects.FLEX) });
+	});
 });

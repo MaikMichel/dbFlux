@@ -12,7 +12,7 @@ import { compileFileRequest, compileSchemasRequest } from '../../../stores/TaskR
 import { assertEnvironmentSnapshot } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient } from '../../helpers/fakeSqlClient';
 import { CommandDriver } from '../../helpers/commandDriver';
-import { dbFlowSqlnetSingle, levelAPlaceholders, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
+import { dbFlowSqlnetSingle, fixtureProjects, levelAPlaceholders, levelAValues, packageSpecPath, projectModes } from '../../helpers/fixtureProjects';
 import {
 	appId, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
 	flexPackagePath, multiPackagePath, pluginImagePath, pluginImageSource, reportSqlPath, setupFilePath,
@@ -176,16 +176,18 @@ suite('Level A: Run trigger for current File / SQLNET', function () {
 	this.timeout(10000);
 
 	const config = () => vscode.workspace.getConfiguration('dbFlux');
+	const triggerFolders = projectModes.map(mode => fixtureProjects[mode].appSchemaFolder);
 
 	setup(async () => {
 		clearTestWorkspace();
 		resetCompileTaskStore();
-		await config().update('customTriggerRuns', [
-			{ triggeringExpression: 'db/demo/sources/packages/.*\\.pks', runFile: 'db/demo/scripts/after_compile.sql', runFileParameters: ['first value', 'second'] },
-		], vscode.ConfigurationTarget.Global);
-		await config().update('customTriggerCalls', [
-			{ triggeringExpression: 'db/demo/sources/packages/.*\\.pks', runMethod: 'demo_pkg.get_script', runMethodTargetFile: 'db/demo/scripts/generated.sql' },
-		], vscode.ConfigurationTarget.Global);
+		// one trigger run and one trigger call per app schema folder of the fixture projects: a file matches only its own
+		await config().update('customTriggerRuns', triggerFolders.map(folder =>
+			({ triggeringExpression: `db/${folder}/sources/packages/.*\\.pks`, runFile: `db/${folder}/scripts/after_compile.sql`, runFileParameters: ['first value', 'second'] }),
+		), vscode.ConfigurationTarget.Global);
+		await config().update('customTriggerCalls', triggerFolders.map(folder =>
+			({ triggeringExpression: `db/${folder}/sources/packages/.*\\.pks`, runMethod: 'demo_pkg.get_script', runMethodTargetFile: `db/${folder}/scripts/generated.sql` }),
+		), vscode.ConfigurationTarget.Global);
 	});
 
 	teardown(async () => {
@@ -210,6 +212,27 @@ suite('Level A: Run trigger for current File / SQLNET', function () {
 		assertEnvironmentSnapshot('runTrigger.SQLNET', task, levelAPlaceholders(root),
 			{ cell: 'Run trigger for current File / SQLNET', description: 'dbFlow project, SINGLE, one custom trigger run and one custom trigger call', file: packageSpecPath });
 	});
+
+	const modeCases = [
+		{ mode: 'MULTI', files: dbFlowSqlnetMulti, file: multiPackagePath, snapshot: 'runTrigger.SQLNET.multi' },
+		{ mode: 'FLEX', files: dbFlowSqlnetFlex, file: flexPackagePath, snapshot: 'runTrigger.SQLNET.flex' },
+	] as const;
+
+	for (const c of modeCases) {
+		test(`${c.mode}: the trigger runs and calls of the app schema connect as ${fixtureProjects[c.mode].connectionUser}`, async () => {
+			const root = testWorkspaceRoot();
+			writeProjectFiles(root, c.files());
+			await openInEditor(root, c.file);
+			const { task, run } = await compileFileCommandTask(fakeContext(), 'dbFlux.runTriggerForCurrentFile');
+			assert.deepStrictEqual(run.errors, []);
+
+			const env = (task.execution as vscode.ShellExecution).options?.env ?? {};
+			assert.strictEqual(env.DBFLOW_CONN_RUNS, `${fixtureProjects[c.mode].connectionUser}/"${levelAValues.appPwd}"@${levelAValues.tns}`);
+
+			assertEnvironmentSnapshot(c.snapshot, task, levelAPlaceholders(root),
+				{ cell: 'Run trigger for current File / SQLNET', description: `dbFlow project, ${c.mode}, one custom trigger run and one custom trigger call of ${fixtureProjects[c.mode].appSchemaFolder}`, file: c.file });
+		});
+	}
 });
 
 suite('Level A: Compile selected Schemas / SQLNET', () => {
@@ -248,6 +271,15 @@ suite('Level A: Compile selected Schemas / SQLNET', () => {
 			['"demo_multi_depl[demo_multi_data]"', '"demo_multi_depl[demo_multi_logic]"', '"demo_multi_depl[demo_multi_app]"']);
 		assertEnvironmentSnapshot('compileSchemas.SQLNET.multi', task, levelAPlaceholders(root),
 			{ cell: 'Compile selected Schemas / SQLNET', description: 'dbFlow project, MULTI, all three schemas, invalid objects only' });
+	});
+
+	test('FLEX: the numbered schema folders connect through the proxy user without their number', async () => {
+		const { root, task } = await schemasTask(dbFlowSqlnetFlex(), ['db/01_demo_flex_data', 'db/02_demo_flex_app']);
+
+		assert.deepStrictEqual((task.execution as vscode.ShellExecution).args,
+			['"demo_flex_depl[demo_flex_data]"', '"demo_flex_depl[demo_flex_app]"']);
+		assertEnvironmentSnapshot('compileSchemas.SQLNET.flex', task, levelAPlaceholders(root),
+			{ cell: 'Compile selected Schemas / SQLNET', description: 'dbFlow project, FLEX, 01_demo_flex_data and 02_demo_flex_app, invalid objects only' });
 	});
 });
 

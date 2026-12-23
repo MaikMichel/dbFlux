@@ -294,6 +294,22 @@ suite('Level B: Execute utPLSQL code coverage for current Package / SQLNET (test
 			});
 		}
 	});
+	suite('FLEX', () => {
+		const cell = cellRun('executeTestPackageWithCodeCoverage.SQLNET.FLEX');
+
+		for (const cli of clis) {
+			test(`${cli}: exports the coverage report through the proxy user, named after the schema without its number`, async () => {
+				const result = await cell.run(cli, { clientOutput: base64Output(coverageHtml) });
+
+				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				const calls = cell.sqlcli.calls();
+				assert.strictEqual(calls.length, 1, result.stdout);
+				assert.deepStrictEqual(calls[0].argv, ['-s', '-l', logon('demo_flex_depl[demo_flex_app]')]);
+				assert.match(calls[0].stdin, /get_coverage_part_html\('test_demo_pkg', 'demo_pkg'\)/);
+				assert.strictEqual(fs.readFileSync(path.join(cell.project, 'tests/results/demo_flex_app_test_coverage.html'), 'utf8'), coverageHtml);
+			});
+		}
+	});
 });
 
 suite('Level B: the level C replay passes the same script arguments (replay_args)', () => {
