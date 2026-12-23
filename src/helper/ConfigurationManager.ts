@@ -127,14 +127,11 @@ export class ConfigurationManager {
   }
 }
 
-export function showConfig(applyFileName:string, buildFileName:string){
-    workspace.openTextDocument(Uri.file(applyFileName)).then(doc => {
-      window.showTextDocument(doc, {preview: false});
-    });
-
-    workspace.openTextDocument(Uri.file(buildFileName)).then(doc => {
-      window.showTextDocument(doc, {preview: false, viewColumn: ViewColumn.Beside});
-    });
+// one after the other: opened at the same time, build.env could open first and apply.env land in its
+// group, so only one of them is visible
+export async function showConfig(applyFileName:string, buildFileName:string){
+    await window.showTextDocument(await workspace.openTextDocument(Uri.file(applyFileName)), {preview: false});
+    await window.showTextDocument(await workspace.openTextDocument(Uri.file(buildFileName)), {preview: false, viewColumn: ViewColumn.Beside});
 }
 
 export function removeDBFluxConfig(context:ExtensionContext){
@@ -155,18 +152,17 @@ export async function rmDBFluxConfig(context:ExtensionContext) {
   // Run function
   LoggingService.logInfo("Removing Configuration", true);
 
-  context.workspaceState.update("dbFlux_mode", undefined);
-  context.workspaceState.update("dbFlux_DB_TNS", undefined);
-  context.workspaceState.update("dbFlux_DB_APP_USER", undefined);
-  await context.secrets.delete(getWorkspaceRootPath()+"|dbFlux_DB_APP_PWD");
-  context.workspaceState.update("dbFlux_DB_ADMIN_USER", undefined);
-
-  context.workspaceState.update("dbFlux_PROJECT", undefined);
-  context.workspaceState.update("dbFlux_WORKSPACE", undefined);
-  context.workspaceState.update("dbFlux_DATA_SCHEMA", undefined);
-  context.workspaceState.update("dbFlux_LOGIC_SCHEMA", undefined);
-  context.workspaceState.update("dbFlux_APP_SCHEMA", undefined);
-  // FIXME: Hier müssen auch die anderen PWDs raus
+  // every key of the configuration (connection, project and schema modes, REST settings, the markers
+  // of the schema passwords) and every secret: the app password, the OAuth client and the schema passwords
+  const prefix = getWorkspaceRootPath() + "|";
+  const keys = context.workspaceState.keys().filter(key => key.startsWith("dbFlux_"));
+  const secrets = ["dbFlux_DB_APP_PWD", "dbFlux_REST_OAUTH_BASIC_B64", ...keys.filter(key => key.endsWith("_PWD"))];
+  for (const key of keys) {
+    await context.workspaceState.update(key, undefined);
+  }
+  for (const key of new Set(secrets)) {
+    await context.secrets.delete(prefix + key);
+  }
   await commands.executeCommand("dbFlux.reloadExtension");
 }
 

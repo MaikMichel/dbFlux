@@ -22,6 +22,8 @@ export interface ICommandRun {
 	warnings: string[];
 	infos: string[];
 	terminals: { name: string, shellPath?: string, shellArgs?: string[] | string }[];
+	// the commands the handler executed (runTask and the terminal commands are not listed)
+	commands: string[];
 }
 
 export interface ICommandStubs {
@@ -31,12 +33,16 @@ export interface ICommandStubs {
 	taskProvider?: (context: vscode.ExtensionContext) => vscode.TaskProvider;
 	// the SQL clients the which checks find (default: sql and sqlplus); with any other list PATH holds only these
 	clisOnPath?: string[];
+	// the answer to an information or warning message with items (default: none, like closing it)
+	messageAnswer?: (message: string, items: string[]) => string | undefined;
+	// commands that are only recorded, never executed (e.g. dbFlux.reloadExtension, workbench.action.reloadWindow)
+	skipCommands?: string[];
 }
 
 // Runs a command handler the way VS Code would: runTask asks the task provider for the task
 // (it is recorded, never executed). Messages and terminals are recorded, quick picks and input boxes stubbed. The SQL clients on PATH do nothing, so the which checks pass.
 export class CommandDriver {
-	readonly run: ICommandRun = { tasks: [], errors: [], warnings: [], infos: [], terminals: [] };
+	readonly run: ICommandRun = { tasks: [], errors: [], warnings: [], infos: [], terminals: [], commands: [] };
 	private handler: ((...args: unknown[]) => unknown) | undefined;
 	private readonly originals: Record<string, unknown> = {};
 	private readonly binDir: string;
@@ -69,6 +75,10 @@ export class CommandDriver {
 			if (id.startsWith('workbench.action.terminal')) {
 				return undefined;
 			}
+			this.run.commands.push(id);
+			if (stubs.skipCommands?.includes(id)) {
+				return undefined;
+			}
 			return executeCommand(id, ...args);
 		};
 		window.showQuickPick = async (items: any, options?: vscode.QuickPickOptions) => {
@@ -77,8 +87,10 @@ export class CommandDriver {
 		};
 		window.showInputBox = async (options?: vscode.InputBoxOptions) => stubs.inputBox ? stubs.inputBox(options) : options?.value;
 		window.showErrorMessage = async (message: string) => { this.run.errors.push(message); return undefined; };
-		window.showWarningMessage = async (message: string) => { this.run.warnings.push(message); return undefined; };
-		window.showInformationMessage = async (message: string) => { this.run.infos.push(message); return undefined; };
+		const answer = (message: string, items: unknown[]) => stubs.messageAnswer && items.length > 0
+			? stubs.messageAnswer(message, items.filter((i): i is string => typeof i === 'string')) : undefined;
+		window.showWarningMessage = async (message: string, ...items: unknown[]) => { this.run.warnings.push(message); return answer(message, items); };
+		window.showInformationMessage = async (message: string, ...items: unknown[]) => { this.run.infos.push(message); return answer(message, items); };
 		window.createTerminal = (name: string, shellPath?: string, shellArgs?: string[] | string) => {
 			this.run.terminals.push({ name, shellPath, shellArgs });
 			return { show: () => undefined, dispose: () => undefined };

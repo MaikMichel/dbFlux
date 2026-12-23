@@ -837,20 +837,29 @@ export async function enableFlexMode(context: ExtensionContext, projectInfos:IPr
           const wsName = projectInfos.workspace?projectInfos.workspace:projectInfos.projectName!;
           const wsRoot = getWorkspaceRootPath();
 
+          const schema = projectInfos.appSchema.toLowerCase();
+          // apex/ and static/ move to <folder>/<schema>/<workspace>, rest/ to rest/<schema>;
+          // a folder the project does not have is skipped, a missing one must not stop the others half-way
+          const moves = [
+            { folder: 'apex',   temp: 'tempa_' + wsName, target: path.join('apex', schema, wsName) },
+            { folder: 'static', temp: 'temps_' + wsName, target: path.join('static', schema, wsName) },
+            { folder: 'rest',   temp: 'tempr_' + wsName, target: path.join('rest', schema) },
+          ].filter(move => existsSync(path.join(wsRoot, move.folder)));
+
           // temp store
-          renameSync(path.join(wsRoot, 'apex'), path.join(wsRoot, 'tempa_'+wsName));
-          renameSync(path.join(wsRoot, 'static'), path.join(wsRoot, 'temps_'+wsName));
-          renameSync(path.join(wsRoot, 'rest'), path.join(wsRoot, 'tempr_'+wsName));
+          for (const move of moves) {
+            renameSync(path.join(wsRoot, move.folder), path.join(wsRoot, move.temp));
+          }
 
           // create schemafolders inside apex, rest and static
-          mkdirSync(path.join(wsRoot, 'apex', projectInfos.appSchema.toLowerCase()), {recursive:true});
+          mkdirSync(path.join(wsRoot, 'apex', schema), {recursive:true});
           mkdirSync(path.join(wsRoot, 'rest'), {recursive:true});
-          mkdirSync(path.join(wsRoot, 'static', projectInfos.appSchema.toLowerCase()), {recursive:true});
+          mkdirSync(path.join(wsRoot, 'static', schema), {recursive:true});
 
           // restore
-          renameSync(path.join(wsRoot, 'tempa_'+wsName), path.join(wsRoot, 'apex', projectInfos.appSchema.toLowerCase(), wsName));
-          renameSync(path.join(wsRoot, 'temps_'+wsName), path.join(wsRoot, 'static', projectInfos.appSchema.toLowerCase(), wsName));
-          renameSync(path.join(wsRoot, 'tempr_'+wsName), path.join(wsRoot, 'rest', projectInfos.appSchema.toLowerCase()));
+          for (const move of moves) {
+            renameSync(path.join(wsRoot, move.temp), path.join(wsRoot, move.target));
+          }
 
 
           if (mode === "dbFlow"){

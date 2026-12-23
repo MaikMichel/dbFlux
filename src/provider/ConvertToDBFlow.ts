@@ -105,35 +105,29 @@ export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: str
 
     // write dbFlow build file
     const buildTemplate = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "build.tmpl.env").split(path.sep).join('/'), "utf8"));
-    const buildContent = projectInfos;
+    // the defaults of dbFlow's setup.sh for what a dbFlux project does not know
+    const dbFlowDefaults = { buildBranch: "build", depotPath: "_depot", stageBranch: "develop" };
+    const buildContent = { ...dbFlowDefaults, ...projectInfos };
     const buildFile = path.join(ws, "build.env");
-    fs.writeFileSync(buildFile, buildTemplate(buildContent));
-
-    // write dbFlow apply file
-    const applyTemplate = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "apply.tmpl.env").split(path.sep).join('/'), "utf8"));
-    // the password is written like dbFlow's setup.sh: "!<base64>", byte-compatible with encode_pwd
-    const applyContent = {
-      ...projectInfos,
-      sqlCLI: ConfigurationManager.getCliToUseForCompilation(),
-      dbAppPwdValue: projectInfos.dbAppPwd ? encodedPasswordAssignmentValue(projectInfos.dbAppPwd) : "",
-    };
-    const applyFile = path.join(ws, "apply.env");
-    fs.writeFileSync(applyFile, applyTemplate(applyContent));
-
     const removeLines = (data: string, lines:string[] = []) => {
       return data
           .split('\n')
           .filter((val) => !lines.includes(val))
           .join('\n');
     };
+    fs.writeFileSync(buildFile, removeLines(buildTemplate(buildContent), ["LOGIC_SCHEMA=", "DATA_SCHEMA="]));
 
-    fs.readFile(buildFile, 'utf8', (err, data) => {
-        if (err) {throw err;}
-
-        fs.writeFile(buildFile, removeLines(data, ["LOGIC_SCHEMA=", "DATA_SCHEMA="]), 'utf8', function(err) {
-            if (err) {throw err;}
-        });
-    });
+    // write dbFlow apply file
+    const applyTemplate = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "apply.tmpl.env").split(path.sep).join('/'), "utf8"));
+    // the password is written like dbFlow's setup.sh: "!<base64>", byte-compatible with encode_pwd
+    const applyContent = {
+      ...dbFlowDefaults,
+      ...projectInfos,
+      sqlCLI: ConfigurationManager.getCliToUseForCompilation(),
+      dbAppPwdValue: projectInfos.dbAppPwd ? encodedPasswordAssignmentValue(projectInfos.dbAppPwd) : "",
+    };
+    const applyFile = path.join(ws, "apply.env");
+    fs.writeFileSync(applyFile, applyTemplate(applyContent));
 
     // initialize dbFlow as submodule
     await convertToDBFlowRequest.run({});
