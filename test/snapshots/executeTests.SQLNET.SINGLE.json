@@ -1,0 +1,18 @@
+{
+  "cell": "Execute utPLSQL tests / SQLNET",
+  "description": "dbFlow project, SINGLE, the app schema folder picked",
+  "script": "test.sh",
+  "args": [
+    "\"demo\""
+  ],
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBPASSES": "\"{{APP_PWD}}\"",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_FILE2TEST": "",
+    "DBFLOW_METHOD2TEST": "",
+    "DBFLOW_SQLCLI": "sqlplus",
+    "DBFLOW_TARGET2COVER": "",
+    "DBFLOW_TESTOUTPUT": "ANSI Console"
+  }
+}

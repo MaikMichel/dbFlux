@@ -1,0 +1,19 @@
+{
+  "cell": "Execute utPLSQL tests / SQLNET",
+  "description": "dbFlow project, FLEX, both schema folders picked",
+  "script": "test.sh",
+  "args": [
+    "\"demo_flex_depl[demo_flex_data]\"",
+    "\"demo_flex_depl[demo_flex_app]\""
+  ],
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBPASSES": "\"{{APP_PWD}}\"°\"{{APP_PWD}}\"",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_FILE2TEST": "",
+    "DBFLOW_METHOD2TEST": "",
+    "DBFLOW_SQLCLI": "sqlplus",
+    "DBFLOW_TARGET2COVER": "",
+    "DBFLOW_TESTOUTPUT": "ANSI Console"
+  }
+}

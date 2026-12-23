@@ -1,0 +1,20 @@
+{
+  "cell": "Execute utPLSQL tests / SQLNET",
+  "description": "dbFlow project, MULTI, data/logic/app picked",
+  "script": "test.sh",
+  "args": [
+    "\"demo_multi_depl[demo_multi_data]\"",
+    "\"demo_multi_depl[demo_multi_logic]\"",
+    "\"demo_multi_depl[demo_multi_app]\""
+  ],
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBPASSES": "\"{{APP_PWD}}\"°\"{{APP_PWD}}\"°\"{{APP_PWD}}\"",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_FILE2TEST": "",
+    "DBFLOW_METHOD2TEST": "",
+    "DBFLOW_SQLCLI": "sqlplus",
+    "DBFLOW_TARGET2COVER": "",
+    "DBFLOW_TESTOUTPUT": "ANSI Console"
+  }
+}
