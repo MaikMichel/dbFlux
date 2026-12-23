@@ -579,7 +579,15 @@ export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, 
     if (refuseInRestMode(projectInfos, cli === "sqlplus" ? "Run SQL+" : "Run SQLcl")) {
       return;
     }
-    const dbSchemaFolders = await getDBSchemaFolders();
+    let dbSchemaFolders = await getDBSchemaFolders();
+    if (dbSchemaFolders.length === 0) {
+      // no db/ folder: like dbFlow's exec-sql.sh, SINGLE and MULTI connect with the configured schemas
+      if (projectInfos.isFlexMode) {
+        window.showInformationMessage("dbFlux: no schema folders found under db/, nothing to connect to.");
+        return;
+      }
+      dbSchemaFolders = configuredSchemaItems(projectInfos);
+    }
     const schemaSelected: boolean = await selectSchema(dbSchemaFolders);
     const selectedSchemas = CompileTaskStore.getInstance().selectedSchemas;
 
@@ -642,6 +650,18 @@ export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, 
 
       }
     }
+  });
+}
+
+// the schemas of build.env / the project config as schema folder items (db/<schema>)
+function configuredSchemaItems(projectInfos: IProjectInfos): QuickPickItem[] {
+  const schemas = projectInfos.projectMode?.toUpperCase() === "MULTI"
+    ? [projectInfos.dataSchema, projectInfos.logicSchema, projectInfos.appSchema]
+    : [projectInfos.appSchema];
+  const dbFolderName = ConfigurationManager.getDBFolderName();
+  return schemas.filter(schema => !!schema).map(schema => {
+    const folder = schema.toLowerCase();
+    return { label: folder, description: `${dbFolderName}/${folder}`, alwaysShow: true };
   });
 }
 

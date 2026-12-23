@@ -21,6 +21,7 @@ export interface IEnvironmentSnapshot {
 	description?: string;
 	file?: string;                        // workspace-relative file the command ran on
 	script: string;                       // file in dist/shell
+	args?: string[];                      // ShellExecution args as VS Code gets them (test.sh: the connection users)
 	env: Record<string, string | null>;   // DBFLOW_* only; null: the provider set the key to undefined
 }
 
@@ -41,7 +42,7 @@ export function snapshotPath(name: string): string {
 }
 
 // script and DBFLOW_* env of the task, as VS Code would run it
-export function captureEnvironment(task: Task): { script: string, env: Record<string, string | undefined> } {
+export function captureEnvironment(task: Task): { script: string, args: string[], env: Record<string, string | undefined> } {
 	const execution = task.execution;
 	if (!(execution instanceof ShellExecution)) {
 		throw new Error(`task ${task.name} has no ShellExecution`);
@@ -53,7 +54,8 @@ export function captureEnvironment(task: Task): { script: string, env: Record<st
 			env[key] = value;
 		}
 	}
-	return { script, env };
+	const args = (execution.args ?? []).map(arg => typeof arg === 'string' ? arg : arg.value);
+	return { script, args, env };
 }
 
 function mask(value: string, values: PlaceholderValues): string {
@@ -83,6 +85,7 @@ export function toSnapshot(task: Task, values: PlaceholderValues, meta: ISnapsho
 		...(meta.description ? { description: meta.description } : {}),
 		...(meta.file ? { file: meta.file } : {}),
 		script: mask(scriptName(captured.script), values),
+		...(captured.args.length > 0 ? { args: captured.args.map(arg => mask(arg, values)) } : {}),
 		env,
 	};
 }
@@ -139,6 +142,12 @@ export function stripAnsi(text: string): string {
 	return text.replace(/\x1b\[[0-9;]*m/g, '');
 }
 
+// the snapshot args as the task shell hands them to the script: VS Code keeps an argument that is
+// already wrapped in double quotes ("demo_depl[demo_app]") as it is, the shell removes the quotes
+export function resolveSnapshotArgs(snapshot: IEnvironmentSnapshot, values: PlaceholderValues): string[] {
+	return (snapshot.args ?? []).map(arg => fill(arg, values, `${snapshot.cell}: args`).replace(/^"(.*)"$/, '$1'));
+}
+
 // only what bash and the clients need from the test host, so the snapshot is the only DBFLOW_* source
 const inheritedKeys = ['PATH', 'HOME', 'TMPDIR', 'USER', 'LOGNAME', 'SHELL', 'TERM'];
 
@@ -154,7 +163,7 @@ export function runSnapshotScript(snapshot: IEnvironmentSnapshot, values: Placeh
 	Object.assign(env, resolveSnapshotEnv(snapshot, values), options.env ?? {});
 
 	return new Promise((resolve, reject) => {
-		const child = spawn('bash', [path.join(shellDir, fill(snapshot.script, values, `${snapshot.cell}: script`))], { cwd: options.cwd, env });
+		const child = spawn('bash', [path.join(shellDir, fill(snapshot.script, values, `${snapshot.cell}: script`)), ...resolveSnapshotArgs(snapshot, values)], { cwd: options.cwd, env });
 		let stdout = '';
 		let stderr = '';
 		const timer = setTimeout(() => {

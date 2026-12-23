@@ -12,6 +12,9 @@
 #     placeholder when values.json has no value for it
 #   replay_script <snapshot.json> <values.json>
 #     prints the filled script name (relative to dist/shell)
+#   replay_args <snapshot.json> <values.json>
+#     prints the filled args, each followed by a NUL byte, without the double quotes VS Code's
+#     task shell removes (like resolveSnapshotArgs); nothing when the snapshot has no args
 #   replay_snapshot <snapshot.json> <values.json> <cwd> [KEY=VALUE...]
 #     runs the script in <cwd> with only the filled environment, the KEY=VALUE overrides (they
 #     win, as the fakes' env does in level B) and PATH, HOME, TMPDIR, USER, LOGNAME, SHELL, TERM
@@ -37,6 +40,11 @@ replay_script() {
   jq -r --slurpfile vals "$2" "${REPLAY_FILL}"'.script | fill("script")' "$1"
 }
 
+replay_args() {
+  jq -j --slurpfile vals "$2" "${REPLAY_FILL}"'
+    (.args // [])[] | fill("args") | (if test("^\".*\"$") then .[1:-1] else . end) | "\(.)\u0000"' "$1"
+}
+
 replay_snapshot() {
   local snapshot=$1 values=$2 cwd=$3 script entry key
   shift 3
@@ -57,5 +65,9 @@ replay_snapshot() {
   done < "${filled}"
   rm -f "${filled}"
   env+=("$@")
-  (cd "${cwd}" && env -i "${env[@]}" bash "${REPLAY_SHELL_DIR}/${script}" < /dev/null)
+  local args=()
+  while IFS= read -r -d '' entry; do
+    args+=("${entry}")
+  done < <(replay_args "${snapshot}" "${values}")
+  (cd "${cwd}" && env -i "${env[@]}" bash "${REPLAY_SHELL_DIR}/${script}" ${args[@]+"${args[@]}"} < /dev/null)
 }
