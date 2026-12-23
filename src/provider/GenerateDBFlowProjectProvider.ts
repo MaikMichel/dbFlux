@@ -118,6 +118,8 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
           "wiz_rest_sql_url":          definition.state.restSqlUrl || "",
           "wiz_rest_oauth_token_url":  definition.state.restOauthTokenUrl || "",
           "wiz_rest_app_id_map":       definition.state.restAppIdMap || "",
+          // dbFlow's setup.sh reads the map as wiz_app_id_map since it applies to SQLNET too; older versions read wiz_rest_app_id_map
+          "wiz_app_id_map":            definition.state.restAppIdMap || "",
           "wiz_rest_oauth_basic_b64":  definition.state.restOauthBasicB64 || "",
           "wiz_rest_uses_oauth":       definition.state.restUsesOauth || "TRUE",
           "wiz_clear_schema_on_init":  definition.state.clearSchemaOnInit || "NO",
