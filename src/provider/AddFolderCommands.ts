@@ -6,7 +6,7 @@ import * as jsonc from 'jsonc-parser';
 import * as path from "path";
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { LoggingService } from '../helper/LoggingService';
-import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress } from '../helper/utilities';
+import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress, stripSuffix } from '../helper/utilities';
 import { ExportTaskStore } from '../stores/ExportTaskStore';
 import { getAvailableObjectTypes } from '../wizards/CreateObjectWizard';
 import { dbFolderDef, restFolderDef, rewriteInstall, writeCreateWorkspaceAdminScript, writeCreateWorkspaceScript, writeUserCreationScript } from '../wizards/InitializeProjectWizard';
@@ -1131,8 +1131,7 @@ function copyWithSection(objectName: string) {
 function addHookFileToPath(folder: string, filename: string) {
   const wsRoot   = getWorkspaceRootPath();
   const dirName  = path.join(wsRoot, folder);
-  // only the extension: rtrim(.., ".sql") strips any trailing ., s, q, l (010_grants -> 010_grant)
-  const baseF    = path.basename(filename).replace(/\.sql$/i, "");
+  const baseF    = stripSuffix(path.basename(filename), ".sql");
   const fullFile = dirName + '/' + baseF + ".sql";
 
   const tmplFileName = (folder.startsWith(".hooks") || folder.startsWith(`${ConfigurationManager.getDBFolderName()}/.hooks`)) ? "globalhook.tmpl.sql" : "hook.tmpl.sql";

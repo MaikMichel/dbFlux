@@ -5,7 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { QuickPickItem, window, Uri, workspace, commands, TextDocument } from 'vscode';
-import { matchRuleShort, showInformationProgress, toFlatPropertyMap } from '../helper/utilities';
+import { matchRuleShort, showInformationProgress, stripSuffix, toFlatPropertyMap } from '../helper/utilities';
 import * as path from "path";
 import { existsSync, mkdirSync, PathLike, readdirSync, writeFileSync } from 'fs';
 import { MultiStepInput } from './InputFlowAction';
@@ -80,11 +80,6 @@ export async function createObjectWizard() {
 
 
 
-  function rtrim(str:string, chr:string) {
-    const rgxtrim = (!chr) ? new RegExp('\\s+$') : new RegExp(chr+'+$');
-    return str.replace(rgxtrim, '');
-  }
-
   const state = await collectInputs();
 
   if (workspace.workspaceFolders){
@@ -101,7 +96,7 @@ export async function createObjectWizard() {
   ]);
 
     let extension = "." + (myExt.has(dirname)?myExt.get(dirname):"sql");
-    const baseF = rtrim(path.basename(fileF), fileE);
+    const baseF = stripSuffix(path.basename(fileF), fileE);
 
     // create directory if not exists
     const targetDir = path.join(workspace.workspaceFolders[0].uri.fsPath, state.objectType.label);

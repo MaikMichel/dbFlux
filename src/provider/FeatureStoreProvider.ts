@@ -1,7 +1,7 @@
 import { ExtensionContext, ProgressLocation, QuickPickItem, Uri, commands, window } from "vscode";
 import { addFeatureSet } from "../wizards/AddFeatureSet";
 
-import { KeyVal, compareVersions, execShell, getWorkspaceRootPath, isJSON, replaceKeysWithValues, rtrim } from "../helper/utilities";
+import { KeyVal, compareVersions, execShell, getWorkspaceRootPath, isJSON, replaceKeysWithValues, rtrim, stripSuffix } from "../helper/utilities";
 
 
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "fs";
@@ -210,8 +210,7 @@ export function registerAddFeatureSet(command: string, _context: ExtensionContex
     // parse return
     const gitURL = rtrim(state.gitUrl, '/');
     const parts = gitURL.split('/');
-    // only the extension: rtrim(.., '.git') strips any trailing ., g, i, t (logging_featureset -> logging_featurese)
-    const targetFolder = parts[parts.length - 1].replace(/\.git$/, '');
+    const targetFolder = stripSuffix(parts[parts.length - 1], '.git');
 
     window.withProgress({
       title: 'Please wait...',
