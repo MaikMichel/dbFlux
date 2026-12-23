@@ -856,12 +856,21 @@ export function registerAddApplicationPluginCommand(projectInfos: IProjectInfos)
 }
 
 
+// the folder under db/ the file is in, as it is named on disk (FLEX: 02_myschema); getDBUserFromPath
+// returns the schema (myschema), which is the connection user, not the folder
+function schemaFolderOfFile(fileName: string, projectInfos: IProjectInfos): string {
+  const parts = path.posix.relative(getWorkspaceRootPath().split(path.sep).join(path.posix.sep), fileName).split(path.posix.sep);
+  if (parts.length > 2 && parts[0] === ConfigurationManager.getDBFolderName()) {
+    return parts[1];
+  }
+  return getDBUserFromPath(fileName, projectInfos);
+}
+
 export function registerSplitToFilesCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.splitToFiles", async () => {
     const fileName = window.activeTextEditor?.document.fileName.split(path.sep).join(path.posix.sep)!;
     const wsRoot = getWorkspaceRootPath();
-    const dbUser = getDBUserFromPath(fileName, projectInfos);
-    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), dbUser);
+    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), schemaFolderOfFile(fileName, projectInfos));
 
 
     const fileArray:string[] = [];
@@ -903,8 +912,7 @@ export function registerJoinFromFilesCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.joinFiles", async () => {
     const fileName = window.activeTextEditor?.document.fileName.split(path.sep).join(path.posix.sep)!;
     const wsRoot = getWorkspaceRootPath();
-    const dbUser = getDBUserFromPath(fileName, projectInfos);
-    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), dbUser);
+    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), schemaFolderOfFile(fileName, projectInfos));
     let joined = false;
 
     // read file
@@ -945,13 +953,14 @@ export function registerReverseBuildFromFilesCommand(projectInfos: IProjectInfos
 
     const wsRoot = getWorkspaceRootPath();
 
-    const dbUser = getDBUserFromPath(fileName, projectInfos);
-    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), dbUser).replace(/\\/g, '/');
+    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), schemaFolderOfFile(fileName, projectInfos)).replace(/\\/g, '/');
 
     // loop through all constraint files with the tablename
     let files:any  = [];
 
+    // git keeps no empty folders, so any of them may be missing
     const readFiles = (directory: string) => {
+      if (!existsSync(directory)) {return;}
       readdirSync(directory).forEach(file => {
         const absolutFileName = path.join(directory, file);
         if (statSync(absolutFileName).isDirectory()) {return readFiles(absolutFileName);}
