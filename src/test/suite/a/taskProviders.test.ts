@@ -18,7 +18,7 @@ import { State } from '../../../provider/GenerateDBFlowProjectProvider';
 import * as requests from '../../../stores/TaskRunRequest';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { TestTaskStore } from '../../../stores/TestTaskStore';
-import { packageSpecPath } from '../../helpers/fixtureProjects';
+import { dbFluxSecrets, fixtureProjects, packageSpecPath } from '../../helpers/fixtureProjects';
 import { captureTaskProviders, provideAll, providerPluginFilePath, providerProject, providerStaticFilePath, providerTestPackageBodyPath, providerTypes } from '../../helpers/taskProviders';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
 
@@ -212,7 +212,8 @@ suite('Level A: commands run their task through the registered providers', () =>
 	const waitFor = (condition: () => boolean, what: string) => waitUntil(condition, () => `${what} (errors: ${JSON.stringify(errors)})`);
 
 	type Register = (p: IProjectInfos, context: vscode.ExtensionContext) => vscode.Disposable;
-	const commandCases: { name: string, task: string, register: Register, file?: string }[] = [
+	// dbFlux: a dbFlux project (workspaceState, no build.env/apply.env); Convert refuses a dbFlow project (#45)
+	const commandCases: { name: string, task: string, register: Register, file?: string, dbFlux?: boolean }[] = [
 		{ name: 'Compile current File', task: 'compileFile', register: (p, ctx) => registerCompileFileCommand(p, ctx) },
 		{ name: 'Run trigger for current File', task: 'compileFile', register: (p, ctx) => registerCompileFileCommand(p, ctx, 'dbFlux.runTriggerForCurrentFile') },
 		{ name: 'Compile Schemas', task: 'compileSchemas', register: (p, ctx) => registerCompileSchemasCommand(p, ctx) },
@@ -227,19 +228,29 @@ suite('Level A: commands run their task through the registered providers', () =>
 		{ name: 'Export Plugin Files', task: 'exportPluginFiles', register: p => registerExportPluginFilesCommand(p) },
 		{ name: 'Export Current Plugin File', task: 'exportCurrentPluginFile', register: (p, ctx) => registerExportCurrentPluginFileCommand(p, ctx), file: providerPluginFilePath },
 		{ name: 'Remove Current Static File', task: 'removeCurrentStaticFile', register: (p, ctx) => registerRemoveCurrentStaticFileCommand(p, ctx), file: providerStaticFilePath },
-		{ name: 'Convert Project to dbFlow', task: 'convert2dbFlow', register: p => registerConvert2dbFLow(p, 'dbFlux.convert.to.dbFlow') },
+		{ name: 'Convert Project to dbFlow', task: 'convert2dbFlow', register: p => registerConvert2dbFLow(p, 'dbFlux.convert.to.dbFlow'), dbFlux: true },
 	];
 
 	for (const c of commandCases) {
 		test(`${c.name}: run twice, registers no provider and starts ${c.task} both times`, async () => {
 			const root = testWorkspaceRoot();
-			writeProjectFiles(root, providerProject());
+			const files = providerProject();
+			if (c.dbFlux) {
+				delete files['build.env'];
+				delete files['apply.env'];
+			}
+			writeProjectFiles(root, files);
 			await openInEditor(root, c.file ?? packageSpecPath);
-			const context = fakeContext();
+			const context = c.dbFlux ? fakeContext(fixtureProjects.SINGLE.dbFluxState, dbFluxSecrets(root)) : fakeContext();
 			c.register(await getProjectInfos(context), context);
 
 			await handler!();
 			await waitFor(() => runs.length === 1, 'first run started its task');
+			if (c.dbFlux) {
+				// the first run wrote build.env: the project is a dbFlow project now, which Convert refuses
+				fs.rmSync(path.join(root, 'build.env'));
+				fs.rmSync(path.join(root, 'apply.env'));
+			}
 			await handler!();
 			await waitFor(() => runs.length === 2, 'second run started its task');
 

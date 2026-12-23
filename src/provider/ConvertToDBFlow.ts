@@ -2,7 +2,7 @@ import * as fs from "fs";
 import { chmodSync, existsSync } from "fs";
 import * as Handlebars from "handlebars";
 import * as path from "path";
-import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope } from "vscode";
+import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, window } from "vscode";
 import { convertToDBFlowRequest } from "../stores/TaskRunRequest";
 import { ConfigurationManager} from "../helper/ConfigurationManager";
 import { encodedPasswordAssignmentValue } from "../helper/EnvFile";
@@ -96,6 +96,12 @@ export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: str
       return;
     }
     const ws = getWorkspaceRootPath();
+    // a dbFlow project (build.env, see getDBFlowMode) would lose its build.env and apply.env;
+    // the enablement "isDBFluxMode" hides the command, but keybindings and executeCommand bypass it
+    if (existsSync(path.join(ws, "build.env"))) {
+      window.showWarningMessage("dbFlux: Convert Project to dbFlow is not available in a dbFlow project.");
+      return;
+    }
 
     // write dbFlow build file
     const buildTemplate = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "build.tmpl.env").split(path.sep).join('/'), "utf8"));
