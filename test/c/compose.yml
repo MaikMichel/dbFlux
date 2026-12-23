@@ -1,0 +1,10 @@
+# Level C (docs/adr/0001): added by test/c/run.sh to dbFlow's tests/compose.yml (from DBFLOW_HOME).
+# The runner gets this dbFlux checkout at the same absolute path as on the host (read-only), so
+# the paths of the environment snapshots and of dist/shell are the same inside and outside.
+#
+#   DBFLUX_HOME  the dbFlux checkout, set by run.sh
+
+services:
+  runner:
+    volumes:
+      - ${DBFLUX_HOME:?run through test/c/run.sh}:${DBFLUX_HOME:?}:ro

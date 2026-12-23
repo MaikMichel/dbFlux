@@ -8,3 +8,6 @@ node_modules
 *.vsix
 
 user.dbFlux.config.json
+
+# level C harness output (test/c/run.sh)
+test/c/out/

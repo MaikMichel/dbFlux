@@ -49,7 +49,7 @@ export interface IFakeRestCompileOptions {
 	// undefined turns the check off, because dbFlux doesn't send one yet (#30)
 	clientToken?: string;
 	schema?: string;           // owner of rest_compile, default "DEMO" (impapp target check)
-	workspace?: string;        // its APEX workspace, default "DEMO_WS"
+	workspace?: string;        // its APEX workspace, default "DEMO" (the workspace dbFlow creates for project demo)
 	dropUnderscoreHeaders?: boolean; // like a proxy in front of ORDS (nginx default): headers with "_" never arrive
 	// overrides by route: "GET compile", "POST compile", "POST token", ...; wins over every check
 	responses?: Record<string, IFakeResponse>;
@@ -80,7 +80,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 	const oauth = options.oauth ?? true;
 	const accessToken = readFixture('token.json').access_token as string;
 	const schema = options.schema ?? 'DEMO';
-	const workspace = options.workspace ?? 'DEMO_WS';
+	const workspace = options.workspace ?? 'DEMO';
 	const requests: IRecordedRequest[] = [];
 
 	const send = (res: http.ServerResponse, answer: IFakeResponse) => {
