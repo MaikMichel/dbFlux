@@ -187,8 +187,9 @@ export class CompileTaskProvider extends AbstractBashTaskProvider implements Tas
       }
     });
 
-    compInfos.trgRunsConn = myList.map((elem)=>elem.connection).join(',');
-    compInfos.trgRunsFile = myList.map((elem)=>elem.file).join(',');
+    // ° as separator, like the custom trigger calls: a password may contain a comma
+    compInfos.trgRunsConn = myList.map((elem)=>elem.connection).join('°');
+    compInfos.trgRunsFile = myList.map((elem)=>elem.file).join('°');
   }
 
   setCustomTriggerCalls(compInfos: ICompileInfos): void {

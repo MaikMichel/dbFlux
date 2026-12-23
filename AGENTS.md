@@ -32,7 +32,7 @@ Tests use Mocha with the TDD interface, Node `assert`, and `@vscode/test-electro
 
 ## Commit & Pull Request Guidelines
 
-Recent history follows short Conventional Commit-style subjects such as `feat(rest): ...`, `fix(shell): ...`, and `refactor: ...`. Use an imperative summary and add a scope when helpful. Do not create commits unless explicitly asked. Pull requests should describe the change, list verification commands, link issues, and include screenshots for UI, wizard, or tree view changes.
+Recent history follows short Conventional Commit-style subjects such as `feat(rest): ...`, `fix(shell): ...`, and `refactor: ...`. Use an imperative summary and add a scope when helpful. Main development happens on `develop`. On a feature branch or in a worktree, commit and push your work when a step is done; never commit or push to `develop` or `main` directly, open a pull request against `develop` instead. Pull requests should describe the change, list verification commands, link issues, and include screenshots for UI, wizard, or tree view changes.
 
 ## Security & Configuration Tips
 

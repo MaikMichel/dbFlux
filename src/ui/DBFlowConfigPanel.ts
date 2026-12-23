@@ -3,6 +3,7 @@ import * as Handlebars from "handlebars";
 import * as path from "path";
 import * as dotenv from "dotenv";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window, workspace } from "vscode";
+import { decodePassword, encodedPasswordAssignmentValue, readEnvFile as readBashEnvFile } from "../helper/EnvFile";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { refreshActiveProjectInfos, resolveProjectMode } from "../provider/AbstractBashTaskProvider";
 import type { State } from "../provider/GenerateDBFlowProjectProvider";
@@ -68,6 +69,8 @@ export function buildEnvKeys(flex: boolean): { managed: string[], preserved: str
 export class DBFlowConfigPanel {
   private static currentPanel?: DBFlowConfigPanel;
   private readonly panel: WebviewPanel;
+  // apply.env values that refer to a variable, as written: shown and saved as they are
+  private applyReferences: Record<string, string> = {};
 
   static createOrShow(context: ExtensionContext, onInitialize: InitializeCallback): void {
     if (DBFlowConfigPanel.currentPanel) {
@@ -162,7 +165,11 @@ export class DBFlowConfigPanel {
 
   private readState(): State & { generateMode: string, projectModeDetected: boolean } {
     const build = this.readEnvFile(this.buildEnvPath());
-    const apply = this.readEnvFile(this.applyEnvPath());
+    // apply.env is read like bash sources it (dbFlow sources build.env first); a value that
+    // refers to a variable stays as written, so saving never replaces it by its value
+    const applyFile = readBashEnvFile(this.applyEnvPath(), { ...process.env, ...build });
+    this.applyReferences = applyFile.references;
+    const apply: DBFlowEnv = { ...applyFile.values, ...applyFile.references };
     const projectName = build.PROJECT || workspace.name || "myproject";
     const connMode = this.normalizeConnMode(apply.CONN_MODE || "SQLNET");
     // same resolution as the loader: without a stored PROJECT_MODE show the mode detected from the db/ folders
@@ -190,9 +197,9 @@ export class DBFlowConfigPanel {
       changeLogSchema: build.CHANGELOG_SCHEMA || this.defaultChangelogSchema(projectName, projectType),
       dbConnection: apply.DB_TNS || "localhost:1521/freepdb1",
       dbAdminUser: apply.DB_ADMIN_USER || "sys",
-      dbAdminPwd: this.decodePasswordValue(apply.DB_ADMIN_PWD || ""),
+      dbAdminPwd: this.decodePasswordValue("DB_ADMIN_PWD", apply.DB_ADMIN_PWD || ""),
       dbAppUser: apply.DB_APP_USER || this.defaultDbAppUser(projectName, projectType),
-      dbAppPwd: this.decodePasswordValue(apply.DB_APP_PWD || ""),
+      dbAppPwd: this.decodePasswordValue("DB_APP_PWD", apply.DB_APP_PWD || ""),
       depotPath: apply.DEPOT_PATH || "_depot",
       stageBranch: apply.STAGE || "develop",
       sqlcli: apply.SQLCLI || "sqlplus",
@@ -420,11 +427,11 @@ export class DBFlowConfigPanel {
         "",
         "# Deployment User",
         `DB_APP_USER=${state.dbAppUser}`,
-        `DB_APP_PWD=${this.encodePasswordValue(state.dbAppPwd, previous.dbAppPwd)}`,
+        `DB_APP_PWD=${this.encodePasswordValue("DB_APP_PWD", state.dbAppPwd, previous.dbAppPwd)}`,
         "",
         "# SYS/ADMIN Pass",
         `DB_ADMIN_USER=${state.dbAdminUser}`,
-        `DB_ADMIN_PWD=${this.encodePasswordValue(state.dbAdminPwd, previous.dbAdminPwd)}`,
+        `DB_ADMIN_PWD=${this.encodePasswordValue("DB_ADMIN_PWD", state.dbAdminPwd, previous.dbAdminPwd)}`,
         "",
       );
     }
@@ -542,23 +549,21 @@ export class DBFlowConfigPanel {
     return value;
   }
 
-  private encodePasswordValue(value: string, previous: string): string {
+  // written like dbFlow's setup.sh: NAME="!<base64>", byte-compatible with encode_pwd;
+  // an unchanged reference to a variable (${CI_SECRET}) is written as it was
+  private encodePasswordValue(name: string, value: string, previous: string): string {
     const resolved = this.preserveValue(value, previous);
     if (!resolved) {
       return "";
     }
-    if (resolved.startsWith("\"!")) {
+    if (this.applyReferences[name] !== undefined && resolved === this.applyReferences[name]) {
       return resolved;
     }
-    return `"!${Buffer.from(resolved).toString("base64")}"`;
+    return encodedPasswordAssignmentValue(resolved);
   }
 
-  private decodePasswordValue(value: string): string {
-    const unquoted = value.replace(/^"|"$/g, "");
-    if (unquoted.startsWith("!")) {
-      return Buffer.from(unquoted.substring(1), "base64").toString("utf8").replace(/\n$/, "");
-    }
-    return unquoted;
+  private decodePasswordValue(name: string, value: string): string {
+    return this.applyReferences[name] !== undefined ? value : decodePassword(value);
   }
 
   dispose(): void {

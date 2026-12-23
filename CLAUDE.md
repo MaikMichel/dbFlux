@@ -107,7 +107,9 @@ Tests use Mocha (TDD) + `@vscode/test-electron`. Run them with `npm test`; they 
 
 ## Conventions
 
-**Never create commits** — the user commits manually.
+**Branches and commits:** main development happens on `develop`; `main` holds releases.
+- On a feature branch or in a worktree: commit and push your work when a step is done, without asking.
+- Never commit or push to `develop` or `main` on your own. Changes get there through a pull request (feature branch → `develop`).
 
 Linting uses ESLint with `typescript-eslint` rules (`eslint.config.mjs`).
 

@@ -187,6 +187,15 @@ To work with **dbFlux** you must either have an existing **dbFlow** or **xlc** p
 
 If you have a **dbFlux** project configuration and you have not entered a password during initialization wizard steps, you will always be asked for a password per VSCode session. So you only have to enter it once. If you give an invalid password you have the ability to reset it by using command: `dbFlux: Reset password`. Once executed you will be prompted on next use.
 
+#### Special characters in passwords
+
+dbFlux passes a password double quoted in the connect string (`user/"password"@tns`), so `@`, `/`, `#`, `,`, `$`, `!` and spaces are fine. Two characters are not supported:
+
+- a double quote (`"`): it can't be escaped inside the quoted password, so dbFlux refuses such a password with a message
+- the degree sign (`°`): dbFlux uses it to separate the connections of custom trigger runs and calls and of Compile Schemas / utPLSQL
+
+In a dbFlow project, `apply.env` is sourced by bash, and dbFlux reads it the same way: quote a value that contains a space or a ` #`, and a value starting with `!` is base64 encoded. dbFlux writes passwords there like dbFlow's `setup.sh` does (`DB_APP_PWD="!<base64>"`). A reference such as `DB_APP_PWD=${CI_SECRET}` is resolved from the environment (and decoded when its value starts with `!`, like in dbFlow) and left as it is when saving.
+
 
 ## Compile [#](#features 'Jumpt back to Features')
 

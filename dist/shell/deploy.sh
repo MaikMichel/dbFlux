@@ -243,14 +243,16 @@ else
     mv "${DBFLOW_FILE}" "${target}"
   fi
 
+  # the lists are separated by °; it is replaced by the unit separator before splitting, because
+  # IFS='°' splits at each of its two bytes when bash runs in the C locale
   if [[ -n ${DBFLOW_CONN_CALLS} ]]; then
     ANOFUNCTIONS=$( cat "${SCRIPT_DIR}/../sql/call_methods_function.sql" )
     echo
     printf "${CLR_LBLUE}Calling additional methods ... ${NC}\n"
 
-    IFS='°' read -r -a connection <<< "${DBFLOW_CONN_CALLS}"
-    IFS='°' read -r -a methods <<< "${DBFLOW_METHOD_CALLS}"
-    IFS='°' read -r -a tfiles <<< "${DBFLOW_METHOD_TFILES}"
+    IFS=$'\x1f' read -r -a connection <<< "${DBFLOW_CONN_CALLS//°/$'\x1f'}"
+    IFS=$'\x1f' read -r -a methods <<< "${DBFLOW_METHOD_CALLS//°/$'\x1f'}"
+    IFS=$'\x1f' read -r -a tfiles <<< "${DBFLOW_METHOD_TFILES//°/$'\x1f'}"
 
     for i in "${!connection[@]}"; do
       printf "${CLR_LBLUE}Write Method: ${methods[$i]} to File: ${tfiles[$i]}${NC}\n"
@@ -313,8 +315,8 @@ EOF
     echo
     printf "${CLR_LBLUE}Running additional files ... ${NC}\n"
 
-    IFS=',' read -r -a connection <<< "${DBFLOW_CONN_RUNS}"
-    IFS=',' read -r -a files <<< "${DBFLOW_FILE_RUNS}"
+    IFS=$'\x1f' read -r -a connection <<< "${DBFLOW_CONN_RUNS//°/$'\x1f'}"
+    IFS=$'\x1f' read -r -a files <<< "${DBFLOW_FILE_RUNS//°/$'\x1f'}"
 
     for i in "${!connection[@]}"; do
       # echo "Conn $i: ${connection[$i]}}"
