@@ -5,6 +5,7 @@ import * as path from "path";
 import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope } from "vscode";
 import { convertToDBFlowRequest } from "../stores/TaskRunRequest";
 import { ConfigurationManager} from "../helper/ConfigurationManager";
+import { encodedPasswordAssignmentValue } from "../helper/EnvFile";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { refuseInRestMode } from "../helper/RestModeGuard";
@@ -104,8 +105,12 @@ export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: str
 
     // write dbFlow apply file
     const applyTemplate = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "apply.tmpl.env").split(path.sep).join('/'), "utf8"));
-    const applyContent:any = projectInfos;
-    applyContent.sqlCLI = ConfigurationManager.getCliToUseForCompilation();
+    // the password is written like dbFlow's setup.sh: "!<base64>", byte-compatible with encode_pwd
+    const applyContent = {
+      ...projectInfos,
+      sqlCLI: ConfigurationManager.getCliToUseForCompilation(),
+      dbAppPwdValue: projectInfos.dbAppPwd ? encodedPasswordAssignmentValue(projectInfos.dbAppPwd) : "",
+    };
     const applyFile = path.join(ws, "apply.env");
     fs.writeFileSync(applyFile, applyTemplate(applyContent));
 

@@ -4,7 +4,7 @@ import { commands, ExtensionContext, QuickPickItem, Range, ShellExecution, Task,
 import * as path from "path";
 import * as Handlebars from "handlebars";
 import { getPassword, getWorkingFile, getWorkspaceRootPath, matchRuleShort } from "../helper/utilities";
-import { AbstractBashTaskProvider, getDBSchemaFolders, getDBUserFromPath, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { AbstractBashTaskProvider, getDBSchemaFolders, getDBUserFromPath, getProjectInfos, IBashInfos, IProjectInfos, refuseDoubleQuotePassword } from "./AbstractBashTaskProvider";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { TestTaskStore } from "../stores/TestTaskStore";
 import { TestMode, testRequest } from "../stores/TaskRunRequest";
@@ -106,7 +106,10 @@ export class TestTaskProvider extends AbstractBashTaskProvider implements TaskPr
             return '"' + this.buildConnectionUser(projectInfos, element) +'"';
           });
           runner.connectionPasses = TestTaskStore.getInstance().selectedSchemas!.map((element) =>{
-            return '"' + getPassword(projectInfos, this.buildConnectionUser(projectInfos, element), false, this.context) +'"';
+            const connectionUser = this.buildConnectionUser(projectInfos, element);
+            const password = getPassword(projectInfos, connectionUser, false, this.context);
+            refuseDoubleQuotePassword(password, connectionUser);
+            return '"' + password + '"';
           });
         };
 

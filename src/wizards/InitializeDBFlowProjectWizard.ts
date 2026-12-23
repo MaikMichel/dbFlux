@@ -6,6 +6,7 @@ import { getAvailableProjectTypes } from "./InitializeProjectWizard";
 import { MultiStepInput } from "./InputFlowAction";
 import * as path from "path";
 import * as dotenv from "dotenv";
+import { readEnvFile } from "../helper/EnvFile";
 
 
 export async function initializeDBFlowProjectWizard() : Promise<State> {
@@ -14,7 +15,7 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
 
   async function collectInputs() {
     const state = {} as Partial<State>;
-    const applyEnv = dotenv.config({ path: path.join(ws, "apply.env")});
+    const applyEnv = { parsed: readEnvFile(path.join(ws, "apply.env")).values };
     const buildEnv = dotenv.config({ path: path.join(ws, "build.env")});
 
     state.title      = 'Initialize dbFlow Project';

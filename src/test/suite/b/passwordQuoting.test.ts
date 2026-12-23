@@ -101,8 +101,8 @@ suite('Password with a space reaches the SQL client as one logon argument', () =
 		await runScript('deploy.sh', [], dir, {
 			...deployEnv(),
 			DBFLOW_TRIGGER_ONLY: 'YES',
-			DBFLOW_CONN_RUNS: `${logon},${logon}`,
-			DBFLOW_FILE_RUNS: `@${runFile},@${runFile} "p1"`
+			DBFLOW_CONN_RUNS: `${logon}°${logon}`,
+			DBFLOW_FILE_RUNS: `@${runFile}°@${runFile} "p1"`
 		});
 		const calls = readCalls(dir);
 		assert.strictEqual(calls.length, 2);

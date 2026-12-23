@@ -2,7 +2,7 @@
 import * as vscode from "vscode";
 import * as path from "path";
 
-import { AbstractBashTaskProvider, getProjectInfos, IBashInfos } from "./AbstractBashTaskProvider";
+import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, refuseDoubleQuotePassword } from "./AbstractBashTaskProvider";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { CompileTaskStore } from "../stores/CompileTaskStore";
 import { getPassword } from "../helper/utilities";
@@ -98,7 +98,10 @@ export class CompileSchemasProvider extends AbstractBashTaskProvider implements 
             return '"' + this.buildConnectionUser(projectInfos, element) + '"';
           });
           runner.connectionPasses = CompileTaskStore.getInstance().selectedSchemas!.map((element) =>{
-            return '"' + getPassword(projectInfos, this.buildConnectionUser(projectInfos, element), false, this.context) +'"';
+            const connectionUser = this.buildConnectionUser(projectInfos, element);
+            const password = getPassword(projectInfos, connectionUser, false, this.context);
+            refuseDoubleQuotePassword(password, connectionUser);
+            return '"' + password + '"';
           });
         };
 

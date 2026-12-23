@@ -1,5 +1,6 @@
 import * as path from "path";
 import * as dotenv from "dotenv";
+import { decodePassword, passwordFromEnvFile, readEnvFile } from "../helper/EnvFile";
 import { execFile } from "child_process";
 import { promisify } from "util";
 import { appendFileSync, chmodSync, existsSync, PathLike, readFileSync, readdirSync } from "fs";
@@ -124,6 +125,7 @@ export abstract class AbstractBashTaskProvider {
   getConnection(projectInfos: IProjectInfos, currentPath: string, useDefaultPW: boolean ): string {
     const connUser = this.buildConnectionUser(projectInfos, currentPath);
     const connPass = getPassword(projectInfos, connUser, useDefaultPW, this.context);
+    refuseDoubleQuotePassword(connPass, connUser);
     return connUser + `/"${connPass}"@${projectInfos.dbTns}`;
   }
 
@@ -153,7 +155,7 @@ export abstract class AbstractBashTaskProvider {
       return {};
     }
 
-    const variables = parseDBFlowVariables(dotenv.parse(readFileSync(applyEnvPath)));
+    const variables = parseDBFlowVariables(readEnvFile(applyEnvPath).values);
     const env: { [key: string]: string } = {
       DBFLOW_VAR_LIST: variables.names.join(":"),
     };
@@ -191,6 +193,10 @@ export abstract class AbstractBashTaskProvider {
       throw new Error(message);
     }
 
+    if (projectInfos.dbConnMode !== "REST") {
+      refuseDoubleQuotePassword(runnerInfo.connectionPass, runnerInfo.connectionUser);
+    }
+
     // apply.env may have been created after activation
     void ensureApplyEnvIgnored(getWorkspaceRootPath());
 
@@ -205,6 +211,16 @@ export abstract class AbstractBashTaskProvider {
     }
   }
 
+}
+
+// the password is passed double quoted in the connect string (user/"pwd"@tns), and a double
+// quote can't be escaped there: such a password is refused instead of failing in the client
+export function refuseDoubleQuotePassword(password: string | undefined, connectionUser: string): void {
+  if (password?.includes('"')) {
+    const message = `dbFlux: The password of ${connectionUser || "the connection"} contains a double quote ("), which is not supported in a connect string`;
+    window.showErrorMessage(message);
+    throw new Error(message);
+  }
 }
 
 export function buildConnectionUser(projectInfos: IProjectInfos, currentPath: string, currentFilePath: string | undefined = undefined): string {
@@ -277,9 +293,7 @@ async function checkApplyEnvIgnored(workspaceRoot: string): Promise<void> {
 }
 
 // values starting with ! are base64 encoded
-export function decodeEnvValue(value: string): string {
-  return value.startsWith("!") ? Buffer.from(value.substring(1), "base64").toString("utf8").replace(/(\r?\n)+$/, "") : value;
-}
+export const decodeEnvValue = decodePassword;
 
 export async function getProjectInfos(context: ExtensionContext) {
   let projectInfos: IProjectInfos = {} as IProjectInfos;
@@ -322,14 +336,15 @@ export async function getProjectInfosFromDBFlow(context: ExtensionContext, rootP
   const f = rootPath ?? workspace.workspaceFolders?.[0].uri.fsPath;
   if (f !== undefined) {
 
-    const applyEnv = dotenv.config({
-      path: path.join(f, "apply.env"),
-      quiet: true
-    });
     const buildEnv = dotenv.config({
       path: path.join(f, "build.env"),
       quiet: true
     });
+    // read like bash sources it, the way dbFlow does (src/helper/EnvFile.ts); dbFlow sources
+    // build.env first, so a reference in apply.env may also name a variable of build.env
+    const applyFile = path.join(f, "apply.env");
+    const applyEnvFile = existsSync(applyFile) ? readEnvFile(applyFile, { ...process.env, ...buildEnv.parsed }) : undefined;
+    const applyEnv = { parsed: applyEnvFile?.values };
 
 
     // default also without a parsable apply.env, so validateProjectInfos still checks the connection
@@ -338,19 +353,11 @@ export async function getProjectInfosFromDBFlow(context: ExtensionContext, rootP
     if (applyEnv.parsed) {
 
       projectInfos.dbAppUser   = applyEnv.parsed.DB_APP_USER;
-      projectInfos.dbAppPwd    = projectInfos.dbConnMode === "SQLNET" ? applyEnv.parsed.DB_APP_PWD : applyEnv.parsed.REST_OAUTH_BASIC_B64;
+      // passwords starting with an ! are decoded, also when the value came from a reference (like dbFlow)
+      projectInfos.dbAppPwd    = projectInfos.dbConnMode === "SQLNET" ? passwordFromEnvFile(applyEnvFile!, "DB_APP_PWD") : applyEnv.parsed.REST_OAUTH_BASIC_B64;
       projectInfos.dbAdminUser = applyEnv.parsed.DB_ADMIN_USER;
-      projectInfos.dbAdminPwd  = applyEnv.parsed.DB_ADMIN_PWD;
+      projectInfos.dbAdminPwd  = passwordFromEnvFile(applyEnvFile!, "DB_ADMIN_PWD");
       projectInfos.dbTns       = applyEnv.parsed.DB_TNS;
-
-      // decode when starting with an !
-      if (projectInfos.dbAppPwd && projectInfos.dbAppPwd.startsWith("!")) {
-        projectInfos.dbAppPwd = decodeEnvValue(projectInfos.dbAppPwd);
-      }
-      // decode when starting with an !
-      if (projectInfos.dbAdminPwd && projectInfos.dbAdminPwd.startsWith("!")) {
-        projectInfos.dbAdminPwd = decodeEnvValue(projectInfos.dbAdminPwd);
-      }
 
       // check restCompile
 
@@ -363,7 +370,7 @@ export async function getProjectInfosFromDBFlow(context: ExtensionContext, rootP
       for (const [key, value] of Object.entries(applyEnv.parsed ?? {})) {
         if (key.startsWith("dbFlux_") && key.endsWith("_PWD") && value) {
           projectInfos.dbPasses = projectInfos.dbPasses || {};
-          projectInfos.dbPasses[key] = decodeEnvValue(value);
+          projectInfos.dbPasses[key] = passwordFromEnvFile(applyEnvFile!, key)!;
         }
       }
 
