@@ -5,16 +5,15 @@ import * as path from 'path';
 import { IEnvironmentSnapshot, IScriptResult, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
 import { exportModes, exportProjects, IExportProject, pluginName, staticFileSource } from '../../helpers/exportProjects';
 import { createFakeSqlClient, IFakeSqlClient, ISqlClientCall, SqlClientScenario } from '../../helpers/fakeSqlClient';
-import { packageSpecSource } from '../../helpers/fixtureProjects';
+import { levelBClients, levelBPlaceholders, levelBValues, packageSpecSource } from '../../helpers/fixtureProjects';
 import { createScriptProject } from '../../helpers/testProject';
 
 // Level B: the export scripts run with the environment snapshots of level A (a/exports.snapshot.test.ts),
 // against the fake SQL client, once per project mode and per client (DBFLOW_SQLCLI, like level C does).
 // The password has a space: it must arrive as exactly one logon argument user/"abc defg"@tns.
 
-const tns = 'fake-db:1521/freepdb1';
-const password = 'abc defg';
-const clients = ['sqlplus', 'sql'];
+const { tns, appPwd: password } = levelBValues;
+const clients = levelBClients;
 
 // a ZIP with stored entries, base64 in lines of 64 like SQL*Plus prints a clob: what the export blocks return
 function base64Zip(entries: Record<string, string>): string {
@@ -98,7 +97,7 @@ function exportSuite(cell: string, title: string, body: (ctx: () => IRun) => voi
 							env[`FAKE_SQLCLI_OUTPUT_${n}`] = file;
 						}
 						return runSnapshotScript(snapshot,
-							{ WORKSPACE: project, TNS: tns, APP_PWD: password, APP_ID: p.appId },
+							levelBPlaceholders(project, { APP_ID: p.appId }),
 							{ cwd: project, env });
 					},
 				};

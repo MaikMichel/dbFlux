@@ -7,15 +7,15 @@ import * as path from 'path';
 import { IEnvironmentSnapshot, IScriptResult, loadEnvironmentSnapshot, resolveSnapshotArgs, runSnapshotScript, snapshotPath } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient, IFakeSqlClient, SqlClientScenario } from '../../helpers/fakeSqlClient';
 import { testAssetsDir } from '../../helpers/paths';
+import { levelBClients, levelBPlaceholders, levelBValues } from '../../helpers/fixtureProjects';
 import { createScriptProject } from '../../helpers/testProject';
 import { dbFluxSchemaPwd, testPackageSource } from '../../helpers/utplsqlFixtures';
 
 // Level B of the utPLSQL cells: test.sh runs with the environment snapshots of level A
 // (a/utplsql.snapshot.test.ts) against the fake SQL client, with sqlplus and SQLcl.
 
-const tns = 'fake-db:1521/freepdb1';
-const password = 'abc defg';
-const clis = ['sqlplus', 'sql'];
+const { tns, appPwd: password } = levelBValues;
+const clis = levelBClients;
 
 // the logon argument of a connection user: one argument, the password in literal quotes
 const logon = (user: string, pwd: string = password) => `${user}/"${pwd}"@${tns}`;
@@ -49,7 +49,7 @@ function cellRun(name: string): ICellRun {
 			fs.writeFileSync(file, options.clientOutput);
 			env.FAKE_SQLCLI_OUTPUT = file;
 		}
-		return runSnapshotScript(cell.snapshot, { WORKSPACE: cell.project, TNS: tns, APP_PWD: password }, { cwd: cell.project, env });
+		return runSnapshotScript(cell.snapshot, levelBPlaceholders(cell.project), { cwd: cell.project, env });
 	};
 	return cell;
 }

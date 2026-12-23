@@ -4,17 +4,16 @@ import * as path from 'path';
 
 import { IEnvironmentSnapshot, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient, IFakeSqlClient, SqlClientScenario } from '../../helpers/fakeSqlClient';
-import { problemMatcherRegexp } from '../../helpers/compileCells';
+import { problemMatcherRegexp } from '../../helpers/commandDriver';
+import { levelBClients, levelBPlaceholders, levelBValues } from '../../helpers/fixtureProjects';
 import { createScriptProject } from '../../helpers/testProject';
 
 // Level B of the SQLNET cells of a/compileCells.snapshot.test.ts: the scripts run with the
 // snapshots against the fake SQL client, once with sqlplus and once with SQLcl behaviour.
 // The passwords have a space: each must arrive as one logon argument user/"abc defg"@tns.
 
-const tns = 'fake-db:1521/freepdb1';
-const appPwd = 'abc defg';
-const adminPwd = 'adm in';
-const clients = ['sqlplus', 'sql'];
+const { tns, appPwd, adminPwd } = levelBValues;
+const clients = levelBClients;
 
 interface ICompileCase {
 	snapshot: string;
@@ -36,10 +35,6 @@ const compileCases: ICompileCase[] = [
 	{ snapshot: 'compileFile.SQLNET.report', logon: [`demo_multi_depl[demo_multi_data]/"${appPwd}"@${tns}`] },
 ];
 
-function values(project: string) {
-	return { WORKSPACE: project, TNS: tns, APP_PWD: appPwd, ADMIN_PWD: adminPwd };
-}
-
 for (const c of compileCases) {
 	for (const cli of clients) {
 		suite(`Level B: ${c.snapshot} with ${cli} (deploy.sh, fake SQL client)`, () => {
@@ -59,7 +54,7 @@ for (const c of compileCases) {
 				fs.rmSync(project, { recursive: true, force: true });
 			});
 
-			const run = (scenario: SqlClientScenario) => runSnapshotScript(snapshot, values(project),
+			const run = (scenario: SqlClientScenario) => runSnapshotScript(snapshot, levelBPlaceholders(project),
 				{ cwd: project, env: { ...sqlcli.env(scenario), DBFLOW_SQLCLI: cli } });
 
 			test('connects once with one quoted logon argument and runs the file', async () => {
@@ -119,7 +114,7 @@ for (const cli of clients) {
 		});
 
 		test('skips the file, writes and runs the method result, then runs the trigger file with its parameters', async () => {
-			const result = await runSnapshotScript(snapshot, values(project), { cwd: project, env: { ...sqlcli.env('success'), DBFLOW_SQLCLI: cli } });
+			const result = await runSnapshotScript(snapshot, levelBPlaceholders(project), { cwd: project, env: { ...sqlcli.env('success'), DBFLOW_SQLCLI: cli } });
 
 			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
 			const calls = sqlcli.calls();
@@ -151,7 +146,7 @@ for (const cli of clients) {
 			fs.rmSync(project, { recursive: true, force: true });
 		});
 
-		const run = (name: string, scenario: SqlClientScenario, perCall: Record<number, SqlClientScenario> = {}) => runSnapshotScript(loadEnvironmentSnapshot(name), values(project),
+		const run = (name: string, scenario: SqlClientScenario, perCall: Record<number, SqlClientScenario> = {}) => runSnapshotScript(loadEnvironmentSnapshot(name), levelBPlaceholders(project),
 			{ cwd: project, env: { ...sqlcli.env(scenario, perCall), DBFLOW_SQLCLI: cli } });
 
 		test('SINGLE: compiles the invalid objects of the one schema', async () => {

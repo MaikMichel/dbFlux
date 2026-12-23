@@ -11,10 +11,11 @@ import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { compileFileRequest, compileSchemasRequest } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient } from '../../helpers/fakeSqlClient';
-import { dbFlowSqlnetSingle, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
+import { CommandDriver } from '../../helpers/commandDriver';
+import { dbFlowSqlnetSingle, levelAPlaceholders, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
 import {
-	appId, CommandDriver, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
-	flexPackagePath, multiPackagePath, placeholderValues, pluginFilePath, pluginFileSource, reportSqlPath, setupFilePath,
+	appId, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
+	flexPackagePath, multiPackagePath, pluginImagePath, pluginImageSource, reportSqlPath, setupFilePath,
 	staticCssPath, staticCssSource, staticImagePath, staticImageSource, staticJsPath, staticJsSource,
 } from '../../helpers/compileCells';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
@@ -79,28 +80,28 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 		const project = dbFluxSqlnetSingle(root);
 		const { task } = await providerTask(project.files, packageSpecPath, project.context);
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.dbFlux-single', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.dbFlux-single', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: 'dbFlux project, SINGLE, package spec in the app schema folder', file: packageSpecPath });
 	});
 
 	test('dbFlow MULTI: a package of the app schema connects through the proxy user', async () => {
 		const { root, task } = await providerTask(dbFlowSqlnetMulti(), multiPackagePath);
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.multi', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.multi', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: 'dbFlow project, MULTI, package spec in demo_multi_app', file: multiPackagePath });
 	});
 
 	test('dbFlow FLEX: the numbered schema folder connects as proxy[schema] without its number', async () => {
 		const { root, task } = await providerTask(dbFlowSqlnetFlex(), flexPackagePath);
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.flex', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.flex', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: 'dbFlow project, FLEX, package spec in 02_demo_flex_app', file: flexPackagePath });
 	});
 
 	test('db/_setup: runs as the admin user with the admin password', async () => {
 		const { root, task } = await commandTask(dbFlowSqlnetSingleFull(), setupFilePath);
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.setup', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.setup', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: 'dbFlow project, SINGLE, file in db/_setup (admin user sys)', file: setupFilePath });
 	});
 
@@ -113,7 +114,7 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 		assert.strictEqual(uploads['js/demo.min.js'], 'function demoGreeting(e){return"Hello "+e}');
 		assert.strictEqual(JSON.parse(uploads['js/demo.js.map']).version, 3);
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.static-js', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.static-js', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, static JavaScript of app ${appId} (Terserer)`, file: `${staticJsPath}.sql` });
 	});
 
@@ -138,7 +139,7 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 			'css/demo.min.css': '.demo-region{color:red;margin:0}',
 		});
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.static-css', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.static-css', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, static CSS of app ${appId} (Uglifyer)`, file: `${staticCssPath}.sql` });
 	});
 
@@ -147,25 +148,25 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 
 		assert.deepStrictEqual(uploadedFiles(path.join(root, `${staticImagePath}.sql`)), { 'img/logo.svg': staticImageSource });
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.static-file', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.static-file', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, other static file of app ${appId} (SimpleUploader)`, file: `${staticImagePath}.sql` });
 	});
 
 	test('plugin file: uploads it as a plugin file', async () => {
-		const { root, task } = await commandTask(dbFlowSqlnetSingleFull(), pluginFilePath);
+		const { root, task } = await commandTask(dbFlowSqlnetSingleFull(), pluginImagePath);
 
-		const sql = fs.readFileSync(path.join(root, `${pluginFilePath}.sql`), 'utf8');
-		assert.deepStrictEqual(uploadedFiles(path.join(root, `${pluginFilePath}.sql`)), { 'demo_plugin.png': pluginFileSource });
+		const sql = fs.readFileSync(path.join(root, `${pluginImagePath}.sql`), 'utf8');
+		assert.deepStrictEqual(uploadedFiles(path.join(root, `${pluginImagePath}.sql`)), { 'demo_plugin.png': pluginImageSource });
 		assert.match(sql, /demo_plugin/);
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.plugin-file', task, placeholderValues(root),
-			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, plugin file of app ${appId} (SimpleUploader)`, file: `${pluginFilePath}.sql` });
+		assertEnvironmentSnapshot('compileFile.SQLNET.plugin-file', task, levelAPlaceholders(root),
+			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, plugin file of app ${appId} (SimpleUploader)`, file: `${pluginImagePath}.sql` });
 	});
 
 	test('reports: a SQL file named after a schema runs in that schema', async () => {
 		const { root, task } = await commandTask(dbFlowSqlnetMulti(), reportSqlPath);
 
-		assertEnvironmentSnapshot('compileFile.SQLNET.report', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileFile.SQLNET.report', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: 'dbFlow project, MULTI, SQL file in reports/ naming demo_multi_data', file: reportSqlPath });
 	});
 });
@@ -206,7 +207,7 @@ suite('Level A: Run trigger for current File / SQLNET', function () {
 		assert.strictEqual(env.DBFLOW_TRIGGER_ONLY, 'YES');
 		assert.strictEqual(env.DBFLOW_CONN_RUNS, `demo/"${levelAValues.appPwd}"@${levelAValues.tns}`);
 
-		assertEnvironmentSnapshot('runTrigger.SQLNET', task, placeholderValues(root),
+		assertEnvironmentSnapshot('runTrigger.SQLNET', task, levelAPlaceholders(root),
 			{ cell: 'Run trigger for current File / SQLNET', description: 'dbFlow project, SINGLE, one custom trigger run and one custom trigger call', file: packageSpecPath });
 	});
 });
@@ -236,7 +237,7 @@ suite('Level A: Compile selected Schemas / SQLNET', () => {
 	test('SINGLE: one connection as DB_APP_USER', async () => {
 		const { root, task } = await schemasTask(dbFlowSqlnetSingle(), ['db/demo']);
 
-		assertEnvironmentSnapshot('compileSchemas.SQLNET', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileSchemas.SQLNET', task, levelAPlaceholders(root),
 			{ cell: 'Compile selected Schemas / SQLNET', description: 'dbFlow project, SINGLE, schema demo, invalid objects only' });
 	});
 
@@ -245,7 +246,7 @@ suite('Level A: Compile selected Schemas / SQLNET', () => {
 
 		assert.deepStrictEqual((task.execution as vscode.ShellExecution).args,
 			['"demo_multi_depl[demo_multi_data]"', '"demo_multi_depl[demo_multi_logic]"', '"demo_multi_depl[demo_multi_app]"']);
-		assertEnvironmentSnapshot('compileSchemas.SQLNET.multi', task, placeholderValues(root),
+		assertEnvironmentSnapshot('compileSchemas.SQLNET.multi', task, levelAPlaceholders(root),
 			{ cell: 'Compile selected Schemas / SQLNET', description: 'dbFlow project, MULTI, all three schemas, invalid objects only' });
 	});
 });

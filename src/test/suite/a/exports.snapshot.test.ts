@@ -13,7 +13,7 @@ import {
 } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot, toSnapshot } from '../../helpers/environmentSnapshot';
 import { dbFlowExportProject, ExportMode, exportModes, exportProjects, IExportProject } from '../../helpers/exportProjects';
-import { levelAValues } from '../../helpers/fixtureProjects';
+import { dbFluxSecrets, levelAPlaceholders } from '../../helpers/fixtureProjects';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // Level A: the 10 export commands (SQLNET) build the environment recorded in test/snapshots/<cell>.SQLNET.<mode>.json.
@@ -68,7 +68,7 @@ suite('Level A: export commands environment snapshots (SQLNET)', () => {
 		writeProjectFiles(root, projectType === 'dbFlow' ? dbFlowExportProject(p.mode) : p.files);
 		const context = projectType === 'dbFlow'
 			? fakeContext()
-			: fakeContext(p.dbFluxState, { [`${root}|dbFlux_DB_APP_PWD`]: levelAValues.appPwd });
+			: fakeContext(p.dbFluxState, dbFluxSecrets(root));
 		if (cell.opensFile) {
 			await openInEditor(root, cell.file(p));
 		}
@@ -78,7 +78,7 @@ suite('Level A: export commands environment snapshots (SQLNET)', () => {
 		return { root, task: tasks[0] };
 	}
 
-	const values = (root: string, p: IExportProject) => ({ WORKSPACE: root, TNS: levelAValues.tns, APP_PWD: levelAValues.appPwd, APP_ID: p.appId });
+	const values = (root: string, p: IExportProject) => levelAPlaceholders(root, { APP_ID: p.appId });
 
 	for (const cell of exportCells) {
 		for (const mode of exportModes) {

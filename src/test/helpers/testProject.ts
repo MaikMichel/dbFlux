@@ -5,6 +5,7 @@ import { commands, ExtensionContext, Uri, window } from 'vscode';
 
 import { getWorkspaceRootPath } from '../../helper/utilities';
 import { CompileTaskStore } from '../../stores/CompileTaskStore';
+import { TestTaskStore } from '../../stores/TestTaskStore';
 
 // Level A runs the providers inside the test host. runTest.ts opens an empty workspace folder,
 // tests write a project into it (build.env/apply.env for dbFlow, files under db/, ...) and clear it again.
@@ -57,6 +58,14 @@ export function resetCompileTaskStore(): void {
 	store.selectedSchemas = undefined;
 	store.targetApplicationID = undefined;
 	store.targetWorkspace = undefined;
+}
+
+export function resetTestTaskStore(): void {
+	const store = TestTaskStore.getInstance();
+	store.selectedSchemas = undefined;
+	store.fileName = undefined;
+	store.selectedMethod = undefined;
+	store.targetPackage = undefined;
 }
 
 // ExtensionContext with in-memory workspaceState, globalState and secrets.

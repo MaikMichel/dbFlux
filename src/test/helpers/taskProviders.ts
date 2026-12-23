@@ -4,19 +4,19 @@ import { dbFlowSqlnetSingle } from './fixtureProjects';
 
 // Issue #54: helpers for the tests of the task providers that activate registers once per type
 
-export const staticFilePath = 'static/f100/src/js/app.js';
-export const pluginFilePath = 'plugin/f100/myplug/src/app.js';
-export const testPackagePath = 'db/demo/tests/packages/test_demo_pkg.pkb';
+export const providerStaticFilePath = 'static/f100/src/js/app.js';
+export const providerPluginFilePath = 'plugin/f100/myplug/src/app.js';
+export const providerTestPackageBodyPath = 'db/demo/tests/packages/test_demo_pkg.pkb';
 
 // dbFlow SINGLE project with an APEX app, a static file, a plugin, a REST module and a test package
 export function providerProject(): Record<string, string> {
 	return {
 		...dbFlowSqlnetSingle(),
 		'apex/f100/install.sql': 'prompt app 100\n',
-		[staticFilePath]: 'console.log(1);\n',
-		[pluginFilePath]: 'console.log(2);\n',
+		[providerStaticFilePath]: 'console.log(1);\n',
+		[providerPluginFilePath]: 'console.log(2);\n',
 		'rest/modules/api/api.sql': 'prompt api\n',
-		[testPackagePath]: 'create or replace package body test_demo_pkg is end;\n',
+		[providerTestPackageBodyPath]: 'create or replace package body test_demo_pkg is end;\n',
 		'db/demo/sources/packages/demo_pkg.pkb': 'create or replace package body demo_pkg is end;\n',
 	};
 }
