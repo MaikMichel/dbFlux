@@ -407,13 +407,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
 
               // SINGLE: warn about a leftover proxy setup, runs in the background and never holds back the compile
               if (insideDb) {
-                singleProxyCheck.start({
-                  projectMode:  projectInfos.projectMode,
-                  dbConnMode:   projectInfos.dbConnMode,
-                  dbAppUser:    projectInfos.dbAppUser,
-                  dbTns:        projectInfos.dbTns,
-                  schemaFolder: relativeFileName.split("/")[1],
-                }, ConfigurationManager.getCliToUseForCompilation(), getPassword(projectInfos, projectInfos.dbAppUser ?? "", false, context));
+                singleProxyCheck.start({ ...projectInfos, schemaFolder: relativeFileName.split("/")[1] }, ConfigurationManager.getCliToUseForCompilation(), getPassword(projectInfos, projectInfos.dbAppUser ?? "", false, context));
               }
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile"`);

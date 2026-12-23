@@ -1,21 +1,18 @@
 import { execFile } from "child_process";
 import { window } from "vscode";
 import { LoggingService } from "./LoggingService";
-import { stripNumericPrefix } from "../provider/AbstractBashTaskProvider";
+import { stripNumericPrefix } from "./SchemaFolder";
+import type { IProjectInfos } from "../provider/AbstractBashTaskProvider";
 
 // SINGLE connects as plain DB_APP_USER, the schema folder is only a label (dbFlow docs/adr/0007).
 // A leftover 3.3.x proxy setup (DB_APP_USER may still connect through to a user named like the folder)
 // would now create the objects in DB_APP_USER. dbFlow stops in that case, dbFlux only warns, once per
 // session and config, and never delays or blocks the compile.
 
-export interface ISingleProxyCheckInput {
-  projectMode:  string | undefined;
-  dbConnMode:   string | undefined;
-  dbAppUser:    string | undefined;
-  dbTns:        string | undefined;
+export type ISingleProxyCheckInput = Pick<IProjectInfos, "projectMode" | "dbConnMode" | "dbAppUser" | "dbTns"> & {
   // folder below db/ as it is in the path, e.g. "010_myschema"
   schemaFolder: string | undefined;
-}
+};
 
 export interface ISingleProxyCheckTarget {
   // schema name (upper case) to look up as CLIENT in user_proxies
@@ -127,7 +124,7 @@ export class SingleProxyCheck {
       // marked before the query, so parallel compiles and failed checks don't query again
       this.checkedKeys.add(target.key);
 
-      const hasProxyGrant = await this.query({ cli, user: input.dbAppUser!, password: password ?? "", tns: input.dbTns ?? "" }, target.schema);
+      const hasProxyGrant = await this.query({ cli, user: input.dbAppUser, password: password ?? "", tns: input.dbTns ?? "" }, target.schema);
       if (hasProxyGrant !== true) {
         if (hasProxyGrant === undefined) {
           LoggingService.logDebug(`SINGLE proxy check for ${target.schema} skipped (query failed)`);
@@ -135,7 +132,7 @@ export class SingleProxyCheck {
         return false;
       }
 
-      const message = buildSingleProxyWarning(input.schemaFolder!, input.dbAppUser!, target.schema);
+      const message = buildSingleProxyWarning(input.schemaFolder!, input.dbAppUser, target.schema);
       LoggingService.logWarning(message);
       void Promise.resolve(this.warn(message)).catch(() => undefined);
       return true;

@@ -43,6 +43,14 @@
 				"path": "./icons/dbflux-icon-theme.json"
 			}
 		],
+		"languages": [
+			{
+				"id": "plsql",
+				"aliases": [
+					"PL/SQL"
+				]
+			}
+		],
 		"snippets": [
 			{
 				"language": "plsql",
@@ -993,9 +1001,6 @@
 		"test": "node ./out/test/runTest.js",
 		"test:update-snapshots": "npm run pretest && DBFLUX_UPDATE_SNAPSHOTS=1 node ./out/test/runTest.js",
 		"vscode:prepublish": "node -e \"require('fs').rmSync('out', {recursive: true, force: true})\" && npm run compile",
-		"esbuild-base": "esbuild ./src/extension.ts --bundle --outfile=out/main.js --external:vscode --format=cjs --platform=node",
-		"esbuild": "npm run -S esbuild-base -- --sourcemap",
-		"esbuild-watch": "npm run -S esbuild-base -- --sourcemap --watch",
 		"test-compile": "tsc -p ./"
 	},
 	"devDependencies": {
@@ -1009,7 +1014,6 @@
 		"@typescript-eslint/eslint-plugin": "^8.70.0",
 		"@typescript-eslint/parser": "^8.70.0",
 		"@vscode/test-electron": "^2.5.2",
-		"esbuild": "^0.28.0",
 		"eslint": "^10.4.1",
 		"glob": "^13.0.6",
 		"mocha": "^11.7.6",
