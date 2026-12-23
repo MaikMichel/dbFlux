@@ -10,6 +10,7 @@ import { commands, ExtensionContext, QuickPickItem, Uri, window, workspace } fro
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { LoggingService } from "../helper/LoggingService";
 import { isRestMode } from "../helper/RestModeGuard";
+import { stripNumericPrefix } from "../helper/SchemaFolder";
 
 export interface IBashInfos {
   runFile:        string;
@@ -523,17 +524,6 @@ async function validateProjectInfos(projectInfos: IProjectInfos) {
     projectInfos.isValid = true;
   }
 
-}
-
-function isNumeric(str:string):boolean {
-  return /^\d+$/.test(str);
-}
-
-// "010_data" -> "data": only a numeric first segment followed by "_" is removed.
-// Shared by the connection user resolution and the project mode inference, so both see the same schema name.
-export function stripNumericPrefix(name: string): string {
-  const parts = name.split("_");
-  return parts.length > 1 && isNumeric(parts[0]) ? parts.slice(1).join("_") : name;
 }
 
 export function getDBUserFromPath(pathName: string, projectInfos: IProjectInfos, currentFilePath: string | undefined = undefined): string {

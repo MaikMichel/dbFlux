@@ -12,7 +12,6 @@ vsc-extension-quickstart.md
 **/*.map
 **/*.ts
 scripts/**
-out/main.js
 .claude/**
 user.dbFlux.config.json
 CLAUDE.md

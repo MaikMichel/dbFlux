@@ -3,7 +3,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { createRefreshGate, inferProjectMode, resolveProjectMode, stripNumericPrefix } from '../../../provider/AbstractBashTaskProvider';
+import { createRefreshGate, inferProjectMode, resolveProjectMode } from '../../../provider/AbstractBashTaskProvider';
+import { stripNumericPrefix } from '../../../helper/SchemaFolder';
 
 const multiSchemas = { appSchema: 'proj_app', logicSchema: 'proj_logic', dataSchema: 'proj_data' };
 

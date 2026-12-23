@@ -16,7 +16,6 @@ When no project mode is stored, `inferProjectMode` detects it from the schema fo
 
 - `npm install`: install dependencies from `package-lock.json`.
 - `npm run compile` / `npm run watch`: compile TypeScript into `out`; F5 uses the watch task for the extension host.
-- `npm run esbuild` / `npm run esbuild-watch`: dev-only bundle of `src/extension.ts` (`out/main.js`); the extension and the VSIX don't use it.
 - `npm run lint` / `npm run lint:fix`: check or auto-fix ESLint issues in `src`.
 - `npm test`: run `pretest` first, then VS Code extension tests via `out/test/runTest.js`.
 - `npm run test:update-snapshots`: rewrite the environment snapshots in `test/snapshots` after an intended change; review the diff.

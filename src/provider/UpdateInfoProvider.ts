@@ -24,8 +24,15 @@ class UpdateInfoProvider implements IUpdateInfoProvider {
   installationType: InstallationType = {firstInstall:false, update:false};
   private context: ExtensionContext | undefined;
 
+  private getContext(): ExtensionContext {
+    if (this.context === undefined) {
+      throw new Error("UpdateInfoProvider is used before init(context)");
+    }
+    return this.context;
+  }
+
   getPackageJSON(): PackageJSON {
-    return this.context!.extension.packageJSON;
+    return this.getContext().extension.packageJSON;
   }
 
   getInstallationType(): InstallationType {
@@ -74,7 +81,7 @@ class UpdateInfoProvider implements IUpdateInfoProvider {
 
   showChangeLog():void {
     // vsce stores the changelog as "changelog.md" inside the VSIX; the source tree has "CHANGELOG.md"
-    const extensionPath = this.context!.extensionPath;
+    const extensionPath = this.getContext().extensionPath;
     const packaged = join(extensionPath, 'changelog.md');
     const file = existsSync(packaged) ? packaged : join(extensionPath, 'CHANGELOG.md');
     commands.executeCommand('markdown.showPreview', Uri.file(file));

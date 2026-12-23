@@ -7,8 +7,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ```bash
 npm run compile          # Compile TypeScript → out/
 npm run watch            # Incremental TS compilation (default dev task)
-npm run esbuild          # Dev-only esbuild bundle (out/main.js); not loaded by the extension, not shipped
-npm run esbuild-watch    # Same, in watch mode
 npm run lint             # ESLint on src/
 npm run lint:fix         # Auto-fix lint issues
 npm run test             # Run Mocha tests (requires compile first)
