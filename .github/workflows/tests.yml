@@ -11,7 +11,6 @@ on:
   push:
     branches:
       - develop
-      - feat/48-ci-workflows   # TEMPORARY: verification run, removed before merge
   pull_request:
     branches:
       - main

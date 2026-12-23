@@ -12,9 +12,6 @@
 name: level C
 
 on:
-  push:
-    branches:
-      - feat/48-ci-workflows   # TEMPORARY: verification run, removed before merge
   pull_request:
     branches:
       - main
