@@ -594,12 +594,21 @@ export function getDBUserFromPath(pathName: string, projectInfos: IProjectInfos,
   return returnDBUser;
 }
 
-export const getSchemaFolders = (source: PathLike) =>
-readdirSync(source, { withFileTypes: true })
-.filter((dirent) => {
-  return dirent.isDirectory() && !["_setup", ".setup", "sys", "dist", ".hooks"].includes(dirent.name);
-})
-.map((dirent) => dirent.name);
+// no db/ folder means no schema folders (like dbFlow's define_folders_and_schemas), other read errors still throw
+export const getSchemaFolders = (source: PathLike): string[] => {
+  try {
+    return readdirSync(source, { withFileTypes: true })
+      .filter((dirent) => {
+        return dirent.isDirectory() && !["_setup", ".setup", "sys", "dist", ".hooks"].includes(dirent.name);
+      })
+      .map((dirent) => dirent.name);
+  } catch (e: any) {
+    if (e?.code === "ENOENT") {
+      return [];
+    }
+    throw e;
+  }
+};
 
 // True when every schema folder has its own password, so no app password is needed.
 export function allSchemaFoldersHaveOwnPassword(projectInfos: IProjectInfos): boolean {
