@@ -10,7 +10,7 @@ import { CommandDriver } from '../../helpers/commandDriver';
 import { FakeWebviews, IFakeWebviewPanel } from '../../helpers/fakeWebview';
 import { dbFlowEnvFiles, levelAValues } from '../../helpers/fixtureProjects';
 import { shellDir } from '../../helpers/paths';
-import { clearTestWorkspace, closeAllEditors, fakeContext, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
+import { clearTestWorkspace, closeAllEditors, fakeContext, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // Level A of Initialize / Configure Project structure (dbFlow): both commands open DBFlowConfigPanel.
 // "Save" writes build.env and apply.env, "Save & Initialize" writes them and starts createDBFlow
@@ -178,10 +178,9 @@ suite('Level A: dbFlow configuration panel', function () {
 	test('Show config opens apply.env and build.env', async () => {
 		const root = testWorkspaceRoot();
 		writeProjectFiles(root, dbFlowEnvFiles('SINGLE'));
-		showConfig(path.join(root, 'apply.env'), path.join(root, 'build.env'));
+		await showConfig(path.join(root, 'apply.env'), path.join(root, 'build.env'));
 
-		const open = () => vscode.window.visibleTextEditors.map(e => path.basename(e.document.uri.fsPath)).sort();
-		await waitUntil(() => open().length === 2, () => `open editors: ${open()}`);
-		assert.deepStrictEqual(open(), ['apply.env', 'build.env']);
+		const visible = vscode.window.visibleTextEditors.map(e => [path.basename(e.document.uri.fsPath), e.viewColumn]);
+		assert.deepStrictEqual(visible.sort(), [['apply.env', vscode.ViewColumn.One], ['build.env', vscode.ViewColumn.Two]]);
 	});
 });

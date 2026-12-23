@@ -127,14 +127,11 @@ export class ConfigurationManager {
   }
 }
 
-export function showConfig(applyFileName:string, buildFileName:string){
-    workspace.openTextDocument(Uri.file(applyFileName)).then(doc => {
-      window.showTextDocument(doc, {preview: false});
-    });
-
-    workspace.openTextDocument(Uri.file(buildFileName)).then(doc => {
-      window.showTextDocument(doc, {preview: false, viewColumn: ViewColumn.Beside});
-    });
+// one after the other: opened at the same time, build.env could open first and apply.env land in its
+// group, so only one of them is visible
+export async function showConfig(applyFileName:string, buildFileName:string){
+    await window.showTextDocument(await workspace.openTextDocument(Uri.file(applyFileName)), {preview: false});
+    await window.showTextDocument(await workspace.openTextDocument(Uri.file(buildFileName)), {preview: false, viewColumn: ViewColumn.Beside});
 }
 
 export function removeDBFluxConfig(context:ExtensionContext){
