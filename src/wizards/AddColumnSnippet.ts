@@ -1,7 +1,8 @@
-import { Selection, Uri, window, workspace } from "vscode";
+import { window } from "vscode";
 import { MultiStepInput } from "./InputFlowAction";
+import { writeWorkspaceSnippet } from "./WorkspaceSnippets";
 import * as path from "path";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 
 interface State {
   title:               string;
@@ -53,61 +54,14 @@ async function addColumnSnippetWizard() {
 export async function addColumnSnippet() {
   const state = await addColumnSnippetWizard();
 
-  if (workspace.workspaceFolders){
-    // target snippet to write to
-    const snippetFile = path.join(workspace.workspaceFolders[0].uri.fsPath, ".vscode", "dbflux.code-snippets");
-
-    // ObjectRepresentation of dbFlux - snippets
-    let targetSnippetContent:any = {};
-    if (existsSync(snippetFile)) {
-      targetSnippetContent = JSON.parse(readFileSync(snippetFile).toString());
-    } else {
-      mkdirSync(path.dirname(snippetFile), { recursive: true });
-      writeFileSync(snippetFile, "{}");
-    }
-
-    // define the key
-    const snippetKey = state.snippetName;
-
-    // get selected content or shipped dbflux default snippet
-    const content = (await getSnippText()).text;
-
-
-    // check to overwrite existing snippet
-    if (targetSnippetContent[snippetKey] !== undefined) {
-      const answer = await window.showWarningMessage(`Existing ObjectType: "${snippetKey}" found, process to overwrite?`, "Process", "No");
-      if (answer !== "Process") {
-        return;
-      }
-    }
-
-    // include snippet in file
-    targetSnippetContent[snippetKey] = {
-      "scope": "dbflux.column_context",
-      "body" : content?.replaceAll("\r\n", "\n").split("\n"),
-      "description": "dbFlux will replace the placeholders (§DBFLUX_COLUMN, §{DBFLUX_COLUMN}, §dbflux_column, §{dbflux_column}, "+
-                                                           "§DBFLUX_TABLE, §{DBFLUX_TABLE}, §dbflux_table, §{dbflux_table}). YOU HAVE TO USE: '§'!"
-    };
-    writeFileSync(snippetFile, JSON.stringify(targetSnippetContent, null, 2));
-
-    // open snippet file
-    workspace.openTextDocument(Uri.file(snippetFile)).then(doc => {
-      window.showTextDocument(doc, {preview: false}).then(editor => {
-        // select snippetKey and put it to view
-        const fullText = editor.document.getText();
-        const indx = fullText.indexOf(snippetKey);
-
-        const startPos = editor.document.positionAt(indx!);
-        const endPos = editor.document.positionAt(indx! + snippetKey.length);
-
-        editor.selection = new Selection(startPos, endPos);
-        editor.revealRange(editor.selection);
-      });
-    });
-
-    // just confirm finished
-    await window.showInformationMessage(`ObjectType "${snippetKey}" Snippet added to snippet file: .vscode/dbflux.code-snippets`);
-  }
+  // the selected content or the shipped dbFlux default snippet
+  const content = (await getSnippText()).text;
+  await writeWorkspaceSnippet(state.snippetName, {
+    "scope": "dbflux.column_context",
+    "body" : content?.replaceAll("\r\n", "\n").split("\n"),
+    "description": "dbFlux will replace the placeholders (§DBFLUX_COLUMN, §{DBFLUX_COLUMN}, §dbflux_column, §{dbflux_column}, "+
+                                                         "§DBFLUX_TABLE, §{DBFLUX_TABLE}, §dbflux_table, §{dbflux_table}). YOU HAVE TO USE: '§'!"
+  });
 }
 
 async function getSnippText() {
