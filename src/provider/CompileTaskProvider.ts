@@ -4,7 +4,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { ConfigurationManager, focusProblemPanel } from "../helper/ConfigurationManager";
 import { getActiveFileUri, getApplicationIdFromApexPath, getPassword, getStaticReference, getWorkingFile, getWorkspaceRootPath, matchRuleShort, rtrim } from "../helper/utilities";
-import { AbstractBashTaskProvider, buildConnectionUser, getDBSchemaFolders, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { AbstractBashTaskProvider, buildConnectionUser, getDBFolderPath, getDBSchemaFolders, getProjectInfos, IBashInfos, inferProjectMode, IProjectInfos } from "./AbstractBashTaskProvider";
 import { CompileTaskStore, setAdminPassword, setAdminUserName, setAppPassword } from "../stores/CompileTaskStore";
 import { commands, ExtensionContext, QuickPickItem, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { Terserer } from "../templaters/Terserer";
@@ -655,9 +655,11 @@ export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, 
   });
 }
 
-// the schemas of build.env / the project config as schema folder items (db/<schema>)
+// the schemas of build.env / the project config as schema folder items (db/<schema>).
+// Without a project mode it is inferred like at load time (see CLAUDE.md "Missing project mode").
 function configuredSchemaItems(projectInfos: IProjectInfos): QuickPickItem[] {
-  const schemas = projectInfos.projectMode?.toUpperCase() === "MULTI"
+  const projectMode = projectInfos.projectMode ?? inferProjectMode(getDBFolderPath(), projectInfos);
+  const schemas = projectMode.toUpperCase() === "MULTI"
     ? [projectInfos.dataSchema, projectInfos.logicSchema, projectInfos.appSchema]
     : [projectInfos.appSchema];
   const dbFolderName = ConfigurationManager.getDBFolderName();
