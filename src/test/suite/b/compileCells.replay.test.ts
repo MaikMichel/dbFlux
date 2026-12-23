@@ -146,8 +146,8 @@ for (const cli of clients) {
 			fs.rmSync(project, { recursive: true, force: true });
 		});
 
-		const run = (name: string, scenario: SqlClientScenario, perCall: Record<number, SqlClientScenario> = {}) => runSnapshotScript(loadEnvironmentSnapshot(name), levelBPlaceholders(project),
-			{ cwd: project, env: { ...sqlcli.env(scenario, perCall), DBFLOW_SQLCLI: cli } });
+		const run = (name: string, scenario: SqlClientScenario, perCall: Record<number, SqlClientScenario> = {}, env: Record<string, string> = {}) => runSnapshotScript(loadEnvironmentSnapshot(name), levelBPlaceholders(project),
+			{ cwd: project, env: { ...sqlcli.env(scenario, perCall), DBFLOW_SQLCLI: cli, ...env } });
 
 		test('SINGLE: compiles the invalid objects of the one schema', async () => {
 			const result = await run('compileSchemas.SQLNET', 'success');
@@ -164,6 +164,18 @@ for (const cli of clients) {
 			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
 			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), ['data', 'logic', 'app'].map(schema =>
 				['-s', '-l', `demo_multi_depl[demo_multi_${schema}]/"${appPwd}"@${tns}`]));
+		});
+
+		test('MULTI: the password list keeps an empty field and a password with a space in their place', async () => {
+			// DBFLOW_DBPASSES holds one password per connection, separated by °; the last one is empty
+			const result = await run('compileSchemas.SQLNET.multi', 'success', {}, { DBFLOW_DBPASSES: `""°"${appPwd}"°` });
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), [
+				['-s', '-l', `demo_multi_depl[demo_multi_data]/""@${tns}`],
+				['-s', '-l', `demo_multi_depl[demo_multi_logic]/"${appPwd}"@${tns}`],
+				['-s', '-l', `demo_multi_depl[demo_multi_app]/@${tns}`],
+			]);
 		});
 
 		test('compile errors reach the problem matcher', async () => {

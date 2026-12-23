@@ -16,7 +16,8 @@ initialize_session;
 CONN_ARRY=( "$@" )
 
 # PWDs zu Array, separated by °: split by parameter expansion, because IFS='°' splits into
-# its two bytes outside a UTF-8 locale (empty fields), and an unquoted expansion would glob
+# its two bytes outside a UTF-8 locale (empty fields), and an unquoted expansion would glob.
+# Same as compile.sh; an empty last field is kept.
 CONN_PASSES=()
 pass_rest="${DBFLOW_DBPASSES}°"
 while [[ -n "${pass_rest}" ]]; do

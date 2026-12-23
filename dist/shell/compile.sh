@@ -14,9 +14,15 @@ initialize_session;
 # connections from args
 CONN_ARRY=( "$@" )
 
-# PWDs zu Array, separated by °; it is replaced by the unit separator before splitting, because
-# IFS='°' splits at each of its two bytes when bash runs in the C locale
-IFS=$'\x1f' read -r -a CONN_PASSES <<< "${DBFLOW_DBPASSES//°/$'\x1f'}"
+# PWDs zu Array, separated by °: split by parameter expansion, because IFS='°' splits into
+# its two bytes outside a UTF-8 locale (empty fields), and an unquoted expansion would glob.
+# Same as test.sh; an empty last field is kept.
+CONN_PASSES=()
+pass_rest="${DBFLOW_DBPASSES}°"
+while [[ -n "${pass_rest}" ]]; do
+  CONN_PASSES+=( "${pass_rest%%°*}" )
+  pass_rest="${pass_rest#*°}"
+done
 failed_connections=0
 
 for index in "${!CONN_ARRY[@]}"; do

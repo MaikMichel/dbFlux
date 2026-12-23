@@ -24,7 +24,7 @@ interface ICellRun {
 	snapshot: IEnvironmentSnapshot;
 	project: string;
 	sqlcli: IFakeSqlClient;
-	run(cli: string, options?: { scenario?: SqlClientScenario, perCall?: Record<number, SqlClientScenario>, output?: 'ANSI Console' | 'HTML Report', clientOutput?: string }): Promise<IScriptResult>;
+	run(cli: string, options?: { scenario?: SqlClientScenario, perCall?: Record<number, SqlClientScenario>, output?: 'ANSI Console' | 'HTML Report', clientOutput?: string, dbPasses?: string }): Promise<IScriptResult>;
 }
 
 // sets up a project and the fake client per test for one snapshot
@@ -43,6 +43,9 @@ function cellRun(name: string): ICellRun {
 		const env: Record<string, string> = { ...cell.sqlcli.env(options.scenario ?? 'success', options.perCall), DBFLOW_SQLCLI: cli };
 		if (options.output) {
 			env.DBFLOW_TESTOUTPUT = options.output;
+		}
+		if (options.dbPasses !== undefined) {
+			env.DBFLOW_DBPASSES = options.dbPasses;
 		}
 		if (options.clientOutput) {
 			const file = path.join(cell.project, 'client-output.txt');
@@ -118,6 +121,18 @@ suite('Level B: Execute utPLSQL tests / SQLNET (test.sh, fake SQL client)', () =
 					['-s', '-l', logon('demo_multi_depl[demo_multi_data]')],
 					['-s', '-l', logon('demo_multi_depl[demo_multi_logic]')],
 					['-s', '-l', logon('demo_multi_depl[demo_multi_app]')],
+				]);
+			});
+
+			test(`${cli}: the password list keeps an empty field and a password with a space in their place`, async () => {
+				// DBFLOW_DBPASSES holds one password per connection, separated by °; the last one is empty
+				const result = await cell.run(cli, { dbPasses: `""°"${password}"°` });
+
+				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				assert.deepStrictEqual(cell.sqlcli.calls().map(call => call.argv), [
+					['-s', '-l', `demo_multi_depl[demo_multi_data]/""@${tns}`],
+					['-s', '-l', logon('demo_multi_depl[demo_multi_logic]')],
+					['-s', '-l', `demo_multi_depl[demo_multi_app]/@${tns}`],
 				]);
 			});
 
