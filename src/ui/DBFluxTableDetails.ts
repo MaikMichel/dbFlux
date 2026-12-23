@@ -288,9 +288,9 @@ export class DBFluxTableDetails implements TreeDataProvider<TableColumnItem>, Tr
         oldFiles = oldFString;
       }
 
-      const subset = oldFiles.filter((str: string | boolean | undefined) => (str !== selectedItem.description));
-
-      if (subset) {
+      // the state is empty while refresh rebuilds it
+      if (oldFiles) {
+        const subset = oldFiles.filter((str: string | boolean | undefined) => (str !== selectedItem.description));
         this.treeContext.workspaceState.update(workspaceStateKey, subset);
       }
 

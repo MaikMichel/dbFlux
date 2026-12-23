@@ -1,7 +1,7 @@
 import { Selection, Uri, window, workspace } from "vscode";
 import { MultiStepInput } from "./InputFlowAction";
 import * as path from "path";
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 
 interface State {
   title:               string;
@@ -62,6 +62,7 @@ export async function addColumnSnippet() {
     if (existsSync(snippetFile)) {
       targetSnippetContent = JSON.parse(readFileSync(snippetFile).toString());
     } else {
+      mkdirSync(path.dirname(snippetFile), { recursive: true });
       writeFileSync(snippetFile, "{}");
     }
 
@@ -74,13 +75,10 @@ export async function addColumnSnippet() {
 
     // check to overwrite existing snippet
     if (targetSnippetContent[snippetKey] !== undefined) {
-      await window.showWarningMessage(`Existing ObjectType: "${snippetKey}" found, process to overwrite?`, "Process", "No")
-      .then(answer => {
-        if (answer === "No") {
-          // Run function
-          return;
-        }
-      });
+      const answer = await window.showWarningMessage(`Existing ObjectType: "${snippetKey}" found, process to overwrite?`, "Process", "No");
+      if (answer !== "Process") {
+        return;
+      }
     }
 
     // include snippet in file

@@ -1003,8 +1003,8 @@ function findFileWithHighestIndex(pathToRead:string, filePrefix:string): string|
 
   matchingFiles.forEach(file => {
     // extract number between dots "a_table.3.sql" -> 3
-    const match = file.match(/a_table\.(\d+)\.sql/);
-    if (match && match[1]) {
+    const match = file.slice(filePrefix.length + 1, -".sql".length).match(/^(\d+)$/);
+    if (match) {
       const index = parseInt(match[1], 10);
       if (index > maxIndex) {
         maxIndex = index;
@@ -1033,16 +1033,19 @@ export function registerOpenSpecOrBody() {
       if (pathes[pathes.length-1] === "tables") {
         // find matching file with max index
         pathes.push("tables_ddl");
-        pathes.push(findFileWithHighestIndex(pathes.join(path.sep)!, path.basename(fileName).split(".")[0])!);
+        const ddlFolder = pathes.join(path.sep);
+        const ddlFile = existsSync(ddlFolder) ? findFileWithHighestIndex(ddlFolder, path.basename(fileName).split(".")[0]) : undefined;
 
-        fileNameNew = pathes.join(path.sep);
+        if (ddlFile) {
+          fileNameNew = path.join(ddlFolder, ddlFile);
+        }
       } else if (pathes[pathes.length-1] == "tables_ddl") {
         // find matching file without index
         pathes.pop();
         pathes.push(path.basename(fileName).split(".")[0]+extension);
 
         fileNameNew = pathes.join(path.sep);
-      } else if (pathes[pathes.length-1] == "packages") {
+      } else if (["packages", "types"].includes(pathes[pathes.length-1])) {
         // switch based on extension
         if ([".pks", ".pkb", ".tps", ".tpb"].includes(extension.toLowerCase())) {
           let extensionNew = "xxx";
