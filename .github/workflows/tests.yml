@@ -1,0 +1,57 @@
+# Test levels A and B (GLOSSARY.md: test level): the Mocha suite of `npm test` in a VS Code test
+# host under Xvfb. Decided in "Test architecture for levels A, B and C" (#38):
+#
+#   push to develop        every change that lands
+#   pull request into main the release gate (a required check, #49)
+#
+# The job name `levels A+B` is the check name: keep it stable, branch protection refers to it.
+name: tests
+
+on:
+  push:
+    branches:
+      - develop
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push or PR commit cancels the run it replaces
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  levels-ab:
+    name: levels A+B
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # the VS Code build @vscode/test-electron downloads, per engine version in package.json
+      - name: Cache the VS Code test build
+        uses: actions/cache@v4
+        with:
+          path: .vscode-test
+          key: vscode-test-${{ runner.os }}-${{ hashFiles('package.json') }}
+
+      # npm runs pretest (compile + lint) first, then the suite: level A before level B
+      # (src/test/suite/index.ts)
+      - name: npm test
+        run: xvfb-run -a npm test

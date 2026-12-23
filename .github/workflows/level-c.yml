@@ -1,0 +1,140 @@
+# Test level C (GLOSSARY.md: test level; docs/adr/0001): test/c/run.sh, one job per level C job
+# (test/c/jobs), the dist/shell scripts in dbFlow's runner container against a real DB, ORDS and
+# nginx, at the dbFlow ref in test/dbflow.ref. Decided in "Test architecture for levels A, B and
+# C" (#38):
+#
+#   pull request into main the release gate
+#   workflow_dispatch      jobs=all or a comma-separated list, as for run.sh
+#
+# Not on every push and not nightly: a job takes about 6-8 minutes, most of it freeing disk and
+# pulling the images. The aggregate job `level C` is the one required check on main (#49): a
+# skipped or cancelled job counts as red there. The job names `level C (<job>)` stay stable too.
+name: level C
+
+on:
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      jobs:
+        description: "all, or a comma-separated list of level C jobs (test/c/jobs/<job>.env)"
+        type: string
+        default: all
+
+permissions:
+  contents: read
+
+concurrency:
+  group: level-c-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  setup:
+    name: select the level C jobs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      jobs: ${{ steps.matrix.outputs.jobs }}
+      dbflow_ref: ${{ steps.ref.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pinned dbFlow ref
+        id: ref
+        run: |
+          ref="$(grep -v '^[[:space:]]*\(#\|$\)' test/dbflow.ref | head -n 1 | tr -d '[:space:]')"
+          [[ -n "${ref}" ]] || { echo "::error::test/dbflow.ref names no dbFlow ref"; exit 1; }
+          echo "ref=${ref}" | tee -a "${GITHUB_OUTPUT}"
+
+      # run.sh --list fails (exit 2) on an unknown job, so a typo fails setup
+      - name: Jobs of this run
+        id: matrix
+        env:
+          JOBS: ${{ inputs.jobs || 'all' }}
+        run: |
+          jobs="$(test/c/run.sh --list "${JOBS}" | jq -R -s -c 'split("\n") | map(select(. != ""))')"
+          echo "jobs=${jobs}" | tee -a "${GITHUB_OUTPUT}"
+
+  run:
+    name: level C (${{ matrix.job }})
+    needs: setup
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJSON(needs.setup.outputs.jobs) }}
+    runs-on: ubuntu-24.04
+    # the job itself has 30 minutes (its step below), this is the backstop
+    timeout-minutes: 50
+    permissions:
+      contents: read
+      # check-skips.sh reads the state of the tickets skipped cells name
+      issues: read
+    env:
+      # inside the workspace: Docker must share the path with the runner container
+      DBFLOW_HOME: ${{ github.workspace }}/test/c/out/dbflow
+      HARNESS_OUT: ${{ github.workspace }}/test/c/out
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check out dbFlow at test/dbflow.ref
+        uses: actions/checkout@v4
+        with:
+          repository: MaikMichel/dbFlow
+          ref: ${{ needs.setup.outputs.dbflow_ref }}
+          path: test/c/out/dbflow
+
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+                      /usr/local/share/boost /usr/local/.ghcup /usr/share/swift
+          docker system prune --all --force
+          df -h /
+
+      - name: Pull the pinned images
+        run: bash "${DBFLOW_HOME}/tests/ci/images.sh" pull
+
+      # The timeout is on the step, not the job: a timed-out step fails, so the upload below still
+      # runs. run.sh writes the failure folder on the SIGTERM of the timeout before it removes the
+      # stack.
+      - name: test/c/run.sh ${{ matrix.job }}
+        timeout-minutes: 30
+        env:
+          JOB: ${{ matrix.job }}
+        run: test/c/run.sh "${JOB}" 2>&1 | tee "${RUNNER_TEMP}/run.log"
+
+      - name: Skipped cells name open tickets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: test/c/ci/check-skips.sh "${RUNNER_TEMP}/run.log" | tee -a "${GITHUB_STEP_SUMMARY}"
+
+      # the generated project, the step logs, values.json and compose.log
+      - name: Upload the failure folder
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: level-c-failure-${{ matrix.job }}
+          path: test/c/out/${{ matrix.job }}
+          retention-days: 7
+          if-no-files-found: warn
+
+  verdict:
+    name: level C
+    needs: [setup, run]
+    # always(), not the default success(): a skipped required check counts as passing, so a failed
+    # setup or a cancelled run must still report here, red
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Every level C job passed
+        env:
+          SETUP: ${{ needs.setup.result }}
+          RUN: ${{ needs.run.result }}
+        run: |
+          echo "setup: ${SETUP}, jobs: ${RUN}" | tee -a "${GITHUB_STEP_SUMMARY}"
+          [[ "${SETUP}" == "success" && "${RUN}" == "success" ]]
