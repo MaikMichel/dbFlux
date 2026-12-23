@@ -23,11 +23,14 @@ suite('Object wizards', function () {
 	this.timeout(10000);
 	let driver: CommandDriver;
 	let inputs: ReturnType<typeof stubQuickInputs> | undefined;
+	// the answer to a message with items (the overwrite question)
+	let messageAnswer: string | undefined;
 
 	setup(async () => {
 		clearTestWorkspace();
 		await closeAllEditors();
-		driver = new CommandDriver(fakeContext());
+		messageAnswer = undefined;
+		driver = new CommandDriver(fakeContext(), { messageAnswer: () => messageAnswer });
 	});
 
 	teardown(async () => {
@@ -205,12 +208,11 @@ suite('Object wizards', function () {
 		test('answering No keeps an existing snippet of the object type', async () => {
 			const existing = { 'tables.sql': { body: ['my table'] } };
 			writeProjectFiles(testWorkspaceRoot(), { ...dbFlowEnvFiles('SINGLE'), [snippetFile]: JSON.stringify(existing) });
-			const warnings: string[] = [];
-			(vscode.window as any).showWarningMessage = async (message: string) => { warnings.push(message); return 'No'; };
+			messageAnswer = 'No';
 			answer(['tables']);
 			await createObjectTypeSnippetWizard();
 
-			assert.deepStrictEqual(warnings, ['Existing ObjectType: "tables.sql" found, process to overwrite?']);
+			assert.deepStrictEqual(driver.run.warnings, ['Existing ObjectType: "tables.sql" found, process to overwrite?']);
 			assert.deepStrictEqual(snippets(), existing);
 		});
 	});

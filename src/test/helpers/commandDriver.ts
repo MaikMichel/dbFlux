@@ -4,16 +4,40 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { CompileTaskProvider } from '../../provider/CompileTaskProvider';
-import { extensionRoot } from './paths';
+import { extensionManifest } from './manifest';
 import { waitUntil } from './testProject';
 
 // A command driver for the level A tests of command handlers, and the problem matchers of package.json.
 
 // the problem matcher of a compile task (package.json, contributes.problemMatchers)
 export function problemMatcherRegexp(name: string): RegExp {
-	const manifest = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
-	const matcher = manifest.contributes.problemMatchers.find((m: { name: string }) => m.name === name);
+	const matcher = extensionManifest().contributes.problemMatchers.find((m: { name: string }) => m.name === name);
 	return new RegExp(matcher.pattern[0].regexp, 'm');
+}
+
+export interface IMessages {
+	errors: string[];
+	warnings: string[];
+	infos: string[];
+	dispose(): void;
+}
+
+// Records the error, warning and information messages. answer gives the answer to a message with
+// items (default: none, like closing it). CommandDriver uses it; a test that has to keep
+// registerCommand (e.g. a view registering its own commands) uses it alone.
+export function stubMessages(answer?: (message: string, items: string[]) => string | undefined): IMessages {
+	const window = vscode.window as any;
+	const originals = { showErrorMessage: window.showErrorMessage, showWarningMessage: window.showWarningMessage, showInformationMessage: window.showInformationMessage };
+	const messages: IMessages = {
+		errors: [], warnings: [], infos: [],
+		dispose: () => Object.assign(window, originals),
+	};
+	const answerOf = (message: string, items: unknown[]) => answer && items.length > 0
+		? answer(message, items.filter((i): i is string => typeof i === 'string')) : undefined;
+	window.showErrorMessage = async (message: string) => { messages.errors.push(message); return undefined; };
+	window.showWarningMessage = async (message: string, ...items: unknown[]) => { messages.warnings.push(message); return answerOf(message, items); };
+	window.showInformationMessage = async (message: string, ...items: unknown[]) => { messages.infos.push(message); return answerOf(message, items); };
+	return messages;
 }
 
 export interface ICommandRun {
@@ -42,12 +66,15 @@ export interface ICommandStubs {
 // Runs a command handler the way VS Code would: runTask asks the task provider for the task
 // (it is recorded, never executed). Messages and terminals are recorded, quick picks and input boxes stubbed. The SQL clients on PATH do nothing, so the which checks pass.
 export class CommandDriver {
-	readonly run: ICommandRun = { tasks: [], errors: [], warnings: [], infos: [], terminals: [], commands: [] };
+	readonly run: ICommandRun;
+	private readonly messages: IMessages;
 	private handler: ((...args: unknown[]) => unknown) | undefined;
 	private readonly originals: Record<string, unknown> = {};
 	private readonly binDir: string;
 
 	constructor(private readonly context: vscode.ExtensionContext, stubs: ICommandStubs = {}) {
+		this.messages = stubMessages(stubs.messageAnswer);
+		this.run = { tasks: [], errors: this.messages.errors, warnings: this.messages.warnings, infos: this.messages.infos, terminals: [], commands: [] };
 		this.binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dbflux-fake-cli-'));
 		const clis = stubs.clisOnPath ?? ['sql', 'sqlplus'];
 		for (const cli of clis) {
@@ -60,7 +87,7 @@ export class CommandDriver {
 		const commands = vscode.commands as any;
 		const window = vscode.window as any;
 		for (const [target, key] of [[commands, 'registerCommand'], [commands, 'executeCommand'], [window, 'showQuickPick'], [window, 'showInputBox'],
-			[window, 'showErrorMessage'], [window, 'showWarningMessage'], [window, 'showInformationMessage'], [window, 'createTerminal']] as const) {
+			[window, 'createTerminal']] as const) {
 			this.originals[key] = target[key];
 		}
 		const executeCommand = this.originals.executeCommand as (...args: unknown[]) => Thenable<unknown>;
@@ -86,11 +113,6 @@ export class CommandDriver {
 			return stubs.quickPick ? stubs.quickPick(list, options) : (options?.canPickMany ? [list[0]] : list[0]);
 		};
 		window.showInputBox = async (options?: vscode.InputBoxOptions) => stubs.inputBox ? stubs.inputBox(options) : options?.value;
-		window.showErrorMessage = async (message: string) => { this.run.errors.push(message); return undefined; };
-		const answer = (message: string, items: unknown[]) => stubs.messageAnswer && items.length > 0
-			? stubs.messageAnswer(message, items.filter((i): i is string => typeof i === 'string')) : undefined;
-		window.showWarningMessage = async (message: string, ...items: unknown[]) => { this.run.warnings.push(message); return answer(message, items); };
-		window.showInformationMessage = async (message: string, ...items: unknown[]) => { this.run.infos.push(message); return answer(message, items); };
 		window.createTerminal = (name: string, shellPath?: string, shellArgs?: string[] | string) => {
 			this.run.terminals.push({ name, shellPath, shellArgs });
 			return { show: () => undefined, dispose: () => undefined };
@@ -116,9 +138,10 @@ export class CommandDriver {
 		const window = vscode.window as any;
 		commands.registerCommand = this.originals.registerCommand;
 		commands.executeCommand = this.originals.executeCommand;
-		for (const key of ['showQuickPick', 'showInputBox', 'showErrorMessage', 'showWarningMessage', 'showInformationMessage', 'createTerminal']) {
+		for (const key of ['showQuickPick', 'showInputBox', 'createTerminal']) {
 			window[key] = this.originals[key];
 		}
+		this.messages.dispose();
 		fs.rmSync(this.binDir, { recursive: true, force: true });
 	}
 }

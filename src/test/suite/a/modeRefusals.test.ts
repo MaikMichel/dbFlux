@@ -14,7 +14,7 @@ import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { dbFlowEnvFiles, fixtureProjects, ProjectMode } from '../../helpers/fixtureProjects';
 import { FakeWebviews } from '../../helpers/fakeWebview';
-import { extensionRoot } from '../../helpers/paths';
+import { extensionManifest } from '../../helpers/manifest';
 import { clearTestWorkspace, fakeContext, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // #45: every command package.json hides in a mode refuses there at runtime as well, without building a task
@@ -46,17 +46,13 @@ const gatedCommands: Record<string, string> = {
 	'dbFlux.configure.dbFlow.Project': 'dbFlux project: here',
 };
 
-function manifest(): any {
-	return JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
-}
-
 function usesModeKey(clause: string | undefined): boolean {
 	return modeKeys.some(key => new RegExp(`(^|[^\\w])${key}([^\\w]|$)`).test(clause ?? ''));
 }
 
 suite('Mode refusals', () => {
 	test('every command package.json hides by mode has a refusal test', () => {
-		const m = manifest();
+		const m = extensionManifest();
 		const gated = new Set<string>();
 		for (const c of m.contributes.commands) {
 			if (usesModeKey(c.enablement)) {

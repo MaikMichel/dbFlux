@@ -6,7 +6,8 @@ import * as vscode from 'vscode';
 import { DBFluxTableDetails } from '../../../ui/DBFluxTableDetails';
 import { addColumnSnippet } from '../../../wizards/AddColumnSnippet';
 import { showTableDetailsWizard } from '../../../wizards/ShowTableDetailsWizards';
-import { stubQuickInputs, stubTreeView } from '../../helpers/quickInputStubs';
+import { IMessages, stubMessages } from '../../helpers/commandDriver';
+import { stubQuickInputs, stubTreeView } from '../../helpers/quickInputs';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // #45: the column viewer (dbStruct, DBFluxTableDetails) parses the local table files under db/<schema>/tables/.
@@ -30,15 +31,17 @@ suite('Column viewer', () => {
 	let tree: DBFluxTableDetails;
 	let view: ReturnType<typeof stubTreeView<Item>>;
 	let inputs: ReturnType<typeof stubQuickInputs> | undefined;
-	let infos: string[];
-	const originalInfo = vscode.window.showInformationMessage;
+	// the view registers its own commands, so no CommandDriver: only the messages are stubbed
+	let messages: IMessages;
+	// the answer to the overwrite question of Add Column-Snippet
+	let overwriteAnswer: string | undefined;
 
 	function openView() {
 		view = stubTreeView<Item>(viewId);
 		try {
 			tree = new DBFluxTableDetails(context);
 		} finally {
-			view.restore();
+			view.dispose();
 		}
 	}
 
@@ -66,13 +69,14 @@ suite('Column viewer', () => {
 	}
 
 	async function addTable(pick: string, guessContext = false) {
-		inputs = stubQuickInputs({ pick: () => pick });
+		inputs = stubQuickInputs({ quickPick: items => items.find(item => item.label === pick) });
 		try {
 			await showTableDetailsWizard(context, tree, guessContext);
 		} finally {
-			inputs.restore();
+			inputs.dispose();
 		}
-		return inputs.run;
+		// the items of each quick pick shown
+		return inputs.run.shown.map(shown => shown.items);
 	}
 
 	async function copied(command: string): Promise<string> {
@@ -92,15 +96,15 @@ suite('Column viewer', () => {
 	setup(() => {
 		writeProjectFiles(testWorkspaceRoot(), tableFiles);
 		context = fakeContext();
-		infos = [];
-		(vscode.window as any).showInformationMessage = async (message: string) => { infos.push(message); return undefined; };
+		overwriteAnswer = undefined;
+		messages = stubMessages(() => overwriteAnswer);
 		openView();
 	});
 
 	teardown(async () => {
-		inputs?.restore();
+		inputs?.dispose();
 		inputs = undefined;
-		(vscode.window as any).showInformationMessage = originalInfo;
+		messages.dispose();
 		for (const sub of context.subscriptions.splice(0)) {
 			sub.dispose();
 		}
@@ -111,7 +115,7 @@ suite('Column viewer', () => {
 	test('Add Table offers the table files of every schema and shows the columns of the picked one', async () => {
 		const run = await addTable('demo/tables/emp.sql');
 
-		assert.deepStrictEqual(run.quickPicks.map(items => items.map(i => i.label)), [['demo/tables/dept.sql', 'demo/tables/emp.sql', 'other/tables/loc.sql']]);
+		assert.deepStrictEqual(run, [['demo/tables/dept.sql', 'demo/tables/emp.sql', 'other/tables/loc.sql']]);
 		assert.deepStrictEqual(await shown(), [
 			'emp (demo/tables/emp.sql)',
 			'  empno number required',
@@ -138,7 +142,7 @@ suite('Column viewer', () => {
 
 		const run = await addTable('demo/tables/emp.sql', true);
 
-		assert.deepStrictEqual(run.quickPicks, []);
+		assert.deepStrictEqual(run, []);
 		assert.deepStrictEqual((await tables()).map(t => t.label), ['dept']);
 	});
 
@@ -150,7 +154,7 @@ suite('Column viewer', () => {
 
 		const run = await addTable('demo/tables/dept.sql', true);
 
-		assert.deepStrictEqual(run.quickPicks, []);
+		assert.deepStrictEqual(run, []);
 		assert.deepStrictEqual((await tables()).map(t => t.label), ['emp']);
 	});
 
@@ -159,13 +163,13 @@ suite('Column viewer', () => {
 
 		const run = await addTable('other/tables/loc.sql', true);
 
-		assert.strictEqual(run.quickPicks.length, 1);
+		assert.strictEqual(run.length, 1);
 		assert.deepStrictEqual((await tables()).map(t => t.label), ['loc']);
 	});
 
 	test('Add Table cancelled adds nothing', async () => {
 		// a cancelled MultiStepInput waits for shouldResume, which never resolves: the wizard never returns
-		inputs = stubQuickInputs({ pick: () => undefined });
+		inputs = stubQuickInputs({ quickPick: () => undefined });
 		void showTableDetailsWizard(context, tree, false);
 		await new Promise(resolve => setTimeout(resolve, 200));
 
@@ -259,11 +263,11 @@ suite('Column viewer', () => {
 		const readSnippets = () => JSON.parse(fs.readFileSync(snippetFile(), 'utf8'));
 
 		async function addSnippet(name: string) {
-			inputs = stubQuickInputs({ input: () => name });
+			inputs = stubQuickInputs({ inputBox: () => name });
 			try {
 				await addColumnSnippet();
 			} finally {
-				inputs.restore();
+				inputs.dispose();
 			}
 		}
 
@@ -277,7 +281,7 @@ suite('Column viewer', () => {
 			const snippet = readSnippets().my_output;
 			assert.strictEqual(snippet.scope, 'dbflux.column_context');
 			assert.deepStrictEqual(snippet.body, ["dbms_output.put_line('§{DBFLUX_COLUMN}');", 'line three']);
-			assert.deepStrictEqual(infos, ['ObjectType "my_output" Snippet added to snippet file: .vscode/dbflux.code-snippets']);
+			assert.deepStrictEqual(messages.infos, ['ObjectType "my_output" Snippet added to snippet file: .vscode/dbflux.code-snippets']);
 		});
 
 		test('without a selection it takes the shipped column snippet and keeps the snippets already there', async () => {
@@ -295,7 +299,7 @@ suite('Column viewer', () => {
 			await openInEditor(testWorkspaceRoot(), 'db/demo/tables/emp.sql');
 
 			// a cancelled MultiStepInput never returns (see Add Table cancelled)
-			inputs = stubQuickInputs({ input: () => undefined });
+			inputs = stubQuickInputs({ inputBox: () => undefined });
 			void addColumnSnippet();
 			await new Promise(resolve => setTimeout(resolve, 200));
 
@@ -306,14 +310,10 @@ suite('Column viewer', () => {
 			writeProjectFiles(testWorkspaceRoot(), { '.vscode/dbflux.code-snippets': JSON.stringify({ mine: { scope: 'dbflux.column_context', body: ['old'] } }) });
 			await openInEditor(testWorkspaceRoot(), 'db/demo/tables/emp.sql');
 			vscode.window.activeTextEditor!.selection = new vscode.Selection(0, 0, 0, 6);
-			const originalWarning = vscode.window.showWarningMessage;
-			(vscode.window as any).showWarningMessage = async () => 'No';
-			try {
-				await addSnippet('mine');
-			} finally {
-				(vscode.window as any).showWarningMessage = originalWarning;
-			}
+			overwriteAnswer = 'No';
+			await addSnippet('mine');
 
+			assert.deepStrictEqual(messages.warnings, ['Existing ObjectType: "mine" found, process to overwrite?']);
 			assert.deepStrictEqual(readSnippets().mine.body, ['old']);
 		});
 	});

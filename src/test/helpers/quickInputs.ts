@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 
-// Stubs window.createQuickPick and window.createInputBox, which the wizards (MultiStepInput) use
-// instead of showQuickPick/showInputBox. When one is shown the stub answers it like the CommandDriver
+// Stubs for the VS Code UI the wizards and views use instead of showQuickPick/showInputBox
+// (CommandDriver stubs those): createQuickPick and createInputBox (MultiStepInput), createTreeView.
+//
+// stubQuickInputs stubs window.createQuickPick and window.createInputBox. When one is shown the stub answers it like the CommandDriver
 // stubs: quickPick gets the items, inputBox the prompt and the preset value. Default: the first item
 // (canPickMany: [first]), the preset value. An undefined answer hides the input, which cancels the step.
 
@@ -77,5 +79,44 @@ export function stubQuickInputs(stubs: IQuickInputStubs = {}): { run: IQuickInpu
 			window.createQuickPick = originals.createQuickPick;
 			window.createInputBox = originals.createInputBox;
 		},
+	};
+}
+
+export interface IStubbedTreeView<T> {
+	provider: () => vscode.TreeDataProvider<T>;
+	// what the user selected in the view
+	select: (items: T[]) => void;
+	dispose: () => void;
+}
+
+// the next createTreeView of viewId returns a view whose selection the test sets
+export function stubTreeView<T>(viewId: string): IStubbedTreeView<T> {
+	const window = vscode.window as any;
+	const original = window.createTreeView;
+	let provider: vscode.TreeDataProvider<T> | undefined;
+	let selection: T[] = [];
+
+	window.createTreeView = (id: string, options: vscode.TreeViewOptions<T>) => {
+		if (id !== viewId) {
+			return original(id, options);
+		}
+		provider = options.treeDataProvider;
+		return {
+			get selection() { return selection; },
+			visible: true,
+			reveal: async () => undefined,
+			dispose: () => undefined,
+		};
+	};
+
+	return {
+		provider: () => {
+			if (!provider) {
+				throw new Error(`no tree view ${viewId} created`);
+			}
+			return provider;
+		},
+		select: (items: T[]) => { selection = items; },
+		dispose: () => { window.createTreeView = original; },
 	};
 }

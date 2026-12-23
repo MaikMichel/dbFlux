@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import { registerCopySelectionWithFilenameToClipBoard, registerOpenSpecOrBody } from '../../../provider/AddFolderCommands';
 import { revealItemWizard } from '../../../wizards/RevealItemWizard';
 import { CommandDriver } from '../../helpers/commandDriver';
-import { stubQuickInputs } from '../../helpers/quickInputStubs';
+import { stubQuickInputs } from '../../helpers/quickInputs';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
 
 // #45: the editor helpers work on the local files only, in every project mode.
@@ -169,17 +169,17 @@ suite('Goto folder', () => {
 	});
 
 	teardown(() => {
-		inputs.restore();
+		inputs.dispose();
 		(vscode.commands as any).executeCommand = originalExecute;
 		clearTestWorkspace();
 	});
 
 	test('offers the folders of the project and reveals the picked one in the explorer', async () => {
-		inputs = stubQuickInputs({ pick: () => 'db/demo/tables' });
+		inputs = stubQuickInputs({ quickPick: items => items.find(item => item.label === 'db/demo/tables') });
 
 		await revealItemWizard();
 
-		assert.deepStrictEqual(inputs.run.quickPicks.map(items => items.map(i => i.label).sort()), [[
+		assert.deepStrictEqual(inputs.run.shown.map(shown => [...shown.items!].sort()), [[
 			'apex/f101',
 			'db/demo/sources',
 			'db/demo/sources/packages',
@@ -195,13 +195,13 @@ suite('Goto folder', () => {
 	});
 
 	test('reveals nothing when the pick is cancelled', async () => {
-		inputs = stubQuickInputs({ pick: () => undefined });
+		inputs = stubQuickInputs({ quickPick: () => undefined });
 
 		// a cancelled MultiStepInput waits for shouldResume, which never resolves: the wizard never returns
 		void revealItemWizard();
 		await new Promise(resolve => setTimeout(resolve, 200));
 
-		assert.strictEqual(inputs.run.quickPicks.length, 1);
+		assert.strictEqual(inputs.run.shown.length, 1);
 		assert.deepStrictEqual(revealed, []);
 	});
 });
