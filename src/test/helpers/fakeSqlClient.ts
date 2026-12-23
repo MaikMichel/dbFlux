@@ -27,6 +27,7 @@ export interface ISqlClientCall {
 	name: string;     // sqlplus or sql
 	argv: string[];
 	stdin: string;
+	cwd: string;      // working directory of the call (physical path)
 }
 
 export interface IFakeSqlClient {
@@ -81,6 +82,7 @@ export function createFakeSqlClient(): IFakeSqlClient {
 					name: fs.readFileSync(path.join(logDir, `${n}.name`), 'utf8'),
 					argv: argv.length === 0 ? [] : argv.replace(/\0$/, '').split('\0'),
 					stdin: fs.readFileSync(path.join(logDir, `${n}.stdin`), 'utf8'),
+					cwd: fs.readFileSync(path.join(logDir, `${n}.cwd`), 'utf8').trim(),
 				});
 			}
 			return result;

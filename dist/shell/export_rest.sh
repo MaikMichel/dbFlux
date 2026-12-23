@@ -55,14 +55,18 @@ function export_module() {
 EOF
 
       if [[ $? -ne 0 ]]; then
+        # the client wrote its output (the error) into the module file
+        cat "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql"
         printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> failure during export of REST Module ${DBFLOW_MODULE_NAME}${NC}\n"
 
         # restore
         if [[ -f "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql_bck" ]]; then
           mv "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql_bck" "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql"
+        else
+          rm "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql"
         fi
 
-        exit 0
+        exit 1
       elif [[ -f "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql_bck" ]] && [[ ! -f "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql" ]]; then
         printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> failure during export of REST Module ${DBFLOW_MODULE_NAME}${NC}\n"
 
@@ -70,7 +74,7 @@ EOF
         if [[ -f "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql_bck" ]]; then
           mv "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql_bck" "${DBFLOW_MODULE_NAME}/${DBFLOW_MODULE_NAME}.module.sql"
         fi
-        exit 0
+        exit 1
       else
 
         # remove backup

@@ -104,7 +104,7 @@ EOF
           mv "${target_basefile}_bck" "${target_basefile}"
         fi
 
-        exit 0
+        exit 1
       elif [[ -f "${target_basefile}_bck" ]] && [[ ! -f "f${DBFLOW_DIR_APPID}.sql" ]]; then
         printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> failure during export of Plugin ${target_path}${NC}\n"
 
@@ -112,7 +112,7 @@ EOF
         if [[ -f ${target_basefile}_bck ]]; then
           mv "${target_basefile}_bck" "${target_basefile}"
         fi
-        exit 0
+        exit 1
       else
 
         # remove the full export file
@@ -160,5 +160,6 @@ if [[ "${DBFLOW_APPID}" == "*" ]]; then
   #   export_app "${dirname}" "${DBFLOW_APPID}"
   # done
 else
-  export_plug "plugin" "${DBFLOW_APPID}" "${DBFLOW_PLGID}"
+  # the folder that holds the app folder: plugin, FLEX plugin/<schema>/<workspace>
+  export_plug "$(dirname "$(dirname "${DBFLOW_PLGFOLDER}")")" "${DBFLOW_APPID}" "${DBFLOW_PLGID}"
 fi

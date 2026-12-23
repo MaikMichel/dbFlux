@@ -10,7 +10,7 @@
 #   FAKE_SQLCLI_EXIT       exit code of every call (default 0)
 #   FAKE_SQLCLI_OUTPUT_<n> / FAKE_SQLCLI_EXIT_<n> override them for call number n (1-based)
 #
-# Call n writes <n>.name, <n>.argv (arguments separated by NUL) and <n>.stdin.
+# Call n writes <n>.name, <n>.argv (arguments separated by NUL), <n>.stdin and <n>.cwd (working directory).
 
 dir="${FAKE_SQLCLI_DIR:?FAKE_SQLCLI_DIR is not set}"
 mkdir -p "${dir}"
@@ -27,6 +27,7 @@ else
   : > "${dir}/${n}.argv"
 fi
 cat > "${dir}/${n}.stdin"
+pwd -P > "${dir}/${n}.cwd"
 
 output_var="FAKE_SQLCLI_OUTPUT_${n}"
 exit_var="FAKE_SQLCLI_EXIT_${n}"

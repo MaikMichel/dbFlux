@@ -1,0 +1,22 @@
+{
+  "cell": "Export REST Module / SQLNET",
+  "description": "dbFlow project, SINGLE",
+  "file": "rest/modules/demo",
+  "script": "export_rest.sh",
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_DBUSER": "demo",
+    "DBFLOW_MODE": "SINGLE",
+    "DBFLOW_MODULEFOLDER": "rest/modules",
+    "DBFLOW_RESTMODULE": "demo",
+    "DBFLOW_REST_APP_SCHEMA": "",
+    "DBFLOW_REST_COMPILE_MAX_TIME": "120",
+    "DBFLOW_REST_CONNECT_TIMEOUT": "10",
+    "DBFLOW_REST_EXPORT_MAX_TIME": "600",
+    "DBFLOW_REST_OAUTH_TOKEN_URL": "",
+    "DBFLOW_REST_SQL_URL": "",
+    "DBFLOW_REST_TOKEN_MAX_TIME": "30",
+    "DBFLOW_REST_WORKSPACE": ""
+  }
+}
