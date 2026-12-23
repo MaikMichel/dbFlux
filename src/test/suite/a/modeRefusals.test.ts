@@ -6,11 +6,14 @@ import * as vscode from 'vscode';
 import { getProjectInfos, IProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import { registerAddSchemaCommand, registerAddWorkspaceCommand } from '../../../provider/AddFolderCommands';
 import { registerConvert2dbFLow } from '../../../provider/ConvertToDBFlow';
+import { registerCreateDBFlowProject } from '../../../provider/GenerateDBFlowProjectProvider';
 import { registerSetSchemaPassword } from '../../../provider/SetSchemaPassword';
 import { registerResetPasswordCommand } from '../../../wizards/InitializeProjectWizard';
+import { registerConfigureProject } from '../../../ui/DBFluxConfigPanel';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { dbFlowEnvFiles, fixtureProjects, ProjectMode } from '../../helpers/fixtureProjects';
+import { FakeWebviews } from '../../helpers/fakeWebview';
 import { extensionRoot } from '../../helpers/paths';
 import { clearTestWorkspace, fakeContext, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
@@ -33,14 +36,14 @@ const gatedCommands: Record<string, string> = {
 	'dbFlux.setSchemaPassword': 'SINGLE: here',
 	'dbFlux.addWorkspace': 'SINGLE and MULTI: here',
 	'dbFlux.addSchema': 'SINGLE and MULTI: here',
-	'dbFlux.resetPassword': 'dbFlux project: here (current behaviour: runs, builds no task)',
+	'dbFlux.resetPassword': 'dbFlux project: here',
 	'dbFlux.removeConfiguration': 'dbFlow project: not registered (reloadExtension.test.ts)',
 	'dbFlux.lockCurrentFile': 'dbLock disabled: not registered (reloadExtension.test.ts)',
 	'dbFlux.unlockCurrentFile': 'dbLock disabled: not registered (reloadExtension.test.ts)',
 	'dbFlux.refreshLockedFiles': 'dbLock disabled: not registered (reloadExtension.test.ts)',
-	// hidden from the command palette only; they open the config UI and build no task (current behaviour, not refused)
-	'dbFlux.configureProject': 'dbFlow project: hidden only',
-	'dbFlux.configure.dbFlow.Project': 'dbFlux project: hidden only',
+	// hidden from the command palette only
+	'dbFlux.configureProject': 'dbFlow project: here',
+	'dbFlux.configure.dbFlow.Project': 'dbFlux project: here',
 };
 
 function manifest(): any {
@@ -74,21 +77,28 @@ suite('Mode refusals', () => {
 		let picked: unknown;
 		let secrets: Record<string, string>;
 		let context: vscode.ExtensionContext;
+		let webviews: FakeWebviews;
+
+		function newDriver(state: Record<string, unknown>) {
+			context = fakeContext(state, secrets);
+			driver = new CommandDriver(context, {
+				quickPick: items => { prompts++; picked = items[0]; return items[0]; },
+				inputBox: () => { prompts++; return 'secret'; },
+			});
+		}
 
 		setup(() => {
 			clearTestWorkspace();
 			resetCompileTaskStore();
 			prompts = 0;
 			secrets = {};
-			context = fakeContext({}, secrets);
-			driver = new CommandDriver(context, {
-				quickPick: items => { prompts++; picked = items[0]; return items[0]; },
-				inputBox: () => { prompts++; return 'secret'; },
-			});
+			webviews = new FakeWebviews();
+			newDriver({});
 		});
 
 		teardown(() => {
 			driver.dispose();
+			webviews.dispose();
 			clearTestWorkspace();
 			resetCompileTaskStore();
 		});
@@ -104,10 +114,17 @@ suite('Mode refusals', () => {
 			return getProjectInfos(context);
 		}
 
+		// a dbFlux project of the mode (workspaceState, no build.env)
+		function dbFluxProject(mode: ProjectMode) {
+			driver.dispose();
+			newDriver(fixtureProjects[mode].dbFluxState);
+		}
+
 		function assertRefused(warning: string) {
 			assert.deepStrictEqual(driver.run.warnings, [warning]);
 			assert.strictEqual(prompts, 0, 'no prompt');
 			assert.deepStrictEqual(driver.run.tasks, [], 'no task built');
+			assert.deepStrictEqual(webviews.panels, [], 'no panel opened');
 		}
 
 		test('Set Schema Password: SINGLE refuses without asking or storing a password', async () => {
@@ -160,13 +177,52 @@ suite('Mode refusals', () => {
 			assert.strictEqual(fs.readFileSync(path.join(root, 'apply.env'), 'utf8'), envFiles['apply.env']);
 		});
 
-		test('Reset password in a dbFlux project: current behaviour, clears the session cache and builds no task', async () => {
+		test('Reset password: a dbFlux project refuses and keeps the session passwords', async () => {
+			dbFluxProject('SINGLE');
 			CompileTaskStore.getInstance().appPwd = 'cached';
-			const handler = await driver.register(() => registerResetPasswordCommand());
+			const handler = await driver.register(ctx => registerResetPasswordCommand(ctx));
+			await handler();
+			assertRefused('dbFlux: Reset password is not available in a dbFlux project.');
+			assert.strictEqual(CompileTaskStore.getInstance().appPwd, 'cached');
+		});
+
+		test('Reset password: a dbFlow project clears the session passwords', async () => {
+			await project('SINGLE');
+			CompileTaskStore.getInstance().appPwd = 'cached';
+			const handler = await driver.register(ctx => registerResetPasswordCommand(ctx));
 			await handler();
 			assert.strictEqual(CompileTaskStore.getInstance().appPwd, undefined);
-			assert.deepStrictEqual(driver.run.tasks, []);
-			assert.strictEqual(prompts, 0);
+			assert.deepStrictEqual(driver.run.warnings, []);
+		});
+
+		test('Configure Project structure (dbFlux): a dbFlow project refuses without opening the panel', async () => {
+			await project('SINGLE');
+			const handler = await driver.register(ctx => registerConfigureProject('dbFlux.configureProject', ctx));
+			await handler();
+			assertRefused('dbFlux: Configure Project structure (dbFlux) is not available in a dbFlow project.');
+		});
+
+		test('Configure Project structure (dbFlux): a dbFlux project opens the panel', async () => {
+			dbFluxProject('SINGLE');
+			const handler = await driver.register(ctx => registerConfigureProject('dbFlux.configureProject', ctx));
+			await handler();
+			assert.deepStrictEqual(driver.run.warnings, []);
+			assert.strictEqual(webviews.panels.length, 1);
+		});
+
+		test('Configure Project structure (dbFlow): a dbFlux project refuses without opening the panel', async () => {
+			dbFluxProject('SINGLE');
+			const handler = await driver.register(ctx => registerCreateDBFlowProject('dbFlux.configure.dbFlow.Project', ctx));
+			await handler();
+			assertRefused('dbFlux: Configure Project structure (dbFlow) is not available in a dbFlux project.');
+		});
+
+		test('Initialize Project structure (dbFlow) is not refused in a dbFlux project', async () => {
+			dbFluxProject('SINGLE');
+			const handler = await driver.register(ctx => registerCreateDBFlowProject('dbFlux.initialize.dbFlow.Project', ctx));
+			await handler();
+			assert.deepStrictEqual(driver.run.warnings, []);
+			assert.strictEqual(webviews.panels.length, 1);
 		});
 	});
 });

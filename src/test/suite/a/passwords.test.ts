@@ -96,7 +96,7 @@ suite('Level A: Reset password', () => {
 			const store = CompileTaskStore.getInstance();
 			store.appPwd = levelAValues.appPwd;
 			store.adminPwd = levelAValues.adminPwd;
-			const handler = await driver.register(() => registerResetPasswordCommand());
+			const handler = await driver.register(ctx => registerResetPasswordCommand(ctx));
 			await handler();
 
 			assert.strictEqual(store.appPwd, undefined);

@@ -2,13 +2,13 @@ import * as fs from "fs";
 import { chmodSync, existsSync } from "fs";
 import * as Handlebars from "handlebars";
 import * as path from "path";
-import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, window } from "vscode";
+import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope } from "vscode";
 import { convertToDBFlowRequest } from "../stores/TaskRunRequest";
 import { ConfigurationManager} from "../helper/ConfigurationManager";
 import { encodedPasswordAssignmentValue } from "../helper/EnvFile";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
-import { refuseInRestMode } from "../helper/RestModeGuard";
+import { refuseCommand, refuseInRestMode } from "../helper/ModeGuard";
 
 
 
@@ -98,8 +98,7 @@ export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: str
     const ws = getWorkspaceRootPath();
     // a dbFlow project (build.env, see getDBFlowMode) would lose its build.env and apply.env;
     // the enablement "isDBFluxMode" hides the command, but keybindings and executeCommand bypass it
-    if (existsSync(path.join(ws, "build.env"))) {
-      window.showWarningMessage("dbFlux: Convert Project to dbFlow is not available in a dbFlow project.");
+    if (refuseCommand(existsSync(path.join(ws, "build.env")), "Convert Project to dbFlow", "a dbFlow project")) {
       return;
     }
 

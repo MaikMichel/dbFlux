@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 
 import { parse } from "junit2json";
 import { LoggingService } from "../helper/LoggingService";
-import { refuseInRestMode } from "../helper/RestModeGuard";
+import { refuseInRestMode } from "../helper/ModeGuard";
 
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports

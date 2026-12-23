@@ -5,7 +5,8 @@ import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskP
 import { createDBFlowRequest } from "../stores/TaskRunRequest";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { DBFlowConfigPanel } from "../ui/DBFlowConfigPanel";
-import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { AbstractBashTaskProvider, getDBFlowMode, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { refuseCommand } from "../helper/ModeGuard";
 
 
 
@@ -156,6 +157,11 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
 
 export function registerCreateDBFlowProject(command: string, context: ExtensionContext) {
   return commands.registerCommand(command, async () => {
+    // the command palette hides Configure in a dbFlux project, but keybindings and executeCommand bypass it
+    if (command === "dbFlux.configure.dbFlow.Project"
+        && refuseCommand(getDBFlowMode(context) === "dbFlux", "Configure Project structure (dbFlow)", "a dbFlux project")) {
+      return;
+    }
     DBFlowConfigPanel.createOrShow(context, async (state: State) => {
       await createDBFlowRequest.run({ state });
     });

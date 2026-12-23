@@ -8,7 +8,7 @@ import { registerExportRESTCommand } from "./provider/RestTaskProvider";
 import { applyFileExists, ensureApplyEnvIgnored, getDBFlowMode, getProjectInfos, setActiveProjectInfos, setProjectContextKeys } from "./provider/AbstractBashTaskProvider";
 import { openCoverageResult, openTestResult, registerExecuteTestPackageCommand, registerExecuteTestPackageCommandWithCodeCoverage, registerExecuteTestsTaskCommand } from "./provider/TestTaskProvider";
 import { ConfigurationManager, removeDBFluxConfig, rmDBFluxConfig, showConfig } from "./helper/ConfigurationManager";
-import { DBFluxConfigPanel } from "./ui/DBFluxConfigPanel";
+import { DBFluxConfigPanel, registerConfigureProject } from "./ui/DBFluxConfigPanel";
 import { LoggingService } from './helper/LoggingService';
 import { registerEnableFlexModeCommand, registerResetPasswordCommand } from './wizards/InitializeProjectWizard';
 import { callSnippet, createObjectWizard, createTableDDL } from './wizards/CreateObjectWizard';
@@ -55,8 +55,8 @@ export async function activate(context: ExtensionContext) {
 
 
   LoggingService.logDebug('Register global Commands');
-  context.subscriptions.push(commands.registerCommand('dbFlux.initializeProject', () => DBFluxConfigPanel.createOrShow(context)));
-  context.subscriptions.push(commands.registerCommand('dbFlux.configureProject', () => DBFluxConfigPanel.createOrShow(context)));
+  context.subscriptions.push(registerConfigureProject('dbFlux.initializeProject', context));
+  context.subscriptions.push(registerConfigureProject('dbFlux.configureProject', context));
   context.subscriptions.push(registerCreateDBFlowProject("dbFlux.initialize.dbFlow.Project", context));
   context.subscriptions.push(registerCreateDBFlowProject("dbFlux.configure.dbFlow.Project", context));
   context.subscriptions.push(commands.registerCommand("dbFlux.reloadExtension", async () => {
@@ -273,7 +273,7 @@ export async function activate(context: ExtensionContext) {
     context.subscriptions.push(registerRunSQLcli(projectInfos, "dbFlux.run.SQLplus", "sqlplus", context));
 
     // Reset Password
-    context.subscriptions.push(registerResetPasswordCommand());
+    context.subscriptions.push(registerResetPasswordCommand(context));
 
 
     // compile selected Schemas

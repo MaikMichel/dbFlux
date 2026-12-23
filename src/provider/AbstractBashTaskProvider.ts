@@ -9,7 +9,7 @@ import { CompileTaskStore } from "../stores/CompileTaskStore";
 import { commands, ExtensionContext, QuickPickItem, Uri, window, workspace } from "vscode";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { LoggingService } from "../helper/LoggingService";
-import { isRestMode } from "../helper/RestModeGuard";
+import { isRestMode } from "../helper/ModeGuard";
 
 export interface IBashInfos {
   runFile:        string;

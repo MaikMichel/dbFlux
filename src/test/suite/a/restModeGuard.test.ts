@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { IProjectInfos, setProjectContextKeys } from '../../../provider/AbstractBashTaskProvider';
-import { isRestMode, refuseInRestMode, restModeRefusalMessage } from '../../../helper/RestModeGuard';
+import { isRestMode, refuseInRestMode, restModeRefusalMessage } from '../../../helper/ModeGuard';
 import { registerCompileFileCommand, registerRunSQLcli } from '../../../provider/CompileTaskProvider';
 import { registerExecuteTestPackageCommand, registerExecuteTestPackageCommandWithCodeCoverage, registerExecuteTestsTaskCommand } from '../../../provider/TestTaskProvider';
 import { registerEnableFlexModeCommand } from '../../../wizards/InitializeProjectWizard';
