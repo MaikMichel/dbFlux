@@ -210,11 +210,14 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 		}
 	}
 
+	// ReportTemplater ends by opening the upload SQL file: wait for that, not for the file, so no step is still running
+	const opened = (target: string) => (root: string) => vscode.window.activeTextEditor?.document.uri.fsPath === path.join(root, target);
+
 	const withTemplate = () => ({ ...dbFlowSqlnetMulti(), [reportFile]: reportSource, 'reports/exports/template.sql': templateSource });
 
 	test('writes an upload SQL file with the template into the picked schema folder and starts no task', async () => {
 		const target = 'db/demo_multi_data/tables/demo_report.sql';
-		const { root, run, offered } = await compileReport(withTemplate(), 'db/demo_multi_data/tables', root => fs.existsSync(path.join(root, target)));
+		const { root, run, offered } = await compileReport(withTemplate(), 'db/demo_multi_data/tables', opened(target));
 
 		assert.deepStrictEqual(run.errors, []);
 		assert.deepStrictEqual(run.tasks, []);
@@ -230,7 +233,7 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 
 	test('no folder picked: the upload SQL file stays next to the report file', async () => {
 		const target = 'reports/exports/demo_report.sql';
-		const { run } = await compileReport(withTemplate(), undefined, root => fs.existsSync(path.join(root, target)));
+		const { run } = await compileReport(withTemplate(), undefined, opened(target));
 
 		assert.deepStrictEqual(run.errors, []);
 		assert.deepStrictEqual(run.tasks, []);
@@ -247,7 +250,7 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 	test('without db/: offers no schema folder and leaves the upload SQL file next to the report file', async () => {
 		const target = 'reports/exports/demo_report.sql';
 		const files = Object.fromEntries(Object.entries(withTemplate()).filter(([file]) => !file.startsWith('db/')));
-		const { root, run, offered } = await compileReport(files, undefined, root => fs.existsSync(path.join(root, target)));
+		const { root, run, offered } = await compileReport(files, undefined, opened(target));
 
 		assert.ok(!fs.existsSync(path.join(root, 'db')), 'the project has no db/ folder');
 		assert.deepStrictEqual(run.errors, []);
