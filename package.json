@@ -43,6 +43,14 @@
 				"path": "./icons/dbflux-icon-theme.json"
 			}
 		],
+		"languages": [
+			{
+				"id": "plsql",
+				"aliases": [
+					"PL/SQL"
+				]
+			}
+		],
 		"snippets": [
 			{
 				"language": "plsql",
