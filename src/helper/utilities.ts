@@ -73,9 +73,10 @@ export function rtrim (s:string, c:string) {
   return s.replace(new RegExp("[" + c + "]*$"), '');
 };
 
-// removes suffix once from the end of s (stripSuffix("emp.sql", ".sql") -> "emp")
-export function stripSuffix(s: string, suffix: string): string {
-  return suffix.length > 0 && s.endsWith(suffix) ? s.slice(0, -suffix.length) : s;
+// removes suffix once from the end of s (stripSuffix("emp.sql", ".sql") -> "emp"); ignoreCase for file extensions typed by the user
+export function stripSuffix(s: string, suffix: string, options: { ignoreCase?: boolean } = {}): string {
+  const ends = options.ignoreCase ? s.toLowerCase().endsWith(suffix.toLowerCase()) : s.endsWith(suffix);
+  return suffix.length > 0 && ends ? s.slice(0, -suffix.length) : s;
 }
 
 export function getApplicationIdFromPath(pathType: "static"|"apex"|"plugin", sourceFile: string, isFlexMode: boolean) {

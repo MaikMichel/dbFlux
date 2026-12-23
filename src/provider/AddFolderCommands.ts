@@ -1131,7 +1131,7 @@ function copyWithSection(objectName: string) {
 function addHookFileToPath(folder: string, filename: string) {
   const wsRoot   = getWorkspaceRootPath();
   const dirName  = path.join(wsRoot, folder);
-  const baseF    = stripSuffix(path.basename(filename), ".sql");
+  const baseF    = stripSuffix(path.basename(filename), ".sql", { ignoreCase: true });
   const fullFile = dirName + '/' + baseF + ".sql";
 
   const tmplFileName = (folder.startsWith(".hooks") || folder.startsWith(`${ConfigurationManager.getDBFolderName()}/.hooks`)) ? "globalhook.tmpl.sql" : "hook.tmpl.sql";

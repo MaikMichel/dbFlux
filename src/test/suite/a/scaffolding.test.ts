@@ -153,6 +153,14 @@ suite('Scaffolding commands', function () {
 		});
 	}
 
+	test('Add .hook file takes a typed .SQL extension as the extension', async () => {
+		writeProject('SINGLE');
+		await runCommand(() => registerAddHookFileCommand(), { inputBox: ['init.SQL'], quickPick: items => items.find(item => item.label === '.hooks/pre') });
+
+		await waitUntil(() => exists('.hooks/pre/init.sql'), () => 'no hook file');
+		assert.ok(!exists('.hooks/pre/init.SQL.sql'));
+	});
+
 	suite('Add Workspace and Add Schema (FLEX only)', () => {
 		for (const mode of ['SINGLE', 'MULTI'] as ProjectMode[]) {
 			test(`${mode}: Add Workspace and Add Schema refuse and write nothing`, async () => {

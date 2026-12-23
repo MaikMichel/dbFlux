@@ -22,6 +22,11 @@ suite('stripSuffix', () => {
 		assert.strictEqual(stripSuffix('table_xsql', '.sql'), 'table_xsql');
 	});
 
+	test('matches the case of the suffix exactly, unless told to ignore it', () => {
+		assert.strictEqual(stripSuffix('010_grants.SQL', '.sql'), '010_grants.SQL');
+		assert.strictEqual(stripSuffix('010_grants.SQL', '.sql', { ignoreCase: true }), '010_grants');
+	});
+
 	test('an empty suffix keeps the string', () => {
 		assert.strictEqual(stripSuffix('emp', ''), 'emp');
 	});
