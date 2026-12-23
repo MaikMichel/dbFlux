@@ -24,7 +24,7 @@ interface ICellRun {
 	snapshot: IEnvironmentSnapshot;
 	project: string;
 	sqlcli: IFakeSqlClient;
-	run(cli: string, options?: { scenario?: SqlClientScenario, perCall?: Record<number, SqlClientScenario>, output?: 'ANSI Console' | 'HTML Report', clientOutput?: string, dbPasses?: string }): Promise<IScriptResult>;
+	run(cli: string, options?: { scenario?: SqlClientScenario, perCall?: Record<number, SqlClientScenario>, output?: 'ANSI Console' | 'HTML Report', clientOutput?: string, dbPasses?: string, env?: Record<string, string> }): Promise<IScriptResult>;
 }
 
 // sets up a project and the fake client per test for one snapshot
@@ -52,7 +52,7 @@ function cellRun(name: string): ICellRun {
 			fs.writeFileSync(file, options.clientOutput);
 			env.FAKE_SQLCLI_OUTPUT = file;
 		}
-		return runSnapshotScript(cell.snapshot, levelBPlaceholders(cell.project), { cwd: cell.project, env });
+		return runSnapshotScript(cell.snapshot, levelBPlaceholders(cell.project), { cwd: cell.project, env: { ...env, ...options.env } });
 	};
 	return cell;
 }
@@ -134,6 +134,28 @@ suite('Level B: Execute utPLSQL tests / SQLNET (test.sh, fake SQL client)', () =
 					['-s', '-l', logon('demo_multi_depl[demo_multi_logic]')],
 					['-s', '-l', `demo_multi_depl[demo_multi_app]/@${tns}`],
 				]);
+			});
+
+			test(`${cli}: under the C locale every schema gets its own password`, async () => {
+				// ° is two bytes in UTF-8; split per byte, the passwords and connections would drift apart
+				const result = await cell.run(cli, { dbPasses: '"pw data"°"pw logic"°"pw app"', env: { LC_ALL: 'C', LANG: 'C' } });
+
+				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				assert.deepStrictEqual(cell.sqlcli.calls().map(call => call.argv), [
+					['-s', '-l', logon('demo_multi_depl[demo_multi_data]', 'pw data')],
+					['-s', '-l', logon('demo_multi_depl[demo_multi_logic]', 'pw logic')],
+					['-s', '-l', logon('demo_multi_depl[demo_multi_app]', 'pw app')],
+				]);
+			});
+
+			test(`${cli}: a password with * is not expanded to file names`, async () => {
+				// unsplit by a glob, "a*" would match this file in the working directory
+				fs.writeFileSync(path.join(cell.project, '"abc"'), '');
+				const result = await cell.run(cli, { dbPasses: '"a*"°"a*"°"a*"' });
+
+				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				assert.deepStrictEqual(cell.sqlcli.calls().map(call => call.argv[2]),
+					['data', 'logic', 'app'].map(schema => logon(`demo_multi_depl[demo_multi_${schema}]`, 'a*')));
 			});
 
 			test(`${cli}: fails when one of the schemas fails, and still runs the others`, async () => {

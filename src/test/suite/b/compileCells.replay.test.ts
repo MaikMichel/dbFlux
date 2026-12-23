@@ -184,6 +184,25 @@ for (const cli of clients) {
 			]);
 		});
 
+		test('MULTI: under the C locale every schema gets its own password', async () => {
+			// ° is two bytes in UTF-8; split per byte, the passwords and connections would drift apart
+			const result = await run('compileSchemas.SQLNET.multi', 'success', {}, { DBFLOW_DBPASSES: '"pw data"°"pw logic"°"pw app"', LC_ALL: 'C', LANG: 'C' });
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), ['data', 'logic', 'app'].map(schema =>
+				['-s', '-l', `demo_multi_depl[demo_multi_${schema}]/"pw ${schema}"@${tns}`]));
+		});
+
+		test('MULTI: a password with * is not expanded to file names', async () => {
+			// unsplit by a glob, "a*" would match this file in the working directory
+			fs.writeFileSync(path.join(project, '"abc"'), '');
+			const result = await run('compileSchemas.SQLNET.multi', 'success', {}, { DBFLOW_DBPASSES: '"a*"°"a*"°"a*"' });
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), ['data', 'logic', 'app'].map(schema =>
+				['-s', '-l', `demo_multi_depl[demo_multi_${schema}]/"a*"@${tns}`]));
+		});
+
 		test('FLEX: one connection per numbered schema folder, through the proxy user without the number', async () => {
 			const result = await run('compileSchemas.SQLNET.flex', 'success');
 
