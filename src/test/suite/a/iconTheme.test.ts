@@ -3,12 +3,13 @@ import { existsSync, readFileSync } from 'fs';
 import * as path from 'path';
 import { toFlatPropertyMap } from '../../../helper/utilities';
 import { dbFolderDef, restFolderDef } from '../../../wizards/InitializeProjectWizard';
+import { extensionManifest } from '../../helpers/manifest';
+import { extensionRoot } from '../../helpers/paths';
 
 // generic folder names that intentionally keep the default folder icon,
 // because the icon theme matches by name in every workspace
 const GENERIC_FOLDER_NAMES = ['init', 'patch', 'pre', 'post', 'base'];
 
-const extensionRoot = path.resolve(__dirname, '..', '..', '..', '..');
 const themeFile = path.join(extensionRoot, 'icons', 'dbflux-icon-theme.json');
 
 function folderNamesOf(def: object): string[] {
@@ -21,7 +22,7 @@ suite('dbFlux Icon Theme', () => {
 	const theme = JSON.parse(readFileSync(themeFile, 'utf8'));
 
 	test('is contributed in package.json', () => {
-		const pkg = JSON.parse(readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+		const pkg = extensionManifest();
 		const contributed = pkg.contributes.iconThemes.find((t: any) => t.id === 'dbflux-icons');
 		assert.ok(contributed, 'iconThemes entry dbflux-icons missing');
 		assert.ok(existsSync(path.join(extensionRoot, contributed.path)), 'theme file missing');

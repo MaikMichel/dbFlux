@@ -5,7 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { QuickPickItem, window, Uri, workspace, commands, TextDocument } from 'vscode';
-import { matchRuleShort, showInformationProgress, toFlatPropertyMap } from '../helper/utilities';
+import { matchRuleShort, showInformationProgress, stripSuffix, toFlatPropertyMap } from '../helper/utilities';
 import * as path from "path";
 import { existsSync, mkdirSync, PathLike, readdirSync, writeFileSync } from 'fs';
 import { MultiStepInput } from './InputFlowAction';
@@ -80,11 +80,6 @@ export async function createObjectWizard() {
 
 
 
-  function rtrim(str:string, chr:string) {
-    const rgxtrim = (!chr) ? new RegExp('\\s+$') : new RegExp(chr+'+$');
-    return str.replace(rgxtrim, '');
-  }
-
   const state = await collectInputs();
 
   if (workspace.workspaceFolders){
@@ -101,7 +96,7 @@ export async function createObjectWizard() {
   ]);
 
     let extension = "." + (myExt.has(dirname)?myExt.get(dirname):"sql");
-    const baseF = rtrim(path.basename(fileF), fileE);
+    const baseF = stripSuffix(path.basename(fileF), fileE);
 
     // create directory if not exists
     const targetDir = path.join(workspace.workspaceFolders[0].uri.fsPath, state.objectType.label);
@@ -145,7 +140,8 @@ export async function getAvailableObjectTypes(): Promise<QuickPickItem[]> {
     const sourceStatic = path.join(wsRoot, "static");
     const originalPath = Object.keys(toFlatPropertyMap(dbFolderDef[0]));
 
-    const getSchemaFolders = (source: PathLike) =>
+    // a project without static/ (or db/) has no folders there
+    const getSchemaFolders = (source: PathLike) => !existsSync(source) ? [] :
         readdirSync(source, { withFileTypes: true })
         .filter((dirent) => {
           return dirent.isDirectory() && !["_setup", ".setup", "sys", "dist", ".hooks"].includes(dirent.name);
@@ -310,13 +306,15 @@ export async function createTableDDL() {
 
     // document.write(matches);
     if (existsSync(tableDDLFolder)) {
+      // only <table>.<num>.sql: not dept_emp.7.sql for emp, and not the digits of emp_2024.1.sql
       const files = readdirSync(tableDDLFolder, { withFileTypes: true }).filter((dirent) => {
-        return !dirent.isDirectory() && dirent.name.includes(state.objectType.description!+".");
+        return !dirent.isDirectory() && dirent.name.startsWith(state.objectType.description!+".");
       });
 
       for (const folderItem of files) {
-        if (folderItem.name.match(regex)) {
-          const num = parseInt(folderItem.name.match(regex)?.toString()!);
+        const match = folderItem.name.substring(state.objectType.description!.length).match(regex);
+        if (match) {
+          const num = parseInt(match[0]);
           if (num > nextNum) {
             nextNum = num;
           }

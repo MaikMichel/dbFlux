@@ -5,7 +5,8 @@ import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskP
 import { createDBFlowRequest } from "../stores/TaskRunRequest";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { DBFlowConfigPanel } from "../ui/DBFlowConfigPanel";
-import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { AbstractBashTaskProvider, getDBFlowMode, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { refuseCommand } from "../helper/ModeGuard";
 
 
 
@@ -118,6 +119,8 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
           "wiz_rest_sql_url":          definition.state.restSqlUrl || "",
           "wiz_rest_oauth_token_url":  definition.state.restOauthTokenUrl || "",
           "wiz_rest_app_id_map":       definition.state.restAppIdMap || "",
+          // dbFlow's setup.sh reads the map as wiz_app_id_map since it applies to SQLNET too; older versions read wiz_rest_app_id_map
+          "wiz_app_id_map":            definition.state.restAppIdMap || "",
           "wiz_rest_oauth_basic_b64":  definition.state.restOauthBasicB64 || "",
           "wiz_rest_uses_oauth":       definition.state.restUsesOauth || "TRUE",
           "wiz_clear_schema_on_init":  definition.state.clearSchemaOnInit || "NO",
@@ -154,6 +157,11 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
 
 export function registerCreateDBFlowProject(command: string, context: ExtensionContext) {
   return commands.registerCommand(command, async () => {
+    // the command palette hides Configure in a dbFlux project, but keybindings and executeCommand bypass it
+    if (command === "dbFlux.configure.dbFlow.Project"
+        && refuseCommand(getDBFlowMode(context) === "dbFlux", "Configure Project structure (dbFlow)", "a dbFlux project")) {
+      return;
+    }
     DBFlowConfigPanel.createOrShow(context, async (state: State) => {
       await createDBFlowRequest.run({ state });
     });

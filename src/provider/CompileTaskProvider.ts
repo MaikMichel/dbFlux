@@ -18,7 +18,7 @@ import { homedir } from "os";
 import { LoggingService } from "../helper/LoggingService";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
 import { singleProxyCheck } from "../helper/SingleProxyCheck";
-import { refuseInRestMode } from "../helper/RestModeGuard";
+import { refuseInRestMode } from "../helper/ModeGuard";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const which = require('which');

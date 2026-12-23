@@ -67,15 +67,17 @@ export function ltrim (s:string, c:string) {
   return s.replace(new RegExp("^[" + c + "]+|[" + c + "]+$", "g"), "");
 }
 
+// strips every trailing character of the set c (rtrim(url, "/")); to remove a suffix use stripSuffix
 export function rtrim (s:string, c:string) {
   if (s === undefined) {s = '\\s';}
   return s.replace(new RegExp("[" + c + "]*$"), '');
 };
 
-// function rtrim(str:string, chr:string) {
-//   var rgxtrim = (!chr) ? new RegExp('\\s+$') : new RegExp(chr+'+$');
-//   return str.replace(rgxtrim, '');
-// }
+// removes suffix once from the end of s (stripSuffix("emp.sql", ".sql") -> "emp"); ignoreCase for file extensions typed by the user
+export function stripSuffix(s: string, suffix: string, options: { ignoreCase?: boolean } = {}): string {
+  const ends = options.ignoreCase ? s.toLowerCase().endsWith(suffix.toLowerCase()) : s.endsWith(suffix);
+  return suffix.length > 0 && ends ? s.slice(0, -suffix.length) : s;
+}
 
 export function getApplicationIdFromPath(pathType: "static"|"apex"|"plugin", sourceFile: string, isFlexMode: boolean) {
   if (isFlexMode) {

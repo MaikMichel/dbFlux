@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { IProjectInfos, setProjectContextKeys } from '../../../provider/AbstractBashTaskProvider';
-import { isRestMode, refuseInRestMode, restModeRefusalMessage } from '../../../helper/RestModeGuard';
+import { isRestMode, refuseInRestMode, restModeRefusalMessage } from '../../../helper/ModeGuard';
 import { registerCompileFileCommand, registerRunSQLcli } from '../../../provider/CompileTaskProvider';
 import { registerExecuteTestPackageCommand, registerExecuteTestPackageCommandWithCodeCoverage, registerExecuteTestsTaskCommand } from '../../../provider/TestTaskProvider';
 import { registerEnableFlexModeCommand } from '../../../wizards/InitializeProjectWizard';
@@ -13,6 +13,7 @@ import { registerConvert2dbFLow } from '../../../provider/ConvertToDBFlow';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import * as utilities from '../../../helper/utilities';
 import { ConfigurationManager } from '../../../helper/ConfigurationManager';
+import { extensionManifest } from '../../helpers/manifest';
 import { waitUntil } from '../../helpers/testProject';
 
 // the workspace folder the test host has open (see runTest.ts)
@@ -72,7 +73,7 @@ suite('REST mode guard', () => {
 	});
 
 	test('every SQLNET-only command is disabled by !isRestMode in package.json', () => {
-		const manifest = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../../../package.json'), 'utf8'));
+		const manifest = extensionManifest();
 		for (const command of SQLNET_ONLY_COMMANDS) {
 			const entry = manifest.contributes.commands.find((c: any) => c.command === command);
 			assert.ok(entry, `${command} is contributed`);

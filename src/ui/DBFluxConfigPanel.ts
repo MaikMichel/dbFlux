@@ -2,7 +2,8 @@ import * as fs from "fs";
 import * as Handlebars from "handlebars";
 import * as path from "path";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window } from "vscode";
-import { getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
+import { getDBFlowMode, getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
+import { refuseCommand } from "../helper/ModeGuard";
 import { getRestServerInfo } from "../helper/RestApiUtils";
 import { LoggingService } from "../helper/LoggingService";
 import { getWorkspaceRootPath } from "../helper/utilities";
@@ -198,4 +199,16 @@ export class DBFluxConfigPanel {
   dispose(): void {
     this.panel.dispose();
   }
+}
+
+// Initialize and Configure Project structure (dbFlux) open the panel. The command palette hides Configure
+// in a dbFlow project, but keybindings and executeCommand bypass it: there it is refused.
+export function registerConfigureProject(command: string, context: ExtensionContext) {
+  return commands.registerCommand(command, () => {
+    if (command === "dbFlux.configureProject"
+        && refuseCommand(getDBFlowMode(context) === "dbFlow", "Configure Project structure (dbFlux)", "a dbFlow project")) {
+      return;
+    }
+    DBFluxConfigPanel.createOrShow(context);
+  });
 }
