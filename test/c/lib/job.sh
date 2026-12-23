@@ -474,6 +474,9 @@ run_cell() {
       label="${title} (${cli})"
       overrides=("DBFLOW_SQLCLI=${cli}")
     fi
+    # last_ddl_time has whole seconds: after a second's pause, nothing done before the cell has
+    # a time of CELL_STARTED or later
+    sleep 1
     CELL_STARTED="$(query_as_system "select to_char(sysdate, 'YYYYMMDDHH24MISS') from dual")"
     CELL_LOG="${STEPS_DIR}/cell-${cell_id}.log"
     export CELL_STARTED CELL_LOG
