@@ -1,9 +1,12 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { ViewFileDecorationProvider } from '../../../provider/ViewFileDecorationProvider';
 import { DBLockTreeView } from '../../../ui/DBLockTreeView';
 import { ConfigurationManager } from '../../../helper/ConfigurationManager';
 import { dbFlowSqlnetSingle } from '../../helpers/fixtureProjects';
+import { extensionRoot } from '../../helpers/paths';
 import { captureTaskProviders, providerTypes } from '../../helpers/taskProviders';
 import { clearTestWorkspace, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
@@ -14,6 +17,11 @@ suite('Reload dbFlux', () => {
     'dbflux.dblock.treeview.item_clicked',
     'dbflux.dblock.treeview.view_refresh'
   ];
+
+  // #45: the commands package.json contributes; a dbFlow project registers all of them except the dbFlux-only ones
+  const dbFluxOnlyCommands = ['dbFlux.removeConfiguration'];
+  const contributedCommands: string[] = JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'))
+    .contributes.commands.map((c: { command: string }) => c.command);
 
   function disposeAll(context: vscode.ExtensionContext) {
     for (const sub of context.subscriptions.splice(0)) {
@@ -89,9 +97,8 @@ suite('Reload dbFlux', () => {
 
         assert.deepStrictEqual(errors.filter(e => e.startsWith('dbFlux: Reload failed')), [], `reload ${i + 1}`);
         const registered = await vscode.commands.getCommands(true);
-        for (const cmd of [...dbLockCommands, 'dbFlux.lockCurrentFile', 'dbFlux.unlockCurrentFile', 'dbFlux.refreshLockedFiles', 'dbFlux.compileFile', 'dbFlux.addFeatureSet']) {
-          assert.ok(registered.includes(cmd), `reload ${i + 1}: ${cmd} must be registered`);
-        }
+        const expected = [...dbLockCommands, ...contributedCommands.filter(cmd => !dbFluxOnlyCommands.includes(cmd))];
+        assert.deepStrictEqual(expected.filter(cmd => !registered.includes(cmd)), [], `reload ${i + 1}: every command must be registered`);
         assert.deepStrictEqual(capture.live().map(r => r.provider.constructor.name).sort(), providerTypes, `reload ${i + 1}: one task provider per type`);
       }
       // activate refreshes the dbLock tree 100 ms later; without a dbLock URL that shows an error,
@@ -103,6 +110,30 @@ suite('Reload dbFlux', () => {
       (vscode.window as any).showErrorMessage = originals.showErrorMessage;
       clearTestWorkspace();
       // back to the empty workspace the other tests expect
+      await vscode.commands.executeCommand('dbFlux.reloadExtension');
+    }
+  });
+
+  // #45: the commands hidden by "dbLockEnabled" and "isDBFluxMode" are refused by not being registered at all
+  test('with a dbFlow project and dbLock disabled, the dbLock and dbFlux-only commands are not registered', async () => {
+    const ext = vscode.extensions.getExtension('MaikMichel.dbflow');
+    assert.ok(ext, 'extension must be present');
+    await ext.activate();
+
+    const originalIsDBLockEnabled = ConfigurationManager.isDBLockEnabled;
+    writeProjectFiles(testWorkspaceRoot(), dbFlowSqlnetSingle());
+    (ConfigurationManager as any).isDBLockEnabled = () => false;
+
+    try {
+      await vscode.commands.executeCommand('dbFlux.reloadExtension');
+
+      const registered = await vscode.commands.getCommands(true);
+      assert.ok(registered.includes('dbFlux.compileFile'), 'the project commands are registered');
+      const notRegistered = [...dbLockCommands, 'dbFlux.lockCurrentFile', 'dbFlux.unlockCurrentFile', 'dbFlux.refreshLockedFiles', ...dbFluxOnlyCommands];
+      assert.deepStrictEqual(notRegistered.filter(cmd => registered.includes(cmd)), []);
+    } finally {
+      (ConfigurationManager as any).isDBLockEnabled = originalIsDBLockEnabled;
+      clearTestWorkspace();
       await vscode.commands.executeCommand('dbFlux.reloadExtension');
     }
   });
