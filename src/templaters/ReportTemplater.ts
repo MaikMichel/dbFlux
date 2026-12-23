@@ -2,7 +2,8 @@ import * as path from "path";
 import * as Handlebars from "handlebars";
 import * as vscode from "vscode";
 import { workspace } from "vscode";
-import { existsSync, PathLike, readdirSync, readFileSync, renameSync, writeFileSync } from "fs";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "fs";
+import { getSchemaFolders } from "../provider/AbstractBashTaskProvider";
 import { showInformationProgress } from "../helper/utilities";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 
@@ -13,8 +14,7 @@ export class ReportTemplater {
   constructor(private sourceFile: string){
 
     if (!existsSync(path.resolve(path.dirname(this.sourceFile), "template.sql"))) {
-      vscode.window.showErrorMessage(`dbFlux: No template found in folder ${path.dirname(this.sourceFile)}`);
-      throw new Error("No template found");
+      throw new Error(`No template found in folder ${path.dirname(this.sourceFile)}`);
     }
 
     this.sourceContent = readFileSync(this.sourceFile, {encoding: 'base64'});
@@ -48,7 +48,6 @@ export class ReportTemplater {
         const currentWorkSpace = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(this.sourceFile));
 
         if (!currentWorkSpace) {
-          vscode.window.showErrorMessage('dbFlux: There is no workspacefolder open.');
           throw new Error("There is no workspacefolder open.");
         }
 
@@ -58,14 +57,7 @@ export class ReportTemplater {
           const wsRoot = workspace.workspaceFolders[0].uri.fsPath;
           const sourceDB = path.join(wsRoot, ConfigurationManager.getDBFolderName());
 
-          const getSchemaFolders = (source: PathLike) =>
-          readdirSync(source, { withFileTypes: true })
-                .filter((dirent) => {
-                  return dirent.isDirectory() && !["_setup", ".setup", "dist", ".hooks"].includes(dirent.name);
-                })
-                .map((dirent) => path.join(source.toString(), dirent.name));
-
-          for (const schemaPath of [ ... getSchemaFolders(sourceDB)]) {
+          for (const schemaPath of getSchemaFolders(sourceDB).map(folder => path.join(sourceDB, folder))) {
             // real file path
             for (const folderItem of walkSync(schemaPath)) {
               const folderString = (folderItem as string);

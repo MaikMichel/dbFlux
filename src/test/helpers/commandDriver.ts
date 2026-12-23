@@ -29,6 +29,8 @@ export interface ICommandStubs {
 	inputBox?: (options?: vscode.InputBoxOptions) => string | undefined;
 	// the provider runTask asks for the task (default: CompileTaskProvider)
 	taskProvider?: (context: vscode.ExtensionContext) => vscode.TaskProvider;
+	// the SQL clients the which checks find (default: sql and sqlplus); with any other list PATH holds only these
+	clisOnPath?: string[];
 }
 
 // Runs a command handler the way VS Code would: runTask asks the task provider for the task
@@ -41,11 +43,13 @@ export class CommandDriver {
 
 	constructor(private readonly context: vscode.ExtensionContext, stubs: ICommandStubs = {}) {
 		this.binDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dbflux-fake-cli-'));
-		for (const cli of ['sql', 'sqlplus']) {
+		const clis = stubs.clisOnPath ?? ['sql', 'sqlplus'];
+		for (const cli of clis) {
 			fs.writeFileSync(path.join(this.binDir, cli), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
 		}
 		this.originals.PATH = process.env.PATH;
-		process.env.PATH = `${this.binDir}${path.delimiter}${process.env.PATH}`;
+		// a real client elsewhere on PATH must not pass the which check
+		process.env.PATH = stubs.clisOnPath === undefined ? `${this.binDir}${path.delimiter}${process.env.PATH}` : this.binDir;
 
 		const commands = vscode.commands as any;
 		const window = vscode.window as any;

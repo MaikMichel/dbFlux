@@ -263,14 +263,25 @@ export function registerCompileSchemasCommand(projectInfos: IProjectInfos, conte
 
             cliCheck.then(async () => {
               await compileSchemasRequest.run({ compileOption: compileOption.label });
-            }).catch(() => {
-              window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
-            });
+            }, reportMissingCli).catch(reportCommandError);
           }
         }
       }
     }
   });
+}
+
+// only the which check of the SQL client ends here
+function reportMissingCli(e: unknown) {
+  LoggingService.logError(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`, e);
+  window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
+}
+
+// any other error of a command, shown once with its own message
+function reportCommandError(e: unknown) {
+  const message = `dbFlux: ${e instanceof Error ? e.message : String(e)}`;
+  LoggingService.logError(message, e);
+  window.showErrorMessage(message);
 }
 
 export function registerCompileFileCommand(projectInfos: IProjectInfos, context: ExtensionContext, commandKey: string = 'dbFlux.compileFile') {
@@ -477,7 +488,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               LoggingService.logDebug(`We are inside reports, let's try to search for a template`);
 
               const reportTemplater = new ReportTemplater(fileName);
-              reportTemplater.genFile();
+              await reportTemplater.genFile();
             } else if (insideReports || !(insideDb || insideREST || insideAPEX || insideSetup || insideStatics) && extensionAllowed.map(ext => ext.toLowerCase()).includes(fileExtension.toLowerCase())) {
               LoggingService.logDebug(`We are inside reports or elsewhere but not inside DB, REST, APEX, Static. Let's try to run that file anyway`);
 
@@ -511,11 +522,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               window.showWarningMessage('Current filetype or location is not supported by dbFlux ...');
             }
           }
-        }).catch((e: any) => {
-          console.error(e);
-          LoggingService.logError(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`, e);
-          window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
-        });
+        }, reportMissingCli).catch(reportCommandError);
 
 
 

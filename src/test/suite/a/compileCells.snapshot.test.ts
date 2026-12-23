@@ -236,16 +236,55 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 		assert.deepStrictEqual(run.tasks, []);
 	});
 
-	// actual behaviour: the templater's error escapes into the CLI check's catch, which adds a misleading "No executable" error
-	test('without template.sql: reports the missing template, writes nothing and starts no task', async () => {
-		const { root, run } = await compileReport({ ...dbFlowSqlnetMulti(), [reportFile]: reportSource }, undefined, (_root, r) => r.errors.length >= 2);
+	test('without template.sql: reports the missing template once, writes nothing and starts no task', async () => {
+		const { root, run } = await compileReport({ ...dbFlowSqlnetMulti(), [reportFile]: reportSource }, undefined, (_root, r) => r.errors.length >= 1);
 
-		assert.deepStrictEqual(run.errors, [
-			`dbFlux: No template found in folder ${path.join(root, 'reports/exports')}`,
-			'dbFlux: No executable sqlplus found on path!',
-		]);
+		assert.deepStrictEqual(run.errors, [`dbFlux: No template found in folder ${path.join(root, 'reports/exports')}`]);
 		assert.deepStrictEqual(run.tasks, []);
 		assert.deepStrictEqual(fs.readdirSync(path.join(root, 'reports/exports')).sort(), ['demo.xlsx', 'demo_multi_data_export.sql']);
+	});
+
+	test('without db/: offers no schema folder and leaves the upload SQL file next to the report file', async () => {
+		const target = 'reports/exports/demo_report.sql';
+		const files = Object.fromEntries(Object.entries(withTemplate()).filter(([file]) => !file.startsWith('db/')));
+		const { root, run, offered } = await compileReport(files, undefined, root => fs.existsSync(path.join(root, target)));
+
+		assert.ok(!fs.existsSync(path.join(root, 'db')), 'the project has no db/ folder');
+		assert.deepStrictEqual(run.errors, []);
+		assert.deepStrictEqual(offered.folders, []);
+		assert.deepStrictEqual(run.tasks, []);
+	});
+});
+
+suite('Level A: Compile current File / SQLNET, no SQL client on PATH', function () {
+	this.timeout(10000);
+
+	setup(() => {
+		clearTestWorkspace();
+		resetCompileTaskStore();
+	});
+
+	teardown(async () => {
+		await closeAllEditors();
+		clearTestWorkspace();
+		resetCompileTaskStore();
+	});
+
+	test('reports the missing client and starts no task', async () => {
+		const root = testWorkspaceRoot();
+		writeProjectFiles(root, dbFlowSqlnetSingle());
+		await openInEditor(root, packageSpecPath);
+		const driver = new CommandDriver(fakeContext(), { clisOnPath: [] });
+		try {
+			const handler = await driver.register(async ctx => registerCompileFileCommand(await getProjectInfos(ctx), ctx, 'dbFlux.compileFile'));
+			await handler();
+			await waitUntil(() => driver.run.errors.length >= 1, () => 'no error reported');
+
+			assert.deepStrictEqual(driver.run.errors, ['dbFlux: No executable sqlplus found on path!']);
+			assert.deepStrictEqual(driver.run.tasks, []);
+		} finally {
+			driver.dispose();
+		}
 	});
 });
 
