@@ -1,5 +1,7 @@
 // Small projects for the example cells. Level A writes them into the test workspace,
 // level B only needs the compiled file (its path comes from the snapshot).
+// Level C replays the snapshots against a real DB, so schema, workspace and file names here are the
+// ones its jobs install (test/c/jobs/*.env, overlay test/fixtures/c): change them together.
 
 export const packageSpecPath = 'db/demo/sources/packages/demo_pkg.pks';
 export const packageSpecSource = 'create or replace package demo_pkg is\n  procedure run;\nend demo_pkg;\n/\n';
@@ -33,7 +35,7 @@ export function dbFlowRest(): Record<string, string> {
 			`REST_OAUTH_TOKEN_URL=${levelAValues.restTokenUrl}`,
 			`REST_OAUTH_BASIC_B64=${levelAValues.restBasicB64}`,
 			'REST_APP_SCHEMA=DEMO',
-			'REST_WORKSPACE=DEMO_WS',
+			'REST_WORKSPACE=DEMO',
 			'',
 		].join('\n'),
 		[packageSpecPath]: packageSpecSource,

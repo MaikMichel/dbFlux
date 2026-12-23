@@ -80,7 +80,7 @@ suite('Fake rest_compile follows the Client contract', () => {
 	});
 
 	test('refuses an impapp target that is not its own schema or workspace', async () => {
-		const fake = await start({ schema: 'DEMO', workspace: 'DEMO_WS' });
+		const fake = await start({ schema: 'DEMO', workspace: 'DEMO' });
 		assert.strictEqual((await call(fake, 'POST', 'impapp', { 'target-schema': 'demo' })).status, 200);
 		assert.strictEqual((await call(fake, 'POST', 'impapp', { 'target-workspace': 'OTHER' })).status, 400);
 	});

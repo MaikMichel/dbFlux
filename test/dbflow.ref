@@ -1,0 +1,5 @@
+# The dbFlow ref level C runs against (docs/adr/0001): its tests/versions.env pins the harness
+# images, its compose files, nginx proxy, setup.sh and rest_compile installer are used as they are.
+# One line: a commit SHA or a tag. A develop commit until dbFlow tag 4.0.0 exists; the release PR
+# for dbFlux 6.0.0 must pin 4.0.0. Locally DBFLOW_HOME points to a dbFlow checkout at this ref.
+d1193838946ff2923b05ead841f2075de21d2887
