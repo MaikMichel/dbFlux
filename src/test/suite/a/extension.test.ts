@@ -14,3 +14,11 @@ suite('Extension Test Suite', () => {
 	});
 
 });
+
+// TEMPORARY, Required checks on main (#49): this test fails on purpose so the
+// test PR shows that a red `levels A+B` blocks the merge. Never merge this branch.
+suite('Required checks on main (#49)', () => {
+	test('fails on purpose', () => {
+		assert.strictEqual(1, 2, 'intentional failure for the #49 check test');
+	});
+});
