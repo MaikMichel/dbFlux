@@ -6,7 +6,7 @@ import * as jsonc from 'jsonc-parser';
 import * as path from "path";
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { LoggingService } from '../helper/LoggingService';
-import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, rtrim, showInformationProgress } from '../helper/utilities';
+import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress } from '../helper/utilities';
 import { ExportTaskStore } from '../stores/ExportTaskStore';
 import { getAvailableObjectTypes } from '../wizards/CreateObjectWizard';
 import { dbFolderDef, restFolderDef, rewriteInstall, writeCreateWorkspaceAdminScript, writeCreateWorkspaceScript, writeUserCreationScript } from '../wizards/InitializeProjectWizard';
@@ -182,7 +182,8 @@ async function getFirstValidSubfolder(context:ExtensionContext): Promise<string>
       // no schema folder (no db/ folder): the template keeps its placeholder schema
       return getSchemaFolders(sourceDB)[0] ?? "demo";
     } else {
-      return projectInfos.dataSchema;
+      // SINGLE has no data schema: its tables live in the app schema
+      return projectInfos.dataSchema || projectInfos.appSchema;
     }
   }
 
@@ -1118,14 +1119,16 @@ function copyWithSection(objectName: string) {
 function addHookFileToPath(folder: string, filename: string) {
   const wsRoot   = getWorkspaceRootPath();
   const dirName  = path.join(wsRoot, folder);
-  const baseF    = rtrim(path.basename(filename), ".sql");
+  // only the extension: rtrim(.., ".sql") strips any trailing ., s, q, l (010_grants -> 010_grant)
+  const baseF    = path.basename(filename).replace(/\.sql$/i, "");
   const fullFile = dirName + '/' + baseF + ".sql";
 
-  const tmplFileName = (folder.startsWith(".hooks") || folder.startsWith("${ConfigurationManager.getDBFolderName()}/.hooks")) ? "globalhook.tmpl.sql" : "hook.tmpl.sql";
+  const tmplFileName = (folder.startsWith(".hooks") || folder.startsWith(`${ConfigurationManager.getDBFolderName()}/.hooks`)) ? "globalhook.tmpl.sql" : "hook.tmpl.sql";
   const template = readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", tmplFileName).split(path.sep).join(path.posix.sep), "utf8");
 
+  // the offered folders come from the known structure, so the .hooks folder may not exist yet
   if (!existsSync(dirName)) {
-    mkdirSync(dirName);
+    mkdirSync(dirName, { recursive: true });
   }
   writeFileSync(fullFile, template);
 

@@ -145,7 +145,8 @@ export async function getAvailableObjectTypes(): Promise<QuickPickItem[]> {
     const sourceStatic = path.join(wsRoot, "static");
     const originalPath = Object.keys(toFlatPropertyMap(dbFolderDef[0]));
 
-    const getSchemaFolders = (source: PathLike) =>
+    // a project without static/ (or db/) has no folders there
+    const getSchemaFolders = (source: PathLike) => !existsSync(source) ? [] :
         readdirSync(source, { withFileTypes: true })
         .filter((dirent) => {
           return dirent.isDirectory() && !["_setup", ".setup", "sys", "dist", ".hooks"].includes(dirent.name);
