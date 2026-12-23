@@ -4,7 +4,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { existsSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import * as path from "path";
 import { QuickPickItem, Selection, Uri, window, workspace } from 'vscode';
 import { dbFolderDef } from './InitializeProjectWizard';
@@ -92,6 +92,7 @@ export async function createObjectTypeSnippetWizard() {
     if (existsSync(snippetFile)) {
       targetSnippetContent = JSON.parse(readFileSync(snippetFile).toString());
     } else {
+      mkdirSync(path.dirname(snippetFile), { recursive: true });
       writeFileSync(snippetFile, "{}");
     }
 
@@ -104,13 +105,10 @@ export async function createObjectTypeSnippetWizard() {
 
     // check to overwrite existing snippet
     if (targetSnippetContent[snippetKey] !== undefined) {
-      await window.showWarningMessage(`Existing ObjectType: "${snippetKey}" found, process to overwrite?`, "Process", "No")
-      .then(answer => {
-        if (answer === "No") {
-          // Run function
-          return;
-        }
-      });
+      const answer = await window.showWarningMessage(`Existing ObjectType: "${snippetKey}" found, process to overwrite?`, "Process", "No");
+      if (answer !== "Process") {
+        return;
+      }
     }
 
     // include snippet in file
@@ -163,8 +161,8 @@ export async function getAvailableObjectTypeExtensions(objectTypePath:string): P
       objectTypeExtensions.push({"label":"pkb", "description":"Package Body"});
       objectTypeExtensions.push({"label":"sql", "description":"Simple SQL File"});
     } else if (objectTypePath === "sources-types") {
-      objectTypeExtensions.push({"label":"tks", "description":"Type Specification"});
-      objectTypeExtensions.push({"label":"tkb", "description":"Type Body"});
+      objectTypeExtensions.push({"label":"tps", "description":"Type Specification"});
+      objectTypeExtensions.push({"label":"tpb", "description":"Type Body"});
       objectTypeExtensions.push({"label":"sql", "description":"Simple SQL File"});
     } else {
       objectTypeExtensions.push({"label":"sql", "description":"Simple SQL File"});
@@ -181,7 +179,8 @@ async function getSnippText(snippetKey:string) {
   const editor = window.activeTextEditor;
   let text = editor?.document.getText(editor.selection);
 
-  if (text?.length === 0) {
+  // no selection, or no editor at all
+  if (!text) {
     // read snippet file from extension itself
     const extentionSnippetFile = path.resolve(__dirname, "..", "..", "snippets", "snippets.json").split(path.sep).join(path.posix.sep);
 

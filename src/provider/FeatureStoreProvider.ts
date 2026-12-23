@@ -210,7 +210,8 @@ export function registerAddFeatureSet(command: string, _context: ExtensionContex
     // parse return
     const gitURL = rtrim(state.gitUrl, '/');
     const parts = gitURL.split('/');
-    const targetFolder = rtrim(parts[parts.length - 1], '.git');
+    // only the extension: rtrim(.., '.git') strips any trailing ., g, i, t (logging_featureset -> logging_featurese)
+    const targetFolder = parts[parts.length - 1].replace(/\.git$/, '');
 
     window.withProgress({
       title: 'Please wait...',

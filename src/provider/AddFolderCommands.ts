@@ -6,7 +6,7 @@ import * as jsonc from 'jsonc-parser';
 import * as path from "path";
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { LoggingService } from '../helper/LoggingService';
-import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, rtrim, showInformationProgress } from '../helper/utilities';
+import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress } from '../helper/utilities';
 import { ExportTaskStore } from '../stores/ExportTaskStore';
 import { getAvailableObjectTypes } from '../wizards/CreateObjectWizard';
 import { dbFolderDef, restFolderDef, rewriteInstall, writeCreateWorkspaceAdminScript, writeCreateWorkspaceScript, writeUserCreationScript } from '../wizards/InitializeProjectWizard';
@@ -182,7 +182,8 @@ async function getFirstValidSubfolder(context:ExtensionContext): Promise<string>
       // no schema folder (no db/ folder): the template keeps its placeholder schema
       return getSchemaFolders(sourceDB)[0] ?? "demo";
     } else {
-      return projectInfos.dataSchema;
+      // SINGLE has no data schema: its tables live in the app schema
+      return projectInfos.dataSchema || projectInfos.appSchema;
     }
   }
 
@@ -855,12 +856,21 @@ export function registerAddApplicationPluginCommand(projectInfos: IProjectInfos)
 }
 
 
+// the folder under db/ the file is in, as it is named on disk (FLEX: 02_myschema); getDBUserFromPath
+// returns the schema (myschema), which is the connection user, not the folder
+function schemaFolderOfFile(fileName: string, projectInfos: IProjectInfos): string {
+  const parts = path.posix.relative(getWorkspaceRootPath().split(path.sep).join(path.posix.sep), fileName).split(path.posix.sep);
+  if (parts.length > 2 && parts[0] === ConfigurationManager.getDBFolderName()) {
+    return parts[1];
+  }
+  return getDBUserFromPath(fileName, projectInfos);
+}
+
 export function registerSplitToFilesCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.splitToFiles", async () => {
     const fileName = window.activeTextEditor?.document.fileName.split(path.sep).join(path.posix.sep)!;
     const wsRoot = getWorkspaceRootPath();
-    const dbUser = getDBUserFromPath(fileName, projectInfos);
-    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), dbUser);
+    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), schemaFolderOfFile(fileName, projectInfos));
 
 
     const fileArray:string[] = [];
@@ -902,8 +912,7 @@ export function registerJoinFromFilesCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.joinFiles", async () => {
     const fileName = window.activeTextEditor?.document.fileName.split(path.sep).join(path.posix.sep)!;
     const wsRoot = getWorkspaceRootPath();
-    const dbUser = getDBUserFromPath(fileName, projectInfos);
-    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), dbUser);
+    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), schemaFolderOfFile(fileName, projectInfos));
     let joined = false;
 
     // read file
@@ -944,13 +953,14 @@ export function registerReverseBuildFromFilesCommand(projectInfos: IProjectInfos
 
     const wsRoot = getWorkspaceRootPath();
 
-    const dbUser = getDBUserFromPath(fileName, projectInfos);
-    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), dbUser).replace(/\\/g, '/');
+    const dirName = path.join(wsRoot, ConfigurationManager.getDBFolderName(), schemaFolderOfFile(fileName, projectInfos)).replace(/\\/g, '/');
 
     // loop through all constraint files with the tablename
     let files:any  = [];
 
+    // git keeps no empty folders, so any of them may be missing
     const readFiles = (directory: string) => {
+      if (!existsSync(directory)) {return;}
       readdirSync(directory).forEach(file => {
         const absolutFileName = path.join(directory, file);
         if (statSync(absolutFileName).isDirectory()) {return readFiles(absolutFileName);}
@@ -1121,14 +1131,16 @@ function copyWithSection(objectName: string) {
 function addHookFileToPath(folder: string, filename: string) {
   const wsRoot   = getWorkspaceRootPath();
   const dirName  = path.join(wsRoot, folder);
-  const baseF    = rtrim(path.basename(filename), ".sql");
+  // only the extension: rtrim(.., ".sql") strips any trailing ., s, q, l (010_grants -> 010_grant)
+  const baseF    = path.basename(filename).replace(/\.sql$/i, "");
   const fullFile = dirName + '/' + baseF + ".sql";
 
-  const tmplFileName = (folder.startsWith(".hooks") || folder.startsWith("${ConfigurationManager.getDBFolderName()}/.hooks")) ? "globalhook.tmpl.sql" : "hook.tmpl.sql";
+  const tmplFileName = (folder.startsWith(".hooks") || folder.startsWith(`${ConfigurationManager.getDBFolderName()}/.hooks`)) ? "globalhook.tmpl.sql" : "hook.tmpl.sql";
   const template = readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", tmplFileName).split(path.sep).join(path.posix.sep), "utf8");
 
+  // the offered folders come from the known structure, so the .hooks folder may not exist yet
   if (!existsSync(dirName)) {
-    mkdirSync(dirName);
+    mkdirSync(dirName, { recursive: true });
   }
   writeFileSync(fullFile, template);
 
