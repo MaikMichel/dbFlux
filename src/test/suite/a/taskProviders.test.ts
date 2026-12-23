@@ -19,7 +19,7 @@ import * as requests from '../../../stores/TaskRunRequest';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { TestTaskStore } from '../../../stores/TestTaskStore';
 import { packageSpecPath } from '../../helpers/fixtureProjects';
-import { captureTaskProviders, pluginFilePath, provideAll, providerProject, providerTypes, staticFilePath, testPackagePath } from '../../helpers/taskProviders';
+import { captureTaskProviders, provideAll, providerPluginFilePath, providerProject, providerStaticFilePath, providerTestPackageBodyPath, providerTypes } from '../../helpers/taskProviders';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
 
 // Issue #54: one dbFlux task provider per type, registered once at activation.
@@ -123,10 +123,10 @@ suite('Level A: one task provider per type', () => {
 		{ type: 'ExportDBSchemaProvider', task: 'exportSchema', submit: () => requests.exportSchemaRequest.submit({ schemaName: 'demo', schemaNameNew: 'demo' }) },
 		{ type: 'ExportDBObjectProvider', task: 'exportObject', submit: () => requests.exportObjectRequest.submit({ schemaName: 'demo', schemaNameNew: 'demo' }) },
 		{ type: 'ExportStaticFilesProvider', task: 'exportStaticFiles', submit: () => requests.exportStaticFilesRequest.submit({ appFolder: 'apex/f100' }) },
-		{ type: 'ExportCurrentStaticFileProvider', task: 'exportCurrentStaticFile', submit: () => requests.exportCurrentStaticFileRequest.submit({}), file: staticFilePath },
+		{ type: 'ExportCurrentStaticFileProvider', task: 'exportCurrentStaticFile', submit: () => requests.exportCurrentStaticFileRequest.submit({}), file: providerStaticFilePath },
 		{ type: 'ExportPluingFilesProvider', task: 'exportPluginFiles', submit: () => requests.exportPluginFilesRequest.submit({ pluginFolder: 'plugin/f100/myplug' }) },
-		{ type: 'ExportCurrentPluginFileProvider', task: 'exportCurrentPluginFile', submit: () => requests.exportCurrentPluginFileRequest.submit({}), file: pluginFilePath },
-		{ type: 'RemoveStaticFileProvider', task: 'removeCurrentStaticFile', submit: () => requests.removeStaticFileRequest.submit({}), file: staticFilePath },
+		{ type: 'ExportCurrentPluginFileProvider', task: 'exportCurrentPluginFile', submit: () => requests.exportCurrentPluginFileRequest.submit({}), file: providerPluginFilePath },
+		{ type: 'RemoveStaticFileProvider', task: 'removeCurrentStaticFile', submit: () => requests.removeStaticFileRequest.submit({}), file: providerStaticFilePath },
 		{ type: 'ConvertToDBFlowProvider', task: 'convert2dbFlow', submit: () => requests.convertToDBFlowRequest.submit({}) },
 		{ type: 'GenerateDBFlowProjectProvider', task: 'createDBFlow', submit: () => requests.createDBFlowRequest.submit({ state: { projectName: 'demo' } as State }) },
 	];
@@ -217,16 +217,16 @@ suite('Level A: commands run their task through the registered providers', () =>
 		{ name: 'Run trigger for current File', task: 'compileFile', register: (p, ctx) => registerCompileFileCommand(p, ctx, 'dbFlux.runTriggerForCurrentFile') },
 		{ name: 'Compile Schemas', task: 'compileSchemas', register: (p, ctx) => registerCompileSchemasCommand(p, ctx) },
 		{ name: 'Execute utPLSQL tests', task: 'executeTests', register: (p, ctx) => registerExecuteTestsTaskCommand(p, ctx) },
-		{ name: 'Execute utPLSQL test with current Package', task: 'executeTestPackage', register: (p, ctx) => registerExecuteTestPackageCommand(p, ctx), file: testPackagePath },
-		{ name: 'Execute utPLSQL code coverage', task: 'executeTestPackageWithCodeCoverage', register: (p, ctx) => registerExecuteTestPackageCommandWithCodeCoverage(p, ctx), file: testPackagePath },
+		{ name: 'Execute utPLSQL test with current Package', task: 'executeTestPackage', register: (p, ctx) => registerExecuteTestPackageCommand(p, ctx), file: providerTestPackageBodyPath },
+		{ name: 'Execute utPLSQL code coverage', task: 'executeTestPackageWithCodeCoverage', register: (p, ctx) => registerExecuteTestPackageCommandWithCodeCoverage(p, ctx), file: providerTestPackageBodyPath },
 		{ name: 'Export APEX Application', task: 'exportAPEX', register: (p, ctx) => registerExportAPEXCommand(p, ctx) },
 		{ name: 'Export APEX Plugin', task: 'exportAPEXPlugin', register: (p, ctx) => registerExportAPEXPluginCommand(p, ctx) },
 		{ name: 'Export REST Module', task: 'exportREST', register: p => registerExportRESTCommand(p) },
 		{ name: 'Export Static Files', task: 'exportStaticFiles', register: p => registerExportStaticFilesCommand(p) },
-		{ name: 'Export Current Static File', task: 'exportCurrentStaticFile', register: (p, ctx) => registerExportCurrentStaticFileCommand(p, ctx), file: staticFilePath },
+		{ name: 'Export Current Static File', task: 'exportCurrentStaticFile', register: (p, ctx) => registerExportCurrentStaticFileCommand(p, ctx), file: providerStaticFilePath },
 		{ name: 'Export Plugin Files', task: 'exportPluginFiles', register: p => registerExportPluginFilesCommand(p) },
-		{ name: 'Export Current Plugin File', task: 'exportCurrentPluginFile', register: (p, ctx) => registerExportCurrentPluginFileCommand(p, ctx), file: pluginFilePath },
-		{ name: 'Remove Current Static File', task: 'removeCurrentStaticFile', register: (p, ctx) => registerRemoveCurrentStaticFileCommand(p, ctx), file: staticFilePath },
+		{ name: 'Export Current Plugin File', task: 'exportCurrentPluginFile', register: (p, ctx) => registerExportCurrentPluginFileCommand(p, ctx), file: providerPluginFilePath },
+		{ name: 'Remove Current Static File', task: 'removeCurrentStaticFile', register: (p, ctx) => registerRemoveCurrentStaticFileCommand(p, ctx), file: providerStaticFilePath },
 		{ name: 'Convert Project to dbFlow', task: 'convert2dbFlow', register: p => registerConvert2dbFLow(p, 'dbFlux.convert.to.dbFlow') },
 	];
 

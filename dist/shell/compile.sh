@@ -14,10 +14,16 @@ initialize_session;
 # connections from args
 CONN_ARRY=( "$@" )
 
-# PWDs zu Array
-IFS='°'
-CONN_PASSES=($DBFLOW_DBPASSES)
-unset IFS
+# PWDs zu Array, separated by °: split by parameter expansion, because IFS='°' splits into
+# its two bytes outside a UTF-8 locale (empty fields), and an unquoted expansion would glob.
+# Same as test.sh; an empty last field is kept.
+CONN_PASSES=()
+pass_rest="${DBFLOW_DBPASSES}°"
+while [[ -n "${pass_rest}" ]]; do
+  CONN_PASSES+=( "${pass_rest%%°*}" )
+  pass_rest="${pass_rest#*°}"
+done
+failed_connections=0
 
 for index in "${!CONN_ARRY[@]}"; do
   l_conn=${CONN_ARRY[$index]}
@@ -125,7 +131,13 @@ End;
 /
 
 EOF
+  [[ $? -eq 0 ]] || failed_connections=$((failed_connections + 1))
 
   echo
 
 done
+
+if [[ ${failed_connections} -gt 0 ]]; then
+  printf "${CLR_REDBGR}Error when compiling ${failed_connections} connection(s)${NC}\n"
+  exit 1
+fi

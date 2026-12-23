@@ -1,7 +1,6 @@
 import { ExtensionContext, commands, window, workspace } from "vscode";
-import { getDBFlowMode, IProjectInfos } from "./AbstractBashTaskProvider";
+import { getDBFlowMode, getSchemaFolders, IProjectInfos } from "./AbstractBashTaskProvider";
 import { getWorkspaceRootPath } from "../helper/utilities";
-import { PathLike, readdirSync } from "fs";
 import * as path from "path";
 
 import { ConfigurationManager } from "../helper/ConfigurationManager";
@@ -16,12 +15,7 @@ export function registerSetSchemaPassword(projectInfos: IProjectInfos, context: 
         const wsRoot = workspace.workspaceFolders[0].uri.fsPath;
         const sourceDB = path.join(wsRoot, ConfigurationManager.getDBFolderName());
 
-        const getSchemaFolders = (source: PathLike) => readdirSync(source, { withFileTypes: true })
-              .filter((dirent) => {
-                return dirent.isDirectory() && !["_setup", ".setup", "dist", ".hooks"].includes(dirent.name);
-              })
-              .map((dirent) => dirent.name);
-
+        // no db/ folder: no schema to pick
         const schemaFolder = await window.showQuickPick(getSchemaFolders(sourceDB), {placeHolder: "dbFlux: Select Schema"});
 
         if (schemaFolder) {

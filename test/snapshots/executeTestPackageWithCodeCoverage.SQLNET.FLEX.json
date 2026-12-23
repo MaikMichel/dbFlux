@@ -1,0 +1,19 @@
+{
+  "cell": "Execute utPLSQL code coverage for current Package / SQLNET",
+  "description": "dbFlow project, FLEX, coverage of demo_pkg in 02_demo_flex_app",
+  "file": "db/02_demo_flex_app/tests/packages/test_demo_pkg.pks",
+  "script": "test.sh",
+  "args": [
+    "\"demo_flex_depl[demo_flex_app]\""
+  ],
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBPASSES": "\"{{APP_PWD}}\"",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_FILE2TEST": "{{WORKSPACE}}/db/02_demo_flex_app/tests/packages/test_demo_pkg.pks",
+    "DBFLOW_METHOD2TEST": "",
+    "DBFLOW_SQLCLI": "sqlplus",
+    "DBFLOW_TARGET2COVER": "demo_pkg",
+    "DBFLOW_TESTOUTPUT": "ANSI Console"
+  }
+}

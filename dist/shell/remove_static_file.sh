@@ -89,4 +89,10 @@ ${DBFLOW_SQLCLI} -s -l ${DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS}
 
 EOF
 
+exit_code=$?
+if [[ ${exit_code} -ne 0 ]]; then
+  printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> failure while removing ${DBFLOW_EXP_FNAME}${NC}\n"
+  exit ${exit_code}
+fi
+
  printf "${CLR_ORANGE} >> you should now remove this file itself${NC}\n"

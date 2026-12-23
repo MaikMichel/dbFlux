@@ -5,13 +5,13 @@ import * as path from 'path';
 import { IEnvironmentSnapshot, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient, IFakeSqlClient } from '../../helpers/fakeSqlClient';
 import { IFakeRestCompile, readZipEntries, startFakeRestCompile } from '../../helpers/fakeRestCompile';
-import { packageSpecSource } from '../../helpers/fixtureProjects';
+import { levelBPlaceholders, levelBValues, packageSpecSource } from '../../helpers/fixtureProjects';
 import { createScriptProject } from '../../helpers/testProject';
 
 // Example cell, level B: the scripts run with the environment snapshots of level A (a/compileFile.snapshot.test.ts).
 
 suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () => {
-	const tns = 'fake-db:1521/freepdb1';
+	const { tns } = levelBValues;
 	let snapshot: IEnvironmentSnapshot;
 	let project: string;
 	let sqlcli: IFakeSqlClient;
@@ -31,7 +31,7 @@ suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () 
 
 	// a password with a space must arrive as one logon argument
 	const run = (scenario: 'success' | 'ora' | 'pls' | 'sp2') => runSnapshotScript(snapshot,
-		{ WORKSPACE: project, TNS: tns, APP_PWD: 'abc defg' },
+		levelBPlaceholders(project),
 		{ cwd: project, env: sqlcli.env(scenario) });
 
 	test('connects once with one quoted logon argument and runs the file', async () => {

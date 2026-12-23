@@ -11,7 +11,7 @@ import { ExportTaskStore } from '../stores/ExportTaskStore';
 import { getAvailableObjectTypes } from '../wizards/CreateObjectWizard';
 import { dbFolderDef, restFolderDef, rewriteInstall, writeCreateWorkspaceAdminScript, writeCreateWorkspaceScript, writeUserCreationScript } from '../wizards/InitializeProjectWizard';
 import { MultiStepInput } from '../wizards/InputFlowAction';
-import { getDBUserFromPath, getProjectInfos, IProjectInfos } from './AbstractBashTaskProvider';
+import { getDBUserFromPath, getProjectInfos, getSchemaFolders, IProjectInfos } from './AbstractBashTaskProvider';
 
 export async function addAPEXApp(context: ExtensionContext, folder:string) {
   interface State {
@@ -177,14 +177,10 @@ async function getFirstValidSubfolder(context:ExtensionContext): Promise<string>
 
 
     const sourceDB = path.join(wsRoot, ConfigurationManager.getDBFolderName());
-    const getSchemaFolders = (source: PathLike) => readdirSync(source, { withFileTypes: true })
-    .filter((dirent) => {
-      return dirent.isDirectory() && !["_setup", ".setup", "dist", ".hooks"].includes(dirent.name);
-    })
-    .map((dirent) => dirent.name);
 
     if (projectInfos.isFlexMode) {
-      return getSchemaFolders(sourceDB)[0];
+      // no schema folder (no db/ folder): the template keeps its placeholder schema
+      return getSchemaFolders(sourceDB)[0] ?? "demo";
     } else {
       return projectInfos.dataSchema;
     }
@@ -494,15 +490,10 @@ async function getAvailableSchemas(folder:string): Promise<QuickPickItem[]> {
     const rootPath = workspace.workspaceFolders[0].uri.fsPath;
     const source = path.join(rootPath, folder);
 
-    const getSchemaFolders = (source: PathLike) =>
-          readdirSync(source, { withFileTypes: true })
-          .filter((dirent) => {
-            return dirent.isDirectory();
-          })
-          .map((dirent) => dirent.name);
-
-
-    const schemas = getSchemaFolders(source);
+    // no such folder: no schema to pick
+    const schemas = existsSync(source)
+      ? readdirSync(source, { withFileTypes: true }).filter((dirent) => dirent.isDirectory()).map((dirent) => dirent.name)
+      : [];
     const schemaItems = schemas.map(function(element){return {"label":path.parse(element).name, "description":folder+"/"+element , "alwaysShow": true};});
     return schemaItems;
   }

@@ -15,10 +15,18 @@ initialize_session;
 
 CONN_ARRY=( "$@" )
 
-# PWDs zu Array
-IFS='°'
-CONN_PASSES=($DBFLOW_DBPASSES)
-unset IFS
+# PWDs zu Array, separated by °: split by parameter expansion, because IFS='°' splits into
+# its two bytes outside a UTF-8 locale (empty fields), and an unquoted expansion would glob.
+# Same as compile.sh; an empty last field is kept.
+CONN_PASSES=()
+pass_rest="${DBFLOW_DBPASSES}°"
+while [[ -n "${pass_rest}" ]]; do
+  CONN_PASSES+=( "${pass_rest%%°*}" )
+  pass_rest="${pass_rest#*°}"
+done
+
+# non-zero exit when a connection fails
+test_failed=0
 
 
 basefl=$(basename -- "${DBFLOW_FILE2TEST}")
@@ -117,6 +125,7 @@ if [[ "${DBFLOW_TARGET2COVER}" != "" ]]; then
       print contents
 
 EOF
+      client_rc=$?
 
     else
       sql -s -l ${l_conn}/"${l_pass}"@${DBFLOW_DBTNS} <<EOF > "${full_log_file}"
@@ -143,11 +152,13 @@ EOF
         /
 
 EOF
+      client_rc=$?
 
     fi
 
     if [[ -f "${full_log_file}" ]]; then
-      if grep -q "ORA-.*:" "${full_log_file}"; then
+      if [[ ${client_rc} -ne 0 ]] || grep -q "ORA-.*:" "${full_log_file}"; then
+        test_failed=1
         printf "${CLR_REDBGR}Error detected on export${NC}\n"
         tput setaf 9
         cat "${full_log_file}"
@@ -217,6 +228,7 @@ elif [[ ${DBFLOW_TESTOUTPUT} == "ANSI Console" ]]; then
       )
 
 EOF
+    [[ ${PIPESTATUS[0]} -eq 0 ]] || test_failed=1
 
     echo
   done
@@ -283,6 +295,7 @@ else
       print contents
 
 EOF
+      client_rc=$?
 
     else
       sql -s -l ${l_conn}/"${l_pass}"@${DBFLOW_DBTNS} <<EOF > "${full_log_file}"
@@ -309,11 +322,13 @@ EOF
         /
 
 EOF
+      client_rc=$?
 
     fi
 
     if [[ -f "${full_log_file}" ]]; then
-      if grep -q "ORA-.*:" "${full_log_file}"; then
+      if [[ ${client_rc} -ne 0 ]] || grep -q "ORA-.*:" "${full_log_file}"; then
+        test_failed=1
         printf "${CLR_REDBGR}Error detected on export${NC}\n"
         tput setaf 9
         cat "${full_log_file}"
@@ -328,3 +343,5 @@ EOF
 
 
 fi
+
+exit ${test_failed}

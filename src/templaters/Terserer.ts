@@ -70,6 +70,10 @@ export class Terserer {
 
     }
 
+    // without minification the file is uploaded as it is
+    fs.writeFileSync(uploadSQLFile, template(content));
+    return Promise.resolve(true);
+
   }
 
   getLastErrorMessage() {

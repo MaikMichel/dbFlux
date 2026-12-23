@@ -61,7 +61,7 @@ EOF
           mv "f${DBFLOW_DIR_APPID}_bck" "f${DBFLOW_DIR_APPID}"
         fi
 
-        exit 0
+        exit 1
       elif [[ -d "f${DBFLOW_DIR_APPID}_bck" ]] && [[ ! -d "f${DBFLOW_DIR_APPID}" ]]; then
         printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> failure during export of Application ${DBFLOW_DIR_APPID}${NC}\n"
 
@@ -69,7 +69,7 @@ EOF
         if [[ -d f${DBFLOW_DIR_APPID}_bck ]]; then
           mv "f${DBFLOW_DIR_APPID}_bck" "f${DBFLOW_DIR_APPID}"
         fi
-        exit 0
+        exit 1
       else
 
         # remove the full export file

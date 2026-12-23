@@ -4,7 +4,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { ConfigurationManager, focusProblemPanel } from "../helper/ConfigurationManager";
 import { getActiveFileUri, getApplicationIdFromApexPath, getPassword, getStaticReference, getWorkingFile, getWorkspaceRootPath, matchRuleShort, rtrim } from "../helper/utilities";
-import { AbstractBashTaskProvider, buildConnectionUser, getDBSchemaFolders, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { AbstractBashTaskProvider, buildConnectionUser, getDBFolderPath, getDBSchemaFolders, getProjectInfos, IBashInfos, inferProjectMode, IProjectInfos } from "./AbstractBashTaskProvider";
 import { CompileTaskStore, setAdminPassword, setAdminUserName, setAppPassword } from "../stores/CompileTaskStore";
 import { commands, ExtensionContext, QuickPickItem, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { Terserer } from "../templaters/Terserer";
@@ -263,14 +263,25 @@ export function registerCompileSchemasCommand(projectInfos: IProjectInfos, conte
 
             cliCheck.then(async () => {
               await compileSchemasRequest.run({ compileOption: compileOption.label });
-            }).catch(() => {
-              window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
-            });
+            }, reportMissingCli).catch(reportCommandError);
           }
         }
       }
     }
   });
+}
+
+// only the which check of the SQL client ends here
+function reportMissingCli(e: unknown) {
+  LoggingService.logError(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`, e);
+  window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
+}
+
+// any other error of a command, shown once with its own message
+function reportCommandError(e: unknown) {
+  const message = `dbFlux: ${e instanceof Error ? e.message : String(e)}`;
+  LoggingService.logError(message, e);
+  window.showErrorMessage(message);
 }
 
 export function registerCompileFileCommand(projectInfos: IProjectInfos, context: ExtensionContext, commandKey: string = 'dbFlux.compileFile') {
@@ -429,7 +440,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
 
               // Minify CSS
               const uglifyer = new Uglifyer(fileName, projectInfos.isFlexMode);
-              uglifyer.genFile();
+              await uglifyer.genFile();
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
               runCompileTask();
@@ -460,7 +471,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
 
               // Minify CSS
               const uglifyer = new Uglifyer(fileName, projectInfos.isFlexMode);
-              uglifyer.genFile(true);
+              await uglifyer.genFile(true);
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
               runCompileTask();
@@ -477,7 +488,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               LoggingService.logDebug(`We are inside reports, let's try to search for a template`);
 
               const reportTemplater = new ReportTemplater(fileName);
-              reportTemplater.genFile();
+              await reportTemplater.genFile();
             } else if (insideReports || !(insideDb || insideREST || insideAPEX || insideSetup || insideStatics) && extensionAllowed.map(ext => ext.toLowerCase()).includes(fileExtension.toLowerCase())) {
               LoggingService.logDebug(`We are inside reports or elsewhere but not inside DB, REST, APEX, Static. Let's try to run that file anyway`);
 
@@ -491,8 +502,10 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
                 if (scheme === undefined) {
 
                   for(const schema of dbSchemaFolders) {
-                    scheme = part.includes(schema.label)?schema.label:scheme;
-                    CompileTaskStore.getInstance().selectedSchemas = [schema?.description!];
+                    if (scheme === undefined && part.includes(schema.label)) {
+                      scheme = schema.label;
+                      CompileTaskStore.getInstance().selectedSchemas = [schema.description!];
+                    }
                   };
 
                 }
@@ -509,11 +522,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               window.showWarningMessage('Current filetype or location is not supported by dbFlux ...');
             }
           }
-        }).catch((e: any) => {
-          console.error(e);
-          LoggingService.logError(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`, e);
-          window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
-        });
+        }, reportMissingCli).catch(reportCommandError);
 
 
 
@@ -579,7 +588,15 @@ export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, 
     if (refuseInRestMode(projectInfos, cli === "sqlplus" ? "Run SQL+" : "Run SQLcl")) {
       return;
     }
-    const dbSchemaFolders = await getDBSchemaFolders();
+    let dbSchemaFolders = await getDBSchemaFolders();
+    if (dbSchemaFolders.length === 0) {
+      // no db/ folder: like dbFlow's exec-sql.sh, SINGLE and MULTI connect with the configured schemas
+      if (projectInfos.isFlexMode) {
+        window.showInformationMessage("dbFlux: no schema folders found under db/, nothing to connect to.");
+        return;
+      }
+      dbSchemaFolders = configuredSchemaItems(projectInfos);
+    }
     const schemaSelected: boolean = await selectSchema(dbSchemaFolders);
     const selectedSchemas = CompileTaskStore.getInstance().selectedSchemas;
 
@@ -642,6 +659,20 @@ export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, 
 
       }
     }
+  });
+}
+
+// the schemas of build.env / the project config as schema folder items (db/<schema>).
+// Without a project mode it is inferred like at load time (see CLAUDE.md "Missing project mode").
+function configuredSchemaItems(projectInfos: IProjectInfos): QuickPickItem[] {
+  const projectMode = projectInfos.projectMode ?? inferProjectMode(getDBFolderPath(), projectInfos);
+  const schemas = projectMode.toUpperCase() === "MULTI"
+    ? [projectInfos.dataSchema, projectInfos.logicSchema, projectInfos.appSchema]
+    : [projectInfos.appSchema];
+  const dbFolderName = ConfigurationManager.getDBFolderName();
+  return schemas.filter(schema => !!schema).map(schema => {
+    const folder = schema.toLowerCase();
+    return { label: folder, description: `${dbFolderName}/${folder}`, alwaysShow: true };
   });
 }
 

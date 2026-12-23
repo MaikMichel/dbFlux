@@ -230,6 +230,7 @@ if [ $? -ne 0 ]
 then
   printf "${CLR_REDBGR}Error when executing ${DBFLOW_FILE} ${NC}\n"
   echo
+  exit 1
 else
 
   if [[ ${DBFLOW_TARGET_APP_ID:-0} -gt 0 ]]; then

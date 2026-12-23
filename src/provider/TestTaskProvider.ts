@@ -417,7 +417,9 @@ async function getTargetPackages(): Promise<string[] | undefined> {
   const dbSchemaFolders = await getDBSchemaFolders();
   const packages:QuickPickItem[] = [];
   for (const schema of dbSchemaFolders ) {
-    const packageFiles = readdirSync(path.join(getWorkspaceRootPath(), ConfigurationManager.getDBFolderName(), schema.label, "sources", "packages"));
+    // a schema folder without sources/packages has no package to cover
+    const packageFolder = path.join(getWorkspaceRootPath(), ConfigurationManager.getDBFolderName(), schema.label, "sources", "packages");
+    const packageFiles = existsSync(packageFolder) ? readdirSync(packageFolder) : [];
 
     packages.push(...packageFiles
                           .filter((pckName) => pckName.endsWith(".pkb"))

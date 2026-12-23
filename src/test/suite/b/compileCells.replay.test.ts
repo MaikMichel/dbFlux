@@ -1,0 +1,211 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+
+import { IEnvironmentSnapshot, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
+import { createFakeSqlClient, IFakeSqlClient, SqlClientScenario } from '../../helpers/fakeSqlClient';
+import { problemMatcherRegexp } from '../../helpers/commandDriver';
+import { levelBClients, levelBPlaceholders, levelBValues } from '../../helpers/fixtureProjects';
+import { createScriptProject } from '../../helpers/testProject';
+
+// Level B of the SQLNET cells of a/compileCells.snapshot.test.ts: the scripts run with the
+// snapshots against the fake SQL client, once with sqlplus and once with SQLcl behaviour.
+// The passwords have a space: each must arrive as one logon argument user/"abc defg"@tns.
+
+const { tns, appPwd, adminPwd } = levelBValues;
+const clients = levelBClients;
+
+interface ICompileCase {
+	snapshot: string;
+	logon: string[];        // argv after -s -l
+	movedTo?: string;       // static and plugin upload files end up in dist
+	reference?: string;     // printed after the upload
+}
+
+const compileCases: ICompileCase[] = [
+	{ snapshot: 'compileFile.SQLNET', logon: [`demo/"${appPwd}"@${tns}`] },
+	{ snapshot: 'compileFile.SQLNET.dbFlux-single', logon: [`demo/"${appPwd}"@${tns}`] },
+	{ snapshot: 'compileFile.SQLNET.multi', logon: [`demo_multi_depl[demo_multi_app]/"${appPwd}"@${tns}`] },
+	{ snapshot: 'compileFile.SQLNET.flex', logon: [`demo_flex_depl[demo_flex_app]/"${appPwd}"@${tns}`] },
+	{ snapshot: 'compileFile.SQLNET.setup', logon: [`sys/"${adminPwd}"@${tns}`, 'as', 'sysdba'] },
+	{ snapshot: 'compileFile.SQLNET.static-js', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/js/demo.js.sql', reference: '#APP_FILES#js/demo#MIN#.js' },
+	{ snapshot: 'compileFile.SQLNET.static-css', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/css/demo.css.sql', reference: '#APP_FILES#css/demo#MIN#.css' },
+	{ snapshot: 'compileFile.SQLNET.static-file', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/img/logo.svg.sql', reference: '#APP_FILES#img/logo.svg' },
+	{ snapshot: 'compileFile.SQLNET.plugin-file', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'plugin/f18001/demo_plugin/dist/demo_plugin.png.sql', reference: '#PLUGIN_FILES#demo_plugin.png' },
+	{ snapshot: 'compileFile.SQLNET.report', logon: [`demo_multi_depl[demo_multi_data]/"${appPwd}"@${tns}`] },
+];
+
+for (const c of compileCases) {
+	for (const cli of clients) {
+		suite(`Level B: ${c.snapshot} with ${cli} (deploy.sh, fake SQL client)`, () => {
+			let snapshot: IEnvironmentSnapshot;
+			let project: string;
+			let sqlcli: IFakeSqlClient;
+
+			suiteSetup(() => { snapshot = loadEnvironmentSnapshot(c.snapshot); });
+
+			setup(() => {
+				project = createScriptProject({ [snapshot.file!]: 'prompt the file\n' });
+				sqlcli = createFakeSqlClient();
+			});
+
+			teardown(() => {
+				sqlcli.dispose();
+				fs.rmSync(project, { recursive: true, force: true });
+			});
+
+			const run = (scenario: SqlClientScenario) => runSnapshotScript(snapshot, levelBPlaceholders(project),
+				{ cwd: project, env: { ...sqlcli.env(scenario), DBFLOW_SQLCLI: cli } });
+
+			test('connects once with one quoted logon argument and runs the file', async () => {
+				const result = await run('success');
+
+				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				const calls = sqlcli.calls();
+				assert.deepStrictEqual(calls.map(call => [call.name, call.argv]), [[cli, ['-s', '-l', ...c.logon]]]);
+				assert.ok(calls[0].stdin.includes(`@"${path.join(project, snapshot.file!)}"`), calls[0].stdin);
+				assert.doesNotMatch(result.plain, /Error when executing/);
+				if (c.movedTo) {
+					assert.ok(fs.existsSync(path.join(project, c.movedTo)), `moved to ${c.movedTo}`);
+					assert.ok(!fs.existsSync(path.join(project, snapshot.file!)));
+					assert.ok(result.plain.includes(`Reference file by using: ${c.reference}`), result.plain);
+				}
+			});
+
+			test('compile errors reach the problem matcher', async () => {
+				const result = await run('pls');
+
+				const match = result.plain.match(problemMatcherRegexp('dbflux-plsql'));
+				assert.ok(match, result.plain);
+				assert.deepStrictEqual([match[1], match[2], match[3], match[4], match[5]], ['ERROR', 'PLS-00103', 'db/demo/sources/packages/demo_pkg.pks', '3', '5']);
+			});
+
+			test('a failing client run exits non-zero and reports the error', async () => {
+				const result = await run('ora');
+
+				assert.notStrictEqual(result.code, 0, result.plain);
+				assert.match(result.plain, /ORA-00942/);
+				assert.match(result.plain, /Error when executing/);
+				if (c.movedTo) {
+					assert.ok(fs.existsSync(path.join(project, snapshot.file!)), 'the upload file stays in src');
+				}
+			});
+		});
+	}
+}
+
+const triggerCases = [
+	{ snapshot: 'runTrigger.SQLNET', mode: 'SINGLE', folder: 'demo', user: 'demo' },
+	{ snapshot: 'runTrigger.SQLNET.multi', mode: 'MULTI', folder: 'demo_multi_app', user: 'demo_multi_depl[demo_multi_app]' },
+	{ snapshot: 'runTrigger.SQLNET.flex', mode: 'FLEX', folder: '02_demo_flex_app', user: 'demo_flex_depl[demo_flex_app]' },
+];
+
+for (const [t, cli] of triggerCases.flatMap(c => clients.map(client => [c, client] as const))) {
+	suite(`Level B: Run trigger for current File, ${t.mode}, with ${cli} (deploy.sh, fake SQL client)`, () => {
+		let snapshot: IEnvironmentSnapshot;
+		let project: string;
+		let sqlcli: IFakeSqlClient;
+		const logon = `${t.user}/"${appPwd}"@${tns}`;
+
+		suiteSetup(() => { snapshot = loadEnvironmentSnapshot(t.snapshot); });
+
+		setup(() => {
+			project = createScriptProject({ [snapshot.file!]: 'prompt the file\n', [`db/${t.folder}/scripts/after_compile.sql`]: 'prompt after\n' });
+			sqlcli = createFakeSqlClient();
+		});
+
+		teardown(() => {
+			sqlcli.dispose();
+			fs.rmSync(project, { recursive: true, force: true });
+		});
+
+		test('skips the file, writes and runs the method result, then runs the trigger file with its parameters', async () => {
+			const result = await runSnapshotScript(snapshot, levelBPlaceholders(project), { cwd: project, env: { ...sqlcli.env('success'), DBFLOW_SQLCLI: cli } });
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			const calls = sqlcli.calls();
+			assert.deepStrictEqual(calls.map(call => [call.name, call.argv]), [[cli, ['-s', '-l', logon]], [cli, ['-s', '-l', logon]], [cli, ['-s', '-l', logon]]]);
+
+			// 1: the method result is written to the target file, the way the client prints a clob
+			assert.ok(calls[0].stdin.includes(cli === 'sqlplus' ? ':contents := demo_pkg.get_script;' : 'print_clob_to_output(demo_pkg.get_script);'), calls[0].stdin);
+			assert.strictEqual(fs.readFileSync(path.join(project, `db/${t.folder}/scripts/generated.sql`), 'utf8'), sqlcli.cannedOutput('success'));
+			// 2: the target file runs, 3: the custom trigger run with its quoted parameters
+			assert.ok(calls[1].stdin.includes(`@db/${t.folder}/scripts/generated.sql`), calls[1].stdin);
+			assert.ok(calls[2].stdin.includes(`@db/${t.folder}/scripts/after_compile.sql "first value" "second"`), calls[2].stdin);
+			assert.ok(!calls.some(call => call.stdin.includes(`@"${path.join(project, snapshot.file!)}"`)), 'the file itself is not compiled');
+		});
+	});
+}
+
+for (const cli of clients) {
+	suite(`Level B: Compile selected Schemas with ${cli} (compile.sh, fake SQL client)`, () => {
+		let project: string;
+		let sqlcli: IFakeSqlClient;
+
+		setup(() => {
+			project = createScriptProject({});
+			sqlcli = createFakeSqlClient();
+		});
+
+		teardown(() => {
+			sqlcli.dispose();
+			fs.rmSync(project, { recursive: true, force: true });
+		});
+
+		const run = (name: string, scenario: SqlClientScenario, perCall: Record<number, SqlClientScenario> = {}, env: Record<string, string> = {}) => runSnapshotScript(loadEnvironmentSnapshot(name), levelBPlaceholders(project),
+			{ cwd: project, env: { ...sqlcli.env(scenario, perCall), DBFLOW_SQLCLI: cli, ...env } });
+
+		test('SINGLE: compiles the invalid objects of the one schema', async () => {
+			const result = await run('compileSchemas.SQLNET', 'success');
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			const calls = sqlcli.calls();
+			assert.deepStrictEqual(calls.map(call => [call.name, call.argv]), [[cli, ['-s', '-l', `demo/"${appPwd}"@${tns}`]]]);
+			assert.ok(calls[0].stdin.includes('dbms_utility.compile_schema(schema => USER, compile_all => false);'), calls[0].stdin);
+		});
+
+		test('MULTI: one connection per schema, each with its password as one argument', async () => {
+			const result = await run('compileSchemas.SQLNET.multi', 'success');
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), ['data', 'logic', 'app'].map(schema =>
+				['-s', '-l', `demo_multi_depl[demo_multi_${schema}]/"${appPwd}"@${tns}`]));
+		});
+
+		test('MULTI: the password list keeps an empty field and a password with a space in their place', async () => {
+			// DBFLOW_DBPASSES holds one password per connection, separated by °; the last one is empty
+			const result = await run('compileSchemas.SQLNET.multi', 'success', {}, { DBFLOW_DBPASSES: `""°"${appPwd}"°` });
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), [
+				['-s', '-l', `demo_multi_depl[demo_multi_data]/""@${tns}`],
+				['-s', '-l', `demo_multi_depl[demo_multi_logic]/"${appPwd}"@${tns}`],
+				['-s', '-l', `demo_multi_depl[demo_multi_app]/@${tns}`],
+			]);
+		});
+
+		test('FLEX: one connection per numbered schema folder, through the proxy user without the number', async () => {
+			const result = await run('compileSchemas.SQLNET.flex', 'success');
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), ['data', 'app'].map(schema =>
+				['-s', '-l', `demo_flex_depl[demo_flex_${schema}]/"${appPwd}"@${tns}`]));
+		});
+
+		test('compile errors reach the problem matcher', async () => {
+			const result = await run('compileSchemas.SQLNET', 'pls');
+
+			const match = result.plain.match(problemMatcherRegexp('dbflux-plsql-all'));
+			assert.ok(match, result.plain);
+			assert.strictEqual(match[3], 'db/demo/sources/packages/demo_pkg.pks');
+		});
+
+		test('a failing connection exits non-zero, the other schemas are still compiled', async () => {
+			const result = await run('compileSchemas.SQLNET.multi', 'success', { 2: 'ora' });
+
+			assert.notStrictEqual(result.code, 0, result.plain);
+			assert.strictEqual(sqlcli.calls().length, 3);
+			assert.match(result.plain, /ORA-00942/);
+		});
+	});
+}

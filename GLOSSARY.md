@@ -22,6 +22,16 @@ _Avoid_: joint release, synchronized versions
 The arguments of one task run (compile mode, selected app, test mode, ...), handed from a command to the task provider of its type. The provider takes it once; without a pending run request a provider returns no task.
 _Avoid_: task args, provider state
 
+## Reports
+
+**Report type**:
+A folder under `reports/` that holds a `template.sql`, the template every report file in that folder is merged into.
+_Avoid_: report folder, report template folder
+
+**Report upload file**:
+The SQL file dbFlux generates from one report file and the template of its report type, placed where the user picks. Compiling it is a separate, later step by the user; generating it compiles nothing.
+_Avoid_: report SQL, templated report
+
 ## Testing
 
 **Command coverage**:

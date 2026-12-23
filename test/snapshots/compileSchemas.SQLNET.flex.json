@@ -1,0 +1,30 @@
+{
+  "cell": "Compile selected Schemas / SQLNET",
+  "description": "dbFlow project, FLEX, 01_demo_flex_data and 02_demo_flex_app, invalid objects only",
+  "script": "compile.sh",
+  "args": [
+    "\"demo_flex_depl[demo_flex_data]\"",
+    "\"demo_flex_depl[demo_flex_app]\""
+  ],
+  "env": {
+    "DBFLOW_COLOR_ON": "true",
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBPASSES": "\"{{APP_PWD}}\"°\"{{APP_PWD}}\"",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_DB_FOLDER": "db",
+    "DBFLOW_ENABLE_WARNINGS": "",
+    "DBFLOW_REST_APP_SCHEMA": "",
+    "DBFLOW_REST_COMPILE_MAX_TIME": "120",
+    "DBFLOW_REST_CONNECT_TIMEOUT": "10",
+    "DBFLOW_REST_EXPORT_MAX_TIME": "600",
+    "DBFLOW_REST_OAUTH_TOKEN_URL": "",
+    "DBFLOW_REST_SQL_URL": "",
+    "DBFLOW_REST_TOKEN_MAX_TIME": "30",
+    "DBFLOW_REST_WORKSPACE": "",
+    "DBFLOW_SQLCLI": "sqlplus",
+    "DBFLOW_SQL_COMPILE_OPTION": "false",
+    "DBFLOW_SQL_WARNING_EXCLUDE": "-1",
+    "DBFLOW_SQL_WARNING_STRING": "NIX",
+    "DBFLOW_VAR_LIST": ""
+  }
+}
