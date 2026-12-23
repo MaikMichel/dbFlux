@@ -1,0 +1,172 @@
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as vscode from 'vscode';
+
+import { getProjectInfos, IProjectInfos } from '../../../provider/AbstractBashTaskProvider';
+import { registerAddSchemaCommand, registerAddWorkspaceCommand } from '../../../provider/AddFolderCommands';
+import { registerConvert2dbFLow } from '../../../provider/ConvertToDBFlow';
+import { registerSetSchemaPassword } from '../../../provider/SetSchemaPassword';
+import { registerResetPasswordCommand } from '../../../wizards/InitializeProjectWizard';
+import { CompileTaskStore } from '../../../stores/CompileTaskStore';
+import { CommandDriver } from '../../helpers/commandDriver';
+import { dbFlowEnvFiles, fixtureProjects, ProjectMode } from '../../helpers/fixtureProjects';
+import { extensionRoot } from '../../helpers/paths';
+import { clearTestWorkspace, fakeContext, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
+
+// #45: every command package.json hides in a mode refuses there at runtime as well, without building a task
+// (keybindings and executeCommand bypass enablement). The REST refusals (#41) are run in restModeGuard.test.ts.
+
+// the context keys that hide a command in a project mode, connection mode or dbFlux/dbFlow mode
+const modeKeys = ['isRestMode', 'isSingleMode', 'isDbFlowFlexMode', 'isDBFluxMode', 'dbLockEnabled'];
+
+// every command whose enablement (or command palette when) uses a mode key, and where its refusal is tested
+const gatedCommands: Record<string, string> = {
+	'dbFlux.runTriggerForCurrentFile': 'REST: restModeGuard.test.ts',
+	'dbFlux.executeTests': 'REST: restModeGuard.test.ts',
+	'dbFlux.executeTestPackage': 'REST: restModeGuard.test.ts',
+	'dbFlux.executeTestPackageWithCodeCoverage': 'REST: restModeGuard.test.ts',
+	'dbFlux.run.SQLcl': 'REST: restModeGuard.test.ts',
+	'dbFlux.run.SQLplus': 'REST: restModeGuard.test.ts',
+	'dbFlux.enableFlexMode': 'REST and FLEX: restModeGuard.test.ts',
+	'dbFlux.convert.to.dbFlow': 'REST: restModeGuard.test.ts, dbFlow project: here',
+	'dbFlux.setSchemaPassword': 'SINGLE: here',
+	'dbFlux.addWorkspace': 'SINGLE and MULTI: here',
+	'dbFlux.addSchema': 'SINGLE and MULTI: here',
+	'dbFlux.resetPassword': 'dbFlux project: here (current behaviour: runs, builds no task)',
+	'dbFlux.removeConfiguration': 'dbFlow project: not registered (reloadExtension.test.ts)',
+	'dbFlux.lockCurrentFile': 'dbLock disabled: not registered (reloadExtension.test.ts)',
+	'dbFlux.unlockCurrentFile': 'dbLock disabled: not registered (reloadExtension.test.ts)',
+	'dbFlux.refreshLockedFiles': 'dbLock disabled: not registered (reloadExtension.test.ts)',
+	// hidden from the command palette only; they open the config UI and build no task (current behaviour, not refused)
+	'dbFlux.configureProject': 'dbFlow project: hidden only',
+	'dbFlux.configure.dbFlow.Project': 'dbFlux project: hidden only',
+};
+
+function manifest(): any {
+	return JSON.parse(fs.readFileSync(path.join(extensionRoot, 'package.json'), 'utf8'));
+}
+
+function usesModeKey(clause: string | undefined): boolean {
+	return modeKeys.some(key => new RegExp(`(^|[^\\w])${key}([^\\w]|$)`).test(clause ?? ''));
+}
+
+suite('Mode refusals', () => {
+	test('every command package.json hides by mode has a refusal test', () => {
+		const m = manifest();
+		const gated = new Set<string>();
+		for (const c of m.contributes.commands) {
+			if (usesModeKey(c.enablement)) {
+				gated.add(c.command);
+			}
+		}
+		for (const item of m.contributes.menus.commandPalette) {
+			if (usesModeKey(item.when)) {
+				gated.add(item.command);
+			}
+		}
+		assert.deepStrictEqual([...gated].sort(), Object.keys(gatedCommands).sort());
+	});
+
+	suite('handlers', () => {
+		let driver: CommandDriver;
+		let prompts: number;
+		let picked: unknown;
+		let secrets: Record<string, string>;
+		let context: vscode.ExtensionContext;
+
+		setup(() => {
+			clearTestWorkspace();
+			resetCompileTaskStore();
+			prompts = 0;
+			secrets = {};
+			context = fakeContext({}, secrets);
+			driver = new CommandDriver(context, {
+				quickPick: items => { prompts++; picked = items[0]; return items[0]; },
+				inputBox: () => { prompts++; return 'secret'; },
+			});
+		});
+
+		teardown(() => {
+			driver.dispose();
+			clearTestWorkspace();
+			resetCompileTaskStore();
+		});
+
+		// a dbFlow SQLNET project of the mode with its schema folders
+		async function project(mode: ProjectMode): Promise<IProjectInfos> {
+			const root = testWorkspaceRoot();
+			const files: Record<string, string> = dbFlowEnvFiles(mode);
+			for (const folder of fixtureProjects[mode].schemaFolders) {
+				files[`db/${folder}/tables/.gitkeep`] = '';
+			}
+			writeProjectFiles(root, files);
+			return getProjectInfos(context);
+		}
+
+		function assertRefused(warning: string) {
+			assert.deepStrictEqual(driver.run.warnings, [warning]);
+			assert.strictEqual(prompts, 0, 'no prompt');
+			assert.deepStrictEqual(driver.run.tasks, [], 'no task built');
+		}
+
+		test('Set Schema Password: SINGLE refuses without asking or storing a password', async () => {
+			const infos = await project('SINGLE');
+			const handler = await driver.register(ctx => registerSetSchemaPassword(infos, ctx));
+			await handler();
+			assertRefused('dbFlux: Set Schema Password is not available in SINGLE mode.');
+			assert.deepStrictEqual(secrets, {});
+		});
+
+		for (const mode of ['MULTI', 'FLEX'] as ProjectMode[]) {
+			test(`Set Schema Password: ${mode} stores the secret of the picked schema`, async () => {
+				const infos = await project(mode);
+				const handler = await driver.register(ctx => registerSetSchemaPassword(infos, ctx));
+				await handler();
+				assert.deepStrictEqual(driver.run.warnings, []);
+				assert.strictEqual(prompts, 2, 'schema and password');
+				assert.ok(fixtureProjects[mode].schemaFolders.includes(picked as string), `picked ${picked}`);
+				const schema = (picked as string).replace(/^[\d_]+/, '');
+				assert.deepStrictEqual(secrets, { [`${testWorkspaceRoot()}|dbFlux_${schema}_PWD`]: 'secret' });
+			});
+		}
+
+		for (const mode of ['SINGLE', 'MULTI'] as ProjectMode[]) {
+			test(`Add Workspace: ${mode} refuses without a prompt`, async () => {
+				const infos = await project(mode);
+				const handler = await driver.register(() => registerAddWorkspaceCommand(infos));
+				await handler();
+				assertRefused('dbFlux: You have to set Project Mode to "FLEX" to add a Workspace');
+			});
+
+			test(`Add Schema: ${mode} refuses without a prompt or a new folder`, async () => {
+				const infos = await project(mode);
+				const before = fs.readdirSync(path.join(testWorkspaceRoot(), 'db')).sort();
+				const handler = await driver.register(ctx => registerAddSchemaCommand(infos, ctx));
+				await handler();
+				assertRefused('dbFlux: You have to set Project Mode to "FLEX" to add a Schema');
+				assert.deepStrictEqual(fs.readdirSync(path.join(testWorkspaceRoot(), 'db')).sort(), before);
+			});
+		}
+
+		test('Convert Project to dbFlow: a dbFlow project refuses without touching build.env and apply.env', async () => {
+			const infos = await project('SINGLE');
+			const root = testWorkspaceRoot();
+			const envFiles = dbFlowEnvFiles('SINGLE');
+			const handler = await driver.register(() => registerConvert2dbFLow(infos, 'dbFlux.convert.to.dbFlow'));
+			await handler();
+			assertRefused('dbFlux: Convert Project to dbFlow is not available in a dbFlow project.');
+			assert.strictEqual(fs.readFileSync(path.join(root, 'build.env'), 'utf8'), envFiles['build.env']);
+			assert.strictEqual(fs.readFileSync(path.join(root, 'apply.env'), 'utf8'), envFiles['apply.env']);
+		});
+
+		test('Reset password in a dbFlux project: current behaviour, clears the session cache and builds no task', async () => {
+			CompileTaskStore.getInstance().appPwd = 'cached';
+			const handler = await driver.register(() => registerResetPasswordCommand());
+			await handler();
+			assert.strictEqual(CompileTaskStore.getInstance().appPwd, undefined);
+			assert.deepStrictEqual(driver.run.tasks, []);
+			assert.strictEqual(prompts, 0);
+		});
+	});
+});

@@ -7,7 +7,12 @@ import { ConfigurationManager } from "../helper/ConfigurationManager";
 
 export function registerSetSchemaPassword(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.setSchemaPassword", async () => {
-
+    // SINGLE always connects as DB_APP_USER with the app password, a schema secret would be ignored.
+    // The enablement "!isSingleMode" hides the command, but keybindings and executeCommand bypass it.
+    if (projectInfos.projectMode === "SINGLE") {
+      window.showWarningMessage("dbFlux: Set Schema Password is not available in SINGLE mode.");
+      return;
+    }
 
     if (projectInfos.isValid) {
       // Show all schemas and select one
