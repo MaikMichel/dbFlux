@@ -6,6 +6,7 @@ import { AbstractBashTaskProvider, getProjectInfos, IBashInfos } from "./Abstrac
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { CompileTaskStore } from "../stores/CompileTaskStore";
 import { getPassword } from "../helper/utilities";
+import { compileSchemasRequest } from "../stores/TaskRunRequest";
 
 
 interface CompileSchemaTaskDefinition extends vscode.TaskDefinition {
@@ -26,12 +27,9 @@ interface ISQLCompileInfos extends IBashInfos {
 export class CompileSchemasProvider extends AbstractBashTaskProvider implements vscode.TaskProvider {
   static dbFluxType: string = "dbFlux";
 
-  constructor(context: vscode.ExtensionContext, private mode:string, private compileOption: string){
-    super(context);
-  };
-
   provideTasks(): Thenable<vscode.Task[]> | undefined {
-    return this.getCompileSchemaTask();
+    const request = compileSchemasRequest.take();
+    return request ? this.getCompileSchemaTask(request.compileOption) : Promise.resolve([]);
   }
 
   resolveTask(task: vscode.Task): vscode.Task | undefined {
@@ -39,10 +37,10 @@ export class CompileSchemasProvider extends AbstractBashTaskProvider implements 
   }
 
 
-  async getCompileSchemaTask(): Promise<vscode.Task[]> {
+  async getCompileSchemaTask(compileOption: string): Promise<vscode.Task[]> {
     const result: vscode.Task[] = [];
 
-    result.push(this.createCompileSchemaTask(this.createCompileSchemaTaskDefinition(this.mode, await this.prepTestInfos())));
+    result.push(this.createCompileSchemaTask(this.createCompileSchemaTaskDefinition("compileSchemas", await this.prepTestInfos(compileOption))));
 
     return Promise.resolve(result);
   }
@@ -85,7 +83,7 @@ export class CompileSchemasProvider extends AbstractBashTaskProvider implements 
     return _task;
   }
 
-  async prepTestInfos(): Promise<ISQLCompileInfos> {
+  async prepTestInfos(compileOption: string): Promise<ISQLCompileInfos> {
     const runner: ISQLCompileInfos = {} as ISQLCompileInfos;
 
     if (vscode.workspace.workspaceFolders) {
@@ -105,7 +103,7 @@ export class CompileSchemasProvider extends AbstractBashTaskProvider implements 
         };
 
         runner.executableCli      = ConfigurationManager.getCliToUseForCompilation();
-        runner.sqlCompileOption   = this.compileOption;
+        runner.sqlCompileOption   = compileOption;
 
         if (ConfigurationManager.getShowWarningMessages()) {
           const excluding = ConfigurationManager.getWarningsToExclude().join(", ");

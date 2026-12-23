@@ -5,7 +5,8 @@ import { getAllFoldersButNotTheLastFolder, getLastFolderFromFolderPath } from ".
 import { ExportTaskStore } from "../stores/ExportTaskStore";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, Uri, window, workspace } from "vscode";
+import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
+import { exportAPEXPluginRequest, exportAPEXRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { LoggingService } from "../helper/LoggingService";
@@ -26,17 +27,17 @@ interface ISQLExportPlugingInfos extends ISQLExportInfos {
   pluginID: string | undefined;
 }
 
+interface ExportPluginTaskDefinition extends TaskDefinition {
+  name: string;
+  runner: ISQLExportPlugingInfos;
+}
+
 export class ExportTaskProvider extends AbstractBashTaskProvider implements TaskProvider {
   static dbFluxType: string = "dbFlux";
-  private _taskName: string;
-
-  constructor(context: ExtensionContext, taskName: string = "exportAPEX") {
-    super(context);
-    this._taskName = taskName;
-  }
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExpTasks();
+    const request = exportAPEXRequest.take();
+    return request ? this.getExpTasks(request.appFolder) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -44,15 +45,9 @@ export class ExportTaskProvider extends AbstractBashTaskProvider implements Task
   }
 
 
-  async getExpTasks(): Promise<Task[]> {
-    const result: Task[] = [];
-
-    if (ExportTaskStore.getInstance().expID) {
-      const runTask: ISQLExportInfos = await this.prepExportInfos(ExportTaskStore.getInstance().expID);
-      result.push(this.createExpTask(this.createExpTaskDefinition(this._taskName, runTask)));
-    }
-
-    return Promise.resolve(result);
+  async getExpTasks(appFolder: string): Promise<Task[]> {
+    const runTask: ISQLExportInfos = await this.prepExportInfos(appFolder);
+    return [this.createExpTask(this.createExpTaskDefinition("exportAPEX", runTask))];
   }
 
   createExpTaskDefinition(name: string, runner: ISQLExportInfos): ExportTaskDefinition {
@@ -119,7 +114,8 @@ export class ExportTaskPluginProvider extends AbstractBashTaskProvider implement
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExpTasks();
+    const request = exportAPEXPluginRequest.take();
+    return request ? this.getExpTasks(request.pluginFolder) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -127,18 +123,12 @@ export class ExportTaskPluginProvider extends AbstractBashTaskProvider implement
   }
 
 
-  async getExpTasks(): Promise<Task[]> {
-    const result: Task[] = [];
-
-    if (ExportTaskStore.getInstance().expPlugin) {
-      const runTask: ISQLExportPlugingInfos = await this.prepExportInfos(ExportTaskStore.getInstance().expPlugin);
-      result.push(this.createExpTask(this.createExpTaskDefinition("exportAPEXPlugin", runTask)));
-    }
-
-    return Promise.resolve(result);
+  async getExpTasks(pluginFolder: string): Promise<Task[]> {
+    const runTask: ISQLExportPlugingInfos = await this.prepExportInfos(pluginFolder);
+    return [this.createExpTask(this.createExpTaskDefinition("exportAPEXPlugin", runTask))];
   }
 
-  createExpTaskDefinition(name: string, runner: ISQLExportPlugingInfos): ExportTaskDefinition {
+  createExpTaskDefinition(name: string, runner: ISQLExportPlugingInfos): ExportPluginTaskDefinition {
     return {
       type: ExportTaskPluginProvider.dbFluxType,
       name,
@@ -146,8 +136,8 @@ export class ExportTaskPluginProvider extends AbstractBashTaskProvider implement
     };
   }
 
-  createExpTask(definition: ExportTaskDefinition): Task {
-    const plugFolder = ExportTaskStore.getInstance().expPlugin!;
+  createExpTask(definition: ExportPluginTaskDefinition): Task {
+    const plugFolder = definition.runner.pluginID!;
     const pathItems = plugFolder?.split('/');
     const plugAppID = pathItems[pathItems?.length-2];
     const plugID = pathItems[pathItems?.length-1];
@@ -213,12 +203,11 @@ export function registerExportAPEXCommand(projectInfos: IProjectInfos, context: 
         const hasDbPasses = projectInfos.dbPasses && Object.keys(projectInfos.dbPasses).length > 0;
         const showWildCard = (!projectInfos.isFlexMode || !(hasDbPasses));
 
-        ExportTaskStore.getInstance().expID = await ExportTaskStore.getInstance().getAppID(projectInfos, showWildCard);
+        const appFolder = await ExportTaskStore.getInstance().getAppID(projectInfos, showWildCard);
 
-        if (ExportTaskStore.getInstance().expID !== undefined) {
-          if (await setAppPassword(projectInfos, context, ExportTaskStore.getInstance().expID)) {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportTaskProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportAPEX");
+        if (appFolder !== undefined) {
+          if (await setAppPassword(projectInfos, context, appFolder)) {
+            await exportAPEXRequest.run({ appFolder });
           }
         } else {
           window.setStatusBarMessage('dbFlux: No Application found or selected', 2000);
@@ -243,13 +232,12 @@ export function registerExportAPEXPluginCommand(projectInfos: IProjectInfos, con
       cliCheck.then(async () => {
         try {
 
-          ExportTaskStore.getInstance().expPlugin = await ExportTaskStore.getInstance().getAppPlugID(projectInfos, false);
+          const pluginFolder = await ExportTaskStore.getInstance().getAppPlugID(projectInfos, false);
 
-          if (ExportTaskStore.getInstance().expPlugin !== undefined) {
+          if (pluginFolder !== undefined) {
 
-            if (await setAppPassword(projectInfos, context, ExportTaskStore.getInstance().expPlugin)) {
-              context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportTaskPluginProvider(context)));
-              await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportAPEXPlugin");
+            if (await setAppPassword(projectInfos, context, pluginFolder)) {
+              await exportAPEXPluginRequest.run({ pluginFolder });
             }
           } else {
             window.setStatusBarMessage('dbFlux: No Plugin found or selected', 2000);

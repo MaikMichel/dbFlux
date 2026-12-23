@@ -5,14 +5,6 @@ import { IProjectInfos } from "../provider/AbstractBashTaskProvider";
 
 export class RestTaskStore {
   private static _instance: RestTaskStore;
-  private _restModul: string|undefined;
-
-  public get restModule(): string|undefined {
-    return this._restModul;
-  }
-  public set restModule(value: string|undefined) {
-    this._restModul = value;
-  }
 
   private constructor()
   {

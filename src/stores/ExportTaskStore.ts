@@ -7,23 +7,6 @@ import { IProjectInfos } from "../provider/AbstractBashTaskProvider";
 
 export class ExportTaskStore {
   private static _instance: ExportTaskStore;
-  private _expID: string|undefined;
-  private _expPlugin: string|undefined;
-
-
-  public get expID(): string|undefined{
-    return this._expID;
-  }
-  public set expID(value: string|undefined) {
-    this._expID = value;
-  }
-
-  public get expPlugin(): string|undefined{
-    return this._expPlugin;
-  }
-  public set expPlugin(value: string|undefined) {
-    this._expPlugin = value;
-  }
 
   private constructor()
   {

@@ -34,6 +34,7 @@ import { registerExportCurrentPluginFileCommand, registerExportPluginFilesComman
 import { registerSetSchemaPassword } from "./provider/SetSchemaPassword";
 import { existsSync } from "fs";
 import { registerShowRESTCompileGuide } from "./provider/RESTCompileGuideProvider";
+import { registerTaskProviders } from "./provider/TaskProviders";
 
 
 
@@ -83,6 +84,9 @@ export async function activate(context: ExtensionContext) {
 
   // REST Compile Installation Guide (global — no project required)
   context.subscriptions.push(registerShowRESTCompileGuide('dbFlux.showRESTCompileGuide'));
+
+  // one provider per task type; commands submit a run request instead of registering their own
+  registerTaskProviders(context);
 
   LoggingService.logDebug('Determining Mode');
   const dbFluxMode = getDBFlowMode(context);
@@ -202,14 +206,14 @@ export async function activate(context: ExtensionContext) {
     context.subscriptions.push(registerSetSchemaPassword(projectInfos, context));
 
     // Export DBSchema
-    context.subscriptions.push(registerExportDBSchemaCommand(projectInfos, context));
+    context.subscriptions.push(registerExportDBSchemaCommand(projectInfos));
 
     // Export DBObject
     context.subscriptions.push(registerExportDBObjectCommand(projectInfos, context));
 
     // Export APEX Static Files
-    context.subscriptions.push(registerExportStaticFilesCommand(projectInfos, context));
-    context.subscriptions.push(registerExportPluginFilesCommand(projectInfos, context));
+    context.subscriptions.push(registerExportStaticFilesCommand(projectInfos));
+    context.subscriptions.push(registerExportPluginFilesCommand(projectInfos));
 
     // Export one APEX Static File
     context.subscriptions.push(registerExportCurrentStaticFileCommand(projectInfos, context));
@@ -253,7 +257,7 @@ export async function activate(context: ExtensionContext) {
 
 
     // Export REST
-    context.subscriptions.push(registerExportRESTCommand(projectInfos, context));
+    context.subscriptions.push(registerExportRESTCommand(projectInfos));
 
 
     // run tests on selected Schemas
@@ -290,7 +294,7 @@ export async function activate(context: ExtensionContext) {
     context.subscriptions.push(registerCopySelectionWithFilenameToClipBoard());
 
     // Convert current project to dbFlow project
-    context.subscriptions.push(registerConvert2dbFLow(projectInfos, "dbFlux.convert.to.dbFlow", context));
+    context.subscriptions.push(registerConvert2dbFLow(projectInfos, "dbFlux.convert.to.dbFlow"));
 
     if (ConfigurationManager.isDBLockEnabled()) {
       LoggingService.logInfo('DBLock is enabled');

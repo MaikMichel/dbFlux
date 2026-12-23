@@ -5,7 +5,8 @@ import { getAllFoldersButNotTheLastFolder, getLastFolderFromFolderPath } from ".
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
 import { RestTaskStore } from "../stores/RestTaskStore";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, Uri, window, workspace } from "vscode";
+import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
+import { exportRESTRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -24,7 +25,8 @@ export class RestTaskProvider extends AbstractBashTaskProvider implements TaskPr
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getRestTasks();
+    const request = exportRESTRequest.take();
+    return request ? this.getRestTasks(request.restModule) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -32,15 +34,9 @@ export class RestTaskProvider extends AbstractBashTaskProvider implements TaskPr
   }
 
 
-  async getRestTasks(): Promise<Task[]> {
-    const result: Task[] = [];
-
-    if (RestTaskStore.getInstance().restModule) {
-      const runTask: IRESTExportInfos = await this.prepExportInfos(RestTaskStore.getInstance().restModule);
-      result.push(this.createRestTask(this.createRestTaskDefinition("exportREST", runTask)));
-    }
-
-    return Promise.resolve(result);
+  async getRestTasks(restModule: string): Promise<Task[]> {
+    const runTask: IRESTExportInfos = await this.prepExportInfos(restModule);
+    return [this.createRestTask(this.createRestTaskDefinition("exportREST", runTask))];
   }
 
   createRestTaskDefinition(name: string, runner: IRESTExportInfos): RestTaskDefinition {
@@ -100,7 +96,7 @@ export class RestTaskProvider extends AbstractBashTaskProvider implements TaskPr
 }
 
 
-export function registerExportRESTCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
+export function registerExportRESTCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.exportREST", async () => {
 
     if (projectInfos.isValid) {
@@ -111,10 +107,9 @@ export function registerExportRESTCommand(projectInfos: IProjectInfos, context: 
 
         const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST" ? Promise.resolve() : which('sql');
         cliCheck.then(async () => {
-          RestTaskStore.getInstance().restModule = await RestTaskStore.getInstance().getRestModule(projectInfos);
-          if (RestTaskStore.getInstance().restModule !== undefined) {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new RestTaskProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportREST");
+          const restModule = await RestTaskStore.getInstance().getRestModule(projectInfos);
+          if (restModule !== undefined) {
+            await exportRESTRequest.run({ restModule });
           }
         }).catch((e: any) => {
           console.error(e);

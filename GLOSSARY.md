@@ -16,6 +16,12 @@ _Avoid_: required version, supported version
 A dbFlux release that implements the client contract of one named dbFlow release, ships after that dbFlow release is tagged, and was smoke-tested against a rest_compile installed from that tag. dbFlux 6.0.0 is aligned with dbFlow 4.0.0.
 _Avoid_: joint release, synchronized versions
 
+## Tasks
+
+**Run request**:
+The arguments of one task run (compile mode, selected app, test mode, ...), handed from a command to the task provider of its type. The provider takes it once; without a pending run request a provider returns no task.
+_Avoid_: task args, provider state
+
 ## Testing
 
 **Command coverage**:

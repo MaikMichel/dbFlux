@@ -3,9 +3,9 @@ import * as path from "path";
 
 import { AbstractBashTaskProvider, getDBFlowMode, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, Uri, window, workspace } from "vscode";
+import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { CompileTaskStore, setAppPassword } from "../stores/CompileTaskStore";
-import { ExportDBSchemaStore } from "../stores/ExportDBSchemaStore";
+import { exportObjectRequest, exportSchemaRequest, IExportSchemaRunRequest } from "../stores/TaskRunRequest";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { getActiveFileUri, getObjectNameFromFile, getObjectTypePathFromFile, getRelativePartsFromFile, getSchemaFromFile, getWorkingFile, getWorkspaceRootPath, ltrim, matchRuleShort } from "../helper/utilities";
 import { existsSync } from "fs";
@@ -31,7 +31,8 @@ export class ExportDBSchemaProvider extends AbstractBashTaskProvider implements 
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExportSchemaTask();
+    const request = exportSchemaRequest.take();
+    return request ? this.getExportSchemaTask(request) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -39,16 +40,9 @@ export class ExportDBSchemaProvider extends AbstractBashTaskProvider implements 
   }
 
 
-  async getExportSchemaTask(): Promise<Task[]> {
-    const result: Task[] = [];
-
-    if (ExportDBSchemaStore.getInstance().schemaName) {
-      const runTask: ISQLExportInfos = await this.prepExportInfos(ExportDBSchemaStore.getInstance().schemaName,
-                                                                  ExportDBSchemaStore.getInstance().schemaNameNew);
-      result.push(this.createExpTask(this.createExpTaskDefinition("exportSchema", runTask)));
-    }
-
-    return Promise.resolve(result);
+  async getExportSchemaTask(request: IExportSchemaRunRequest): Promise<Task[]> {
+    const runTask: ISQLExportInfos = await this.prepExportInfos(request.schemaName, request.schemaNameNew);
+    return [this.createExpTask(this.createExpTaskDefinition("exportSchema", runTask))];
   }
 
   createExpTaskDefinition(name: string, runner: ISQLExportInfos): ExportTaskDefinition {
@@ -108,7 +102,7 @@ export class ExportDBSchemaProvider extends AbstractBashTaskProvider implements 
 }
 
 
-export function registerExportDBSchemaCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
+export function registerExportDBSchemaCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.exportSchema", async () => {
 
     if (projectInfos.isValid) {
@@ -124,11 +118,7 @@ export function registerExportDBSchemaCommand(projectInfos: IProjectInfos, conte
         cliCheck.then(async () => {
           const state:ExportSchemaWizardState = await exportSchemaWizard();
 
-          ExportDBSchemaStore.getInstance().schemaName = state.schemaName.label;
-          ExportDBSchemaStore.getInstance().schemaNameNew = state.newSchemaName;
-
-          context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportDBSchemaProvider(context)));
-          await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportSchema");
+          await exportSchemaRequest.run({ schemaName: state.schemaName.label, schemaNameNew: state.newSchemaName });
 
         }).catch(() => {
           window.showErrorMessage('dbFlux: No executable "sql" found on path!');
@@ -142,7 +132,8 @@ export class ExportDBObjectProvider extends AbstractBashTaskProvider implements 
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExportObjectTask();
+    const request = exportObjectRequest.take();
+    return request ? this.getExportObjectTask(request) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -150,15 +141,9 @@ export class ExportDBObjectProvider extends AbstractBashTaskProvider implements 
   }
 
 
-  async getExportObjectTask(): Promise<Task[]> {
-    const result: Task[] = [];
-    const runTask: ISQLExportInfos = await this.prepExportInfos(ExportDBSchemaStore.getInstance().schemaName,
-                                                                ExportDBSchemaStore.getInstance().schemaNameNew);
-
-    result.push(this.createExpTask(this.createExpTaskDefinition("exportObject", runTask)));
-
-
-    return Promise.resolve(result);
+  async getExportObjectTask(request: IExportSchemaRunRequest): Promise<Task[]> {
+    const runTask: ISQLExportInfos = await this.prepExportInfos(request.schemaName, request.schemaNameNew);
+    return [this.createExpTask(this.createExpTaskDefinition("exportObject", runTask))];
   }
 
   createExpTaskDefinition(name: string, runner: ISQLExportInfos): ExportTaskDefinition {
@@ -257,11 +242,7 @@ export function registerExportDBObjectCommand(projectInfos: IProjectInfos, conte
             const schema = getSchemaFromFile(fileName, getDBFlowMode(context) === "dbFlux");
             const state:ExportSchemaWizardState = await exportObjectWizard(context, schema);
 
-            ExportDBSchemaStore.getInstance().schemaName = state.schemaName.label;
-            ExportDBSchemaStore.getInstance().schemaNameNew = state.newSchemaName;
-
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportDBObjectProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportObject");
+            await exportObjectRequest.run({ schemaName: state.schemaName.label, schemaNameNew: state.newSchemaName });
           }).catch(() => {
             window.showErrorMessage('dbFlux: No executable "sql" found on path!');
           });

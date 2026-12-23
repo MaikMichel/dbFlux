@@ -1,7 +1,8 @@
 import { chmodSync, existsSync } from "fs";
 
 import * as path from "path";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope} from "vscode";
+import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope} from "vscode";
+import { createDBFlowRequest } from "../stores/TaskRunRequest";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { DBFlowConfigPanel } from "../ui/DBFlowConfigPanel";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
@@ -59,15 +60,10 @@ interface GenerateDBFlowTaskDefinition extends TaskDefinition {
 
 export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider implements TaskProvider {
   static dbFluxType: string = "dbFlux";
-  state: State;
-
-  constructor(context: ExtensionContext, state: State) {
-    super(context);
-    this.state = state;
-  }
 
   async provideTasks(): Promise<Task[] | undefined> {
-    return await this.getGenerateTask();
+    const request = createDBFlowRequest.take();
+    return request ? await this.getGenerateTask(request.state) : [];
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -75,14 +71,9 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
   }
 
 
-  async getGenerateTask(): Promise<Task[]> {
-    const result: Task[] = [];
-
+  async getGenerateTask(state: State): Promise<Task[]> {
     const runTask: IBashInfos = await this.prepExportInfos();
-
-    result.push(this.createCreateTask(this.createCreateDBFlowTaskDefinition("createDBFlow", runTask, this.state)));
-
-    return Promise.resolve(result);
+    return [this.createCreateTask(this.createCreateDBFlowTaskDefinition("createDBFlow", runTask, state))];
   }
 
   createCreateDBFlowTaskDefinition(name: string, runner: IBashInfos, state: State): GenerateDBFlowTaskDefinition {
@@ -164,9 +155,7 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
 export function registerCreateDBFlowProject(command: string, context: ExtensionContext) {
   return commands.registerCommand(command, async () => {
     DBFlowConfigPanel.createOrShow(context, async (state: State) => {
-      context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new GenerateDBFlowProjectProvider(context, state)));
-
-      await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: createDBFlow");
+      await createDBFlowRequest.run({ state });
     });
   });
 }

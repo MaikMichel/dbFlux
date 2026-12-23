@@ -2,7 +2,8 @@ import * as fs from "fs";
 import { chmodSync, existsSync } from "fs";
 import * as Handlebars from "handlebars";
 import * as path from "path";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope } from "vscode";
+import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope } from "vscode";
+import { convertToDBFlowRequest } from "../stores/TaskRunRequest";
 import { ConfigurationManager} from "../helper/ConfigurationManager";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
@@ -20,7 +21,7 @@ export class ConvertToDBFlowProvider extends AbstractBashTaskProvider implements
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExpTasks();
+    return convertToDBFlowRequest.take() ? this.getExpTasks() : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -87,7 +88,7 @@ export class ConvertToDBFlowProvider extends AbstractBashTaskProvider implements
 
 
 
-export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: string, context: ExtensionContext) {
+export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: string) {
   return commands.registerCommand(command, async () => {
     // the dbFlow templates have no REST keys, the result would be a SQLNET project with the API key as password
     if (refuseInRestMode(projectInfos, "Convert Project to dbFlow")) {
@@ -124,8 +125,7 @@ export function registerConvert2dbFLow(projectInfos: IProjectInfos, command: str
     });
 
     // initialize dbFlow as submodule
-    context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ConvertToDBFlowProvider(context)));
-    await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: convert2dbFlow");
+    await convertToDBFlowRequest.run({});
 
 
   });

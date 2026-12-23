@@ -3,7 +3,8 @@ import * as path from "path";
 
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { assertRestApiLevel } from "../helper/RestApiUtils";
-import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, tasks, TaskScope, Uri, window, workspace } from "vscode";
+import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
+import { exportCurrentStaticFileRequest, exportStaticFilesRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { getActiveFileUri, getRelativePartsFromFile, getWorkingFile, getWorkspaceRootPath, ltrim, matchRuleShort } from "../helper/utilities";
@@ -29,7 +30,8 @@ export class ExportStaticFilesProvider extends AbstractBashTaskProvider implemen
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExportStaticFilesTask();
+    const request = exportStaticFilesRequest.take();
+    return request ? this.getExportStaticFilesTask(request.appFolder) : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -37,15 +39,9 @@ export class ExportStaticFilesProvider extends AbstractBashTaskProvider implemen
   }
 
 
-  async getExportStaticFilesTask(): Promise<Task[]> {
-    const result: Task[] = [];
-
-    if (ExportTaskStore.getInstance().expID) {
-      const runTask: ISQLExportInfos = await this.prepExportInfos(ExportTaskStore.getInstance().expID);
-      result.push(this.createExpTask(this.createExpTaskDefinition("exportStaticFiles", runTask)));
-    }
-
-    return Promise.resolve(result);
+  async getExportStaticFilesTask(appFolder: string): Promise<Task[]> {
+    const runTask: ISQLExportInfos = await this.prepExportInfos(appFolder);
+    return [this.createExpTask(this.createExpTaskDefinition("exportStaticFiles", runTask))];
   }
 
   createExpTaskDefinition(name: string, runner: ISQLExportInfos): ExportTaskDefinition {
@@ -106,7 +102,7 @@ export class ExportStaticFilesProvider extends AbstractBashTaskProvider implemen
 }
 
 
-export function registerExportStaticFilesCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
+export function registerExportStaticFilesCommand(projectInfos: IProjectInfos) {
   return commands.registerCommand("dbFlux.exportStaticFiles", async () => {
 
     if (projectInfos.isValid) {
@@ -120,11 +116,10 @@ export function registerExportStaticFilesCommand(projectInfos: IProjectInfos, co
           : which(ConfigurationManager.getCliToUseForCompilation());
 
         cliCheck.then(async () => {
-          ExportTaskStore.getInstance().expID = await ExportTaskStore.getInstance().getAppID(projectInfos, false);
+          const appFolder = await ExportTaskStore.getInstance().getAppID(projectInfos, false);
 
-          if (ExportTaskStore.getInstance().expID !== undefined) {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportStaticFilesProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportStaticFiles");
+          if (appFolder !== undefined) {
+            await exportStaticFilesRequest.run({ appFolder });
           } else {
             window.setStatusBarMessage('dbFlux: No Application found or selected', 2000);
           }
@@ -145,7 +140,7 @@ export class ExportCurrentStaticFileProvider extends AbstractBashTaskProvider im
   static dbFluxType: string = "dbFlux";
 
   provideTasks(): Thenable<Task[]> | undefined {
-    return this.getExportObjectTask();
+    return exportCurrentStaticFileRequest.take() ? this.getExportObjectTask() : Promise.resolve([]);
   }
 
   resolveTask(task: Task): Task | undefined {
@@ -256,8 +251,7 @@ export function registerExportCurrentStaticFileCommand(projectInfos: IProjectInf
             : which(ConfigurationManager.getCliToUseForCompilation());
 
           cliCheck.then(async () => {
-            context.subscriptions.push(tasks.registerTaskProvider("dbFlux", new ExportCurrentStaticFileProvider(context)));
-            await commands.executeCommand("workbench.action.tasks.runTask", "dbFlux: exportCurrentStaticFile");
+            await exportCurrentStaticFileRequest.run({});
           }).catch(() => {
             window.showErrorMessage('dbFlux: No executable "sql" found on path!');
           });

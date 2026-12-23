@@ -79,3 +79,14 @@ export function fakeContext(workspaceState: Record<string, unknown> = {}, secret
 		},
 	} as unknown as ExtensionContext;
 }
+
+// the command handlers start their task after an un-awaited CLI check: wait for the condition, polling
+export async function waitUntil(condition: () => boolean, message: () => string, timeoutMs: number = 5000): Promise<void> {
+	const end = Date.now() + timeoutMs;
+	while (!condition() && Date.now() < end) {
+		await new Promise(resolve => setTimeout(resolve, 20));
+	}
+	if (!condition()) {
+		throw new Error(message());
+	}
+}
