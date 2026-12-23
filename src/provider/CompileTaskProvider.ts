@@ -429,7 +429,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
 
               // Minify CSS
               const uglifyer = new Uglifyer(fileName, projectInfos.isFlexMode);
-              uglifyer.genFile();
+              await uglifyer.genFile();
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
               runCompileTask();
@@ -460,7 +460,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
 
               // Minify CSS
               const uglifyer = new Uglifyer(fileName, projectInfos.isFlexMode);
-              uglifyer.genFile(true);
+              await uglifyer.genFile(true);
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
               runCompileTask();
@@ -491,8 +491,10 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
                 if (scheme === undefined) {
 
                   for(const schema of dbSchemaFolders) {
-                    scheme = part.includes(schema.label)?schema.label:scheme;
-                    CompileTaskStore.getInstance().selectedSchemas = [schema?.description!];
+                    if (scheme === undefined && part.includes(schema.label)) {
+                      scheme = schema.label;
+                      CompileTaskStore.getInstance().selectedSchemas = [schema.description!];
+                    }
                   };
 
                 }

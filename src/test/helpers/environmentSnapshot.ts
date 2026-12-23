@@ -21,6 +21,7 @@ export interface IEnvironmentSnapshot {
 	description?: string;
 	file?: string;                        // workspace-relative file the command ran on
 	script: string;                       // file in dist/shell
+	args?: string[];                      // ShellExecution args, as VS Code pastes them into the command line
 	env: Record<string, string | null>;   // DBFLOW_* only; null: the provider set the key to undefined
 }
 
@@ -41,7 +42,7 @@ export function snapshotPath(name: string): string {
 }
 
 // script and DBFLOW_* env of the task, as VS Code would run it
-export function captureEnvironment(task: Task): { script: string, env: Record<string, string | undefined> } {
+export function captureEnvironment(task: Task): { script: string, args: string[], env: Record<string, string | undefined> } {
 	const execution = task.execution;
 	if (!(execution instanceof ShellExecution)) {
 		throw new Error(`task ${task.name} has no ShellExecution`);
@@ -53,7 +54,9 @@ export function captureEnvironment(task: Task): { script: string, env: Record<st
 			env[key] = value;
 		}
 	}
-	return { script, env };
+	// string args only: VS Code leaves an arg without an unquoted space as it is (the providers quote theirs)
+	const args = (execution.args ?? []).map(arg => typeof arg === 'string' ? arg : arg.value);
+	return { script, args, env };
 }
 
 function mask(value: string, values: PlaceholderValues): string {
@@ -83,6 +86,7 @@ export function toSnapshot(task: Task, values: PlaceholderValues, meta: ISnapsho
 		...(meta.description ? { description: meta.description } : {}),
 		...(meta.file ? { file: meta.file } : {}),
 		script: mask(scriptName(captured.script), values),
+		...(captured.args.length > 0 ? { args: captured.args.map(arg => mask(arg, values)) } : {}),
 		env,
 	};
 }
@@ -154,7 +158,12 @@ export function runSnapshotScript(snapshot: IEnvironmentSnapshot, values: Placeh
 	Object.assign(env, resolveSnapshotEnv(snapshot, values), options.env ?? {});
 
 	return new Promise((resolve, reject) => {
-		const child = spawn('bash', [path.join(shellDir, fill(snapshot.script, values, `${snapshot.cell}: script`))], { cwd: options.cwd, env });
+		const script = path.join(shellDir, fill(snapshot.script, values, `${snapshot.cell}: script`));
+		// with args the command line is evaluated by bash, like the one VS Code builds: script arg1 arg2
+		const argv = snapshot.args
+			? ['-c', `bash "$0" ${snapshot.args.map(arg => fill(arg, values, `${snapshot.cell}: args`)).join(' ')}`, script]
+			: [script];
+		const child = spawn('bash', argv, { cwd: options.cwd, env });
 		let stdout = '';
 		let stderr = '';
 		const timer = setTimeout(() => {

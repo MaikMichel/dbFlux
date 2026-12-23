@@ -14,10 +14,10 @@ initialize_session;
 # connections from args
 CONN_ARRY=( "$@" )
 
-# PWDs zu Array
-IFS='°'
-CONN_PASSES=($DBFLOW_DBPASSES)
-unset IFS
+# PWDs zu Array, separated by °; it is replaced by the unit separator before splitting, because
+# IFS='°' splits at each of its two bytes when bash runs in the C locale
+IFS=$'\x1f' read -r -a CONN_PASSES <<< "${DBFLOW_DBPASSES//°/$'\x1f'}"
+failed_connections=0
 
 for index in "${!CONN_ARRY[@]}"; do
   l_conn=${CONN_ARRY[$index]}
@@ -125,7 +125,13 @@ End;
 /
 
 EOF
+  [[ $? -eq 0 ]] || failed_connections=$((failed_connections + 1))
 
   echo
 
 done
+
+if [[ ${failed_connections} -gt 0 ]]; then
+  printf "${CLR_REDBGR}Error when compiling ${failed_connections} connection(s)${NC}\n"
+  exit 1
+fi
