@@ -5,20 +5,20 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { CompileSchemasProvider } from '../../../provider/CompileSchemasProvider';
-import { CompileTaskProvider, registerRunSQLcli } from '../../../provider/CompileTaskProvider';
+import { CompileTaskProvider, registerCompileFileCommand, registerRunSQLcli } from '../../../provider/CompileTaskProvider';
 import { getProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { compileFileRequest, compileSchemasRequest } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient } from '../../helpers/fakeSqlClient';
-import { CommandDriver } from '../../helpers/commandDriver';
+import { CommandDriver, ICommandRun } from '../../helpers/commandDriver';
 import { dbFlowSqlnetSingle, fixtureProjects, levelAPlaceholders, levelAValues, packageSpecPath, projectModes } from '../../helpers/fixtureProjects';
 import {
 	appId, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
 	flexPackagePath, multiPackagePath, pluginImagePath, pluginImageSource, reportSqlPath, setupFilePath,
 	staticCssPath, staticCssSource, staticImagePath, staticImageSource, staticJsPath, staticJsSource,
 } from '../../helpers/compileCells';
-import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
+import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
 
 // Level A of the SQLNET cells Compile current File (every sub-path), Run trigger for current File,
 // Compile selected Schemas and Run SQLcl / Run SQL+ (#43). Level B replays the snapshots
@@ -168,6 +168,84 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 
 		assertEnvironmentSnapshot('compileFile.SQLNET.report', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: 'dbFlow project, MULTI, SQL file in reports/ naming demo_multi_data', file: reportSqlPath });
+	});
+});
+
+suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (ReportTemplater)', function () {
+	// the templater runs after an un-awaited CLI check (waitUntil)
+	this.timeout(10000);
+
+	const reportFile = 'reports/exports/demo.xlsx';
+	const reportSource = 'XLSXDATA';
+	const templateSource = 'prompt upload template\n';
+
+	setup(() => {
+		clearTestWorkspace();
+		resetCompileTaskStore();
+	});
+
+	teardown(async () => {
+		await closeAllEditors();
+		clearTestWorkspace();
+		resetCompileTaskStore();
+	});
+
+	// runs Compile current File on the report file; the input box gets the new file name, the quick pick the target folder
+	async function compileReport(files: Record<string, string>, pick: string | undefined, done: (root: string, run: ICommandRun) => boolean) {
+		const root = testWorkspaceRoot();
+		writeProjectFiles(root, files);
+		await openInEditor(root, reportFile);
+		const offered: { name?: string, folders?: string[] } = {};
+		const driver = new CommandDriver(fakeContext(), {
+			inputBox: options => { offered.name = options?.value; return 'demo_report.sql'; },
+			quickPick: items => { offered.folders = items as string[]; return pick; },
+		});
+		try {
+			const handler = await driver.register(async ctx => registerCompileFileCommand(await getProjectInfos(ctx), ctx, 'dbFlux.compileFile'));
+			await handler();
+			await waitUntil(() => done(root, driver.run), () => `report not handled, errors: ${JSON.stringify(driver.run.errors)}`);
+			return { root, run: driver.run, offered };
+		} finally {
+			driver.dispose();
+		}
+	}
+
+	const withTemplate = () => ({ ...dbFlowSqlnetMulti(), [reportFile]: reportSource, 'reports/exports/template.sql': templateSource });
+
+	test('writes an upload SQL file with the template into the picked schema folder and starts no task', async () => {
+		const target = 'db/demo_multi_data/tables/demo_report.sql';
+		const { root, run, offered } = await compileReport(withTemplate(), 'db/demo_multi_data/tables', root => fs.existsSync(path.join(root, target)));
+
+		assert.deepStrictEqual(run.errors, []);
+		assert.deepStrictEqual(run.tasks, []);
+		assert.match(offered.name!, /^demo\.xlsx_\d{4}-\d{2}-\d{2}\.sql$/);
+		assert.ok(offered.folders!.includes('db/demo_multi_data/tables'), JSON.stringify(offered.folders));
+		const sql = fs.readFileSync(path.join(root, target), 'utf8');
+		assert.match(sql, /l_file_name +varchar2\(2000\) := 'demo\.xlsx';/);
+		assert.ok(sql.includes(`dbms_lob.append(l_b64, '${Buffer.from(reportSource).toString('base64')}');`), sql);
+		assert.ok(sql.includes(templateSource), sql);
+		assert.ok(!fs.existsSync(path.join(root, 'reports/exports/demo_report.sql')), 'moved out of reports/');
+		assert.strictEqual(fs.readFileSync(path.join(root, reportFile), 'utf8'), reportSource, 'the report file stays');
+	});
+
+	test('no folder picked: the upload SQL file stays next to the report file', async () => {
+		const target = 'reports/exports/demo_report.sql';
+		const { run } = await compileReport(withTemplate(), undefined, root => fs.existsSync(path.join(root, target)));
+
+		assert.deepStrictEqual(run.errors, []);
+		assert.deepStrictEqual(run.tasks, []);
+	});
+
+	// actual behaviour: the templater's error escapes into the CLI check's catch, which adds a misleading "No executable" error
+	test('without template.sql: reports the missing template, writes nothing and starts no task', async () => {
+		const { root, run } = await compileReport({ ...dbFlowSqlnetMulti(), [reportFile]: reportSource }, undefined, (_root, r) => r.errors.length >= 2);
+
+		assert.deepStrictEqual(run.errors, [
+			`dbFlux: No template found in folder ${path.join(root, 'reports/exports')}`,
+			'dbFlux: No executable sqlplus found on path!',
+		]);
+		assert.deepStrictEqual(run.tasks, []);
+		assert.deepStrictEqual(fs.readdirSync(path.join(root, 'reports/exports')).sort(), ['demo.xlsx', 'demo_multi_data_export.sql']);
 	});
 });
 
