@@ -30,6 +30,7 @@
 - Fix: #30 REST - saving the dbFlow config panel keeps `REST_SQL_URL` and `REST_OAUTH_TOKEN_URL` unless the prefix or the workspace is changed. New token URLs contain the ORDS alias (`<prefix>/<alias>/oauth/token`), as the install script prints them
 - Fix: REST - HTTP errors without JSON body fail the run, `^NAME` is expanded longest first, the entered API key is used, no more `undefined` credentials and credentials are no longer logged
 - Fix: REST - Basic auth for the OAuth token flow, SQL compile payloads are sent as zip, SQL CLI check is skipped in REST mode
+- Fix: dbFlow config panel - values with blanks or brackets (a path, a `(DESCRIPTION=...)` connection) are written quoted to `apply.env`
 - Fix: #30 REST - wrong credentials (401/403) are reported as such, a rejected request shows the message of the server, and every failed REST task exits non-zero
 - Fix: #30 REST - compile errors and warnings that arrive with a successful answer are shown as problems, with the file they belong to
 - Fix: #30 REST - parameters are sent as headers with hyphens, so proxies no longer drop them, and Compile Schemas applies the warning settings

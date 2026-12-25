@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { showConfig } from '../../../helper/ConfigurationManager';
-import { decodePassword } from '../../../helper/EnvFile';
+import { decodePassword, parseEnvFile } from '../../../helper/EnvFile';
 import { GenerateDBFlowProjectProvider, registerCreateDBFlowProject } from '../../../provider/GenerateDBFlowProjectProvider';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { FakeWebviews, IFakeWebviewPanel } from '../../helpers/fakeWebview';
@@ -246,7 +246,7 @@ suite('Level A: dbFlow configuration panel', function () {
 				assert.doesNotMatch(panel.html(), /id="restAllowHttp"[^>]*checked/);
 				assert.doesNotMatch(panel.html(), /id="restUsesOauth"[^>]*checked/);
 
-				await panel.send({ ...unchanged, restUsesOauth: false, restOauthBasicB64: '', restClientToken: '', restProxy: '"${CI_SETTING}"' });
+				await panel.send({ ...unchanged, restUsesOauth: false, restOauthBasicB64: '', restClientToken: '', restProxy: '${CI_SETTING}' });
 				assert.deepStrictEqual(restKeys.flatMap(assignments), ['REST_USES_OAUTH=${CI_SETTING}', 'REST_OAUTH_BASIC_B64=', 'REST_PROXY="${CI_SETTING}"']);
 				assert.ok(!/env-token|ZW52LWI2NA/.test(read('apply.env') + panel.html()));
 			} finally {
@@ -372,6 +372,69 @@ suite('Level A: dbFlow configuration panel', function () {
 
 			await panel.send({ ...unchanged, restAllowHttp: true, restProxy: '' });
 			assert.deepStrictEqual(restKeys.slice(2).flatMap(assignments), ['REST_CLIENT_TOKEN="new \\"token\\" \\$x"', 'REST_ALLOW_HTTP=TRUE', 'REST_PROXY=']);
+		});
+
+		suite('references to a variable', () => {
+			const environmentValues = { CI_PW: 'env-secret', CI_HOST: 'env.example' };
+			let references: ReturnType<typeof withEnvironment>;
+			setup(() => { references = withEnvironment(environmentValues); });
+			teardown(() => references.dispose());
+
+			const shownProxy = (panel: IFakeWebviewPanel) => /id="restProxy" value="([^"]*)"/.exec(panel.html())![1].replace(/&quot;/g, '"');
+			const readBack = (key: string) => parseEnvFile(read('apply.env'), { ...environmentValues }).values[key];
+
+			// stored line, what the page shows, the edit of the user, the line written, the proxy it means
+			const edits: [string, string, string, [string, string], string, string][] = [
+				['the password', 'REST_PROXY="http://u:${CI_PW}@old:8080"', `http://u:${mask}@old:8080`, ['old', 'new'],
+					'REST_PROXY="http://u:${CI_PW}@new:8080"', 'http://u:env-secret@new:8080'],
+				['the password, without quotes', 'REST_PROXY=http://u:$CI_PW@old:8080', `http://u:${mask}@old:8080`, ['old', 'new'],
+					'REST_PROXY="http://u:${CI_PW}@new:8080"', 'http://u:env-secret@new:8080'],
+				['a part of the password', 'REST_PROXY="http://u:${CI_PW}-\\$a\\"\\${CI_PW}@old:8080"', `http://u:${mask}@old:8080`, ['old', 'new'],
+					'REST_PROXY="http://u:${CI_PW}-\\$a\\"\\${CI_PW}@new:8080"', 'http://u:env-secret-$a"${CI_PW}@new:8080'],
+				['the host', 'REST_PROXY="http://u:lit$eral@${CI_HOST}:8080"', `http://u:${mask}@\${CI_HOST}:8080`, ['8080', '9090'],
+					'REST_PROXY="http://u:lit${eral}@${CI_HOST}:9090"', 'http://u:lit@env.example:9090'],
+				['a variable the user enters', 'REST_PROXY=http://old:8080', 'http://old:8080', ['old', '${CI_HOST}'],
+					'REST_PROXY="http://${CI_HOST}:8080"', 'http://env.example:8080'],
+			];
+			for (const [name, stored, shown, [from, to], written, meant] of edits) {
+				test(`REST_PROXY keeps ${name}, also when it is saved twice`, async () => {
+					const panel = await openRestProject({ REST_PROXY: stored });
+					assert.strictEqual(shownProxy(panel), shown);
+					assert.ok(!/env-secret|CI_PW/.test(panel.html()), 'neither the password nor its variable reaches the page');
+
+					await panel.send({ ...unchanged, restProxy: shown });
+					assert.deepStrictEqual(assignments('REST_PROXY'), [stored]);
+					for (let i = 0; i < 2; i++) {
+						await panel.send({ ...unchanged, restProxy: shown.replace(from, to) });
+						assert.deepStrictEqual(assignments('REST_PROXY'), [written]);
+						assert.strictEqual(readBack('REST_PROXY'), meant);
+					}
+				});
+			}
+
+			test('a $ the user enters is a $, only ${NAME} is a variable', async () => {
+				const panel = await openRestProject({ REST_PROXY: 'REST_PROXY="http://u:${CI_PW}@old:8080"' });
+				await panel.send({ ...unchanged, restProxy: 'http://u:a$CI_PW@new:8080' });
+				assert.strictEqual(readBack('REST_PROXY'), 'http://u:a$CI_PW@new:8080');
+			});
+
+			test('REST_APP_ID_MAP is written as it was, without another pair of quotes', async () => {
+				const line = 'REST_APP_ID_MAP="${CI_HOST}:1"';
+				const panel = await openRestProject({ REST_APP_ID_MAP: line });
+				await panel.send({ ...unchanged, restAppIdMap: '"${CI_HOST}:1"' });
+				assert.deepStrictEqual(assignments('REST_APP_ID_MAP'), [line]);
+			});
+		});
+
+		test('every field reads back as it was entered or stored, also with blanks and brackets', async () => {
+			const tns = '(DESCRIPTION=(ADDRESS=(HOST=db)(PORT=1521)))';
+			const panel = await openRestProject({ LOG_PATH: 'LOG_PATH="my logs"', DEPOT_PATH: 'DEPOT_PATH=~/depot' });
+			const field = (id: string) => new RegExp(`id="${id}" value="([^"]*)"`).exec(panel.html())![1];
+			assert.deepStrictEqual([field('logtopath'), field('depotPath')], ['my logs', '~/depot']);
+			await panel.send({ ...sqlnetInitMessage, command: 'save', logtopath: field('logtopath'), depotPath: field('depotPath'), dbConnection: tns });
+
+			const { values } = parseEnvFile(read('apply.env'), { HOME: '/home/me' });
+			assert.deepStrictEqual([values.LOG_PATH, values.DEPOT_PATH, values.DB_TNS], ['my logs', '/home/me/depot', tns]);
 		});
 
 		test('token-only mode is saved without token URL and Basic B64', async () => {

@@ -3,7 +3,7 @@ import * as Handlebars from "handlebars";
 import * as path from "path";
 import * as dotenv from "dotenv";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window, workspace } from "vscode";
-import { decodePassword, encodedPasswordAssignmentValue, envAssignmentValue, readEnvFile as readBashEnvFile } from "../helper/EnvFile";
+import { decodePassword, encodedPasswordAssignmentValue, enteredAssignmentValue, envAssignmentValue, expressionAssignmentValue, expressionText, readEnvFile as readBashEnvFile, toExpression } from "../helper/EnvFile";
 import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
 import { IRestUrlInputs, resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
 import { getWorkspaceRootPath } from "../helper/utilities";
@@ -130,7 +130,7 @@ export class DBFlowConfigPanel {
       restOauthBasicB64: state.restOauthBasicB64 ? PWD_MASK : "",
       restClientToken: state.restClientToken ? PWD_MASK : "",
       restAllowHttpEnabled: state.restAllowHttp === "TRUE",
-      restProxy: maskProxyPassword(state.restProxy),
+      restProxy: this.shownProxy(state.restProxy),
       buildEnvExists: fs.existsSync(this.buildEnvPath()),
       isExistingDBFlowProject: this.isExistingDBFlowProject(),
     };
@@ -231,7 +231,8 @@ export class DBFlowConfigPanel {
       restUsesOauth: restUsesOauth(applyFile.values.REST_USES_OAUTH) ? "TRUE" : "FALSE",
       restClientToken: apply.REST_CLIENT_TOKEN || "",
       restAllowHttp: restAllowsHttp(applyFile.values.REST_ALLOW_HTTP) ? "TRUE" : "FALSE",
-      restProxy: apply.REST_PROXY || "",
+      // an expression (see EnvFile), so a part of it can change while its variables stay
+      restProxy: applyFile.expressions.REST_PROXY || "",
     };
   }
 
@@ -286,7 +287,7 @@ export class DBFlowConfigPanel {
       // only a newly entered token: the stored one stays in apply.env as it is written there
       restClientToken: connMode === "REST" && msg.restClientToken !== PWD_MASK ? (msg.restClientToken ?? "").trim() : "",
       restAllowHttp: this.checkedOrPrevious(msg.restAllowHttp, previous.restAllowHttp),
-      restProxy: msg.restProxy === undefined ? previous.restProxy : unmaskProxyPassword(msg.restProxy.trim(), previous.restProxy),
+      restProxy: this.enteredProxy(msg.restProxy, previous.restProxy),
     };
   }
 
@@ -445,21 +446,23 @@ export class DBFlowConfigPanel {
     if (state.connMode === "REST") {
       lines.push(
         "# REST Connection",
-        `REST_SQL_URL=${state.restSqlUrl}`,
-        `REST_APP_SCHEMA=${state.restAppSchema}`,
-        `REST_WORKSPACE=${state.restWorkspace}`,
+        `REST_SQL_URL=${enteredAssignmentValue(state.restSqlUrl)}`,
+        `REST_APP_SCHEMA=${enteredAssignmentValue(state.restAppSchema)}`,
+        `REST_WORKSPACE=${enteredAssignmentValue(state.restWorkspace)}`,
       );
       if (state.restAppIdMap) {
-        lines.push(`REST_APP_ID_MAP="${state.restAppIdMap}"`);
+        // a map with a variable is shown as written, with its quotes
+        const quoted = /["'\\]/.test(state.restAppIdMap) ? enteredAssignmentValue(state.restAppIdMap) : `"${state.restAppIdMap}"`;
+        lines.push(`REST_APP_ID_MAP=${quoted}`);
       } else {
         lines.push("# REST_APP_ID_MAP=\"1111:1111,2222:2222\"");
       }
       lines.push(
-        `REST_OAUTH_TOKEN_URL=${state.restOauthTokenUrl}`,
-        `REST_OAUTH_BASIC_B64=${this.preserveValue(state.restOauthBasicB64, previous.restOauthBasicB64)}`,
+        `REST_OAUTH_TOKEN_URL=${enteredAssignmentValue(state.restOauthTokenUrl)}`,
+        `REST_OAUTH_BASIC_B64=${enteredAssignmentValue(this.preserveValue(state.restOauthBasicB64, previous.restOauthBasicB64))}`,
         `REST_USES_OAUTH=${state.restUsesOauth}`,
         state.restAllowHttp === "TRUE" ? "REST_ALLOW_HTTP=TRUE" : "# REST_ALLOW_HTTP=TRUE  # allows http:// URLs, which send the credentials unencrypted",
-        `REST_PROXY=${envAssignmentValue(state.restProxy)}`,
+        `REST_PROXY=${expressionAssignmentValue(state.restProxy)}`,
         state.restClientToken
           ? `REST_CLIENT_TOKEN=${envAssignmentValue(state.restClientToken)}`
           : "# REST_CLIENT_TOKEN=  # set to the value the rest_compile install script prints once in its output (exec rest_compile.rotate_client_token for a new one)",
@@ -468,14 +471,14 @@ export class DBFlowConfigPanel {
     } else {
       lines.push(
         "# DB Connection",
-        `DB_TNS=${state.dbConnection}`,
+        `DB_TNS=${enteredAssignmentValue(state.dbConnection)}`,
         "",
         "# Deployment User",
-        `DB_APP_USER=${state.dbAppUser}`,
+        `DB_APP_USER=${enteredAssignmentValue(state.dbAppUser)}`,
         `DB_APP_PWD=${this.encodePasswordValue("DB_APP_PWD", state.dbAppPwd, previous.dbAppPwd)}`,
         "",
         "# SYS/ADMIN Pass",
-        `DB_ADMIN_USER=${state.dbAdminUser}`,
+        `DB_ADMIN_USER=${enteredAssignmentValue(state.dbAdminUser)}`,
         `DB_ADMIN_PWD=${this.encodePasswordValue("DB_ADMIN_PWD", state.dbAdminPwd, previous.dbAdminPwd)}`,
         "",
       );
@@ -483,18 +486,18 @@ export class DBFlowConfigPanel {
 
     lines.push(
       "# Path to Depot",
-      `DEPOT_PATH=${state.depotPath}`,
+      `DEPOT_PATH=${enteredAssignmentValue(state.depotPath)}`,
       "",
       "# Stage mapped to source branch ( develop test master )",
       "# this is used to get artifacts from depot_path",
-      `STAGE=${state.stageBranch}`,
+      `STAGE=${enteredAssignmentValue(state.stageBranch)}`,
       "",
       "",
       "# ADD this to original APP-NUM",
       "APP_OFFSET=0",
       "",
       "# Scripts are executed with",
-      `SQLCLI=${state.sqlcli}`,
+      `SQLCLI=${enteredAssignmentValue(state.sqlcli)}`,
       "",
       "# On init deployments clear target schema(s) only when explicitly enabled",
       `CLEAR_SCHEMA_ON_INIT=${state.clearSchemaOnInit}`,
@@ -503,7 +506,7 @@ export class DBFlowConfigPanel {
       "TEAMS_WEBHOOK_URL=",
       "",
       "# Path to pace logs and artifacts into after installation",
-      `LOG_PATH=${state.logtopath}`,
+      `LOG_PATH=${enteredAssignmentValue(state.logtopath)}`,
       "",
       "# List of Environment Vars to inject into global hooks, separated by colons",
       "# VAR_LIST=\"LOG_PATH:STAGE:DEPOT_PATH\"",
@@ -575,6 +578,19 @@ export class DBFlowConfigPanel {
       return previous || "";
     }
     return value;
+  }
+
+  // the proxy as the page shows it: variables as ${NAME}, the password, or the variable it comes from, masked
+  private shownProxy(expression: string): string {
+    return expressionText(maskProxyPassword(expression));
+  }
+
+  // the expression of the proxy the page sent back; the masked password is the stored one, its variables included
+  private enteredProxy(entered: string | undefined, previous: string): string {
+    if (entered === undefined || entered.trim() === this.shownProxy(previous)) {
+      return previous;
+    }
+    return unmaskProxyPassword(toExpression(entered.trim()), previous);
   }
 
   private preserveValue(value: string, previous: string): string {

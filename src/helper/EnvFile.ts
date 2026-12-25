@@ -18,6 +18,8 @@ export interface IEnvFile {
   // the value as written in the file (quotes kept, comment removed), for names
   // whose value refers to a variable: the config panel saves it back as written
   references: Record<string, string>;
+  // every value as an expression, to change a part of it and keep the rest: see toExpression
+  expressions: Record<string, string>;
 }
 
 const assignment = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=(.*)$/;
@@ -28,6 +30,7 @@ class UnsupportedValue extends Error {}
 export function parseEnvFile(content: string, environment: NodeJS.ProcessEnv = process.env): IEnvFile {
   const values: Record<string, string> = {};
   const references: Record<string, string> = {};
+  const expressions: Record<string, string> = {};
   const lookup = (name: string) => values[name] ?? environment[name] ?? "";
 
   for (const rawLine of content.split("\n")) {
@@ -39,6 +42,7 @@ export function parseEnvFile(content: string, environment: NodeJS.ProcessEnv = p
     try {
       const parsed = parseValue(match[2], lookup);
       values[match[1]] = parsed.value;
+      expressions[match[1]] = parsed.expression;
       if (parsed.refersToVariable) {
         references[match[1]] = parsed.source;
       } else {
@@ -51,25 +55,35 @@ export function parseEnvFile(content: string, environment: NodeJS.ProcessEnv = p
     }
   }
 
-  return { values, references };
+  return { values, references, expressions };
 }
 
 export function readEnvFile(file: string, environment: NodeJS.ProcessEnv = process.env): IEnvFile {
   if (!existsSync(file)) {
-    return { values: {}, references: {} };
+    return { values: {}, references: {}, expressions: {} };
   }
   return parseEnvFile(readFileSync(file, "utf8"), environment);
 }
 
-function parseValue(text: string, lookup: (name: string) => string): { value: string, source: string, refersToVariable: boolean } {
+function parseValue(text: string, lookup: (name: string) => string): { value: string, source: string, expression: string, refersToVariable: boolean } {
   let value = "";
+  let expression = "";
   let refersToVariable = false;
   let i = 0;
 
+  const addText = (literal: string): void => {
+    value += literal;
+    expression += escapeText(literal);
+  };
+  const addVariable = (name: string): void => {
+    value += lookup(name);
+    expression += `\${${name}}`;
+    refersToVariable = true;
+  };
+
   // like bash, an unquoted ~ at the start of a value is the home directory
   if (text === "~" || text.startsWith("~/")) {
-    value = lookup("HOME");
-    refersToVariable = true;
+    addVariable("HOME");
     i = 1;
   }
 
@@ -78,9 +92,8 @@ function parseValue(text: string, lookup: (name: string) => string): { value: st
     const rest = text.substring(i + 1);
     const plain = namePattern.exec(rest);
     if (plain) {
-      value += lookup(plain[0]);
+      addVariable(plain[0]);
       i += 1 + plain[0].length;
-      refersToVariable = true;
       return;
     }
     if (rest.startsWith("{")) {
@@ -89,16 +102,15 @@ function parseValue(text: string, lookup: (name: string) => string): { value: st
         // ${NAME:-x}, ${!NAME}, ... is more than a reference
         throw new UnsupportedValue();
       }
-      value += lookup(braced[1]);
+      addVariable(braced[1]);
       i += 1 + braced[0].length;
-      refersToVariable = true;
       return;
     }
     if (rest.startsWith("(") || rest.startsWith("[")) {
       throw new UnsupportedValue();
     }
     // a $ followed by anything else stays a $
-    value += "$";
+    addText("$");
     i += 1;
   };
 
@@ -112,7 +124,7 @@ function parseValue(text: string, lookup: (name: string) => string): { value: st
       if (end < 0) {
         throw new UnsupportedValue();
       }
-      value += text.substring(i + 1, end);
+      addText(text.substring(i + 1, end));
       i = end + 1;
     } else if (c === "\"") {
       i += 1;
@@ -126,20 +138,20 @@ function parseValue(text: string, lookup: (name: string) => string): { value: st
           break;
         }
         if (d === "\\" && i + 1 < text.length && "$`\"\\".includes(text[i + 1])) {
-          value += text[i + 1];
+          addText(text[i + 1]);
           i += 2;
         } else if (d === "$") {
           expand();
         } else if (d === "`") {
           throw new UnsupportedValue();
         } else {
-          value += d;
+          addText(d);
           i += 1;
         }
       }
     } else if (c === "\\") {
       if (i + 1 < text.length) {
-        value += text[i + 1];
+        addText(text[i + 1]);
       }
       i += 2;
     } else if (c === "$") {
@@ -147,7 +159,7 @@ function parseValue(text: string, lookup: (name: string) => string): { value: st
     } else if ("`;&|<>()".includes(c)) {
       throw new UnsupportedValue();
     } else {
-      value += c;
+      addText(c);
       i += 1;
     }
   }
@@ -158,7 +170,7 @@ function parseValue(text: string, lookup: (name: string) => string): { value: st
   if (remainder.trim() !== "" && !/^\s+#/.test(remainder)) {
     throw new UnsupportedValue();
   }
-  return { value, source, refersToVariable };
+  return { value, source, expression, refersToVariable };
 }
 
 // like dbFlow's encode_pwd: base64 of the value plus a newline, on one line
@@ -184,8 +196,32 @@ export function passwordFromEnvFile(envFile: IEnvFile, name: string): string | u
   return value === undefined ? undefined : decodePassword(value);
 }
 
+const escapeText = (text: string) => text.replace(/[\\"$`]/g, "\\$&");
+
 // a value as dbFlow's env_assignment writes it: in double quotes when it holds anything but plain
 // characters, so that sourcing apply.env gives the value back
 export function envAssignmentValue(value: string): string {
-  return /^[A-Za-z0-9_./:,@%+=-]*$/.test(value) ? value : `"${value.replace(/[\\"$`]/g, "\\$&")}"`;
+  return expressionAssignmentValue(escapeText(value));
+}
+
+// An expression is what stands between the double quotes of an assignment: a variable as ${NAME}, any other
+// text with \ " $ ` escaped. A text the user edits shows the variables as ${NAME} too, and nothing escaped.
+export function toExpression(text: string): string {
+  return escapeText(text).replace(/\\(\$\{[A-Za-z_][A-Za-z0-9_]*\})/g, "$1");
+}
+
+export function expressionText(expression: string): string {
+  return expression.replace(/\\([\\"$`])/g, "$1");
+}
+
+export function expressionAssignmentValue(expression: string): string {
+  return /^[A-Za-z0-9_./:,@%+=-]*$/.test(expression) ? expression : `"${expression}"`;
+}
+
+// The assignment value for a text the user may have written the way bash reads it ("${HOST}/x", ~/logs): that stays
+// as it is. A text bash would refuse or read as something else (a blank, brackets) is quoted.
+export function enteredAssignmentValue(text: string): string {
+  const { values, references } = parseEnvFile(`VALUE=${text}`, {});
+  const written = values.VALUE === text || references.VALUE === text || (/^["']/.test(text) && values.VALUE !== undefined);
+  return written ? text : expressionAssignmentValue(toExpression(text));
 }

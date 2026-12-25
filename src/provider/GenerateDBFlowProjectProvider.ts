@@ -52,7 +52,7 @@ export interface State {
   restUsesOauth:       string;           // REST_USES_OAUTH (TRUE | FALSE)
   restClientToken:     string;           // REST_CLIENT_TOKEN, only a newly entered one
   restAllowHttp:       string;           // REST_ALLOW_HTTP (TRUE | FALSE), only in apply.env, setup.sh keeps it
-  restProxy:           string;           // REST_PROXY, only in apply.env, setup.sh keeps it
+  restProxy:           string;           // REST_PROXY as an expression (see helper/EnvFile.ts), only in apply.env, setup.sh keeps it
 
 }
 
