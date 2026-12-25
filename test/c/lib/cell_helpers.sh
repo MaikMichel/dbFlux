@@ -78,8 +78,7 @@ cell_step() {
   local id=$1 title=$2
   shift 2
   if [[ ${BOOTSTRAP_OK} != "YES" ]]; then
-    ASSERT_RESULTS+=( "SKIP:${id}:${title}" )
-    echo "SKIP - cell ${id}: ${title}: the bootstrap failed"
+    skip_after_failed_bootstrap "${id}" "${title}"
     return 1
   fi
   # shellcheck disable=SC2034 # CELLS_RC is job.sh's
