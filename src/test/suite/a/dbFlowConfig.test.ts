@@ -4,11 +4,12 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import { showConfig } from '../../../helper/ConfigurationManager';
-import { decodePassword } from '../../../helper/EnvFile';
+import { decodePassword, parseEnvFile } from '../../../helper/EnvFile';
 import { GenerateDBFlowProjectProvider, registerCreateDBFlowProject } from '../../../provider/GenerateDBFlowProjectProvider';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { FakeWebviews, IFakeWebviewPanel } from '../../helpers/fakeWebview';
-import { dbFlowEnvFiles, levelAValues } from '../../helpers/fixtureProjects';
+import { withEnvironment } from '../../helpers/environment';
+import { dbFlowEnvFiles, dbFlowRest, levelAValues } from '../../helpers/fixtureProjects';
 import { shellDir } from '../../helpers/paths';
 import { clearTestWorkspace, closeAllEditors, fakeContext, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
@@ -95,7 +96,7 @@ suite('Level A: dbFlow configuration panel', function () {
 			wiz_apex_ids: '1000', wiz_rest_modules: 'api', wiz_logpath: '_logs',
 			// unused in SQLNET: the page sends them empty, the panel falls back to the previous values (here the folder name)
 			wiz_rest_workspace: vscode.workspace.name, wiz_rest_app_schema: vscode.workspace.name, wiz_rest_url_prefix: '', wiz_rest_sql_url: '', wiz_rest_oauth_token_url: '',
-			wiz_rest_app_id_map: '', wiz_app_id_map: '', wiz_rest_oauth_basic_b64: '', wiz_rest_uses_oauth: 'TRUE',
+			wiz_rest_app_id_map: '', wiz_app_id_map: '', wiz_rest_oauth_basic_b64: '', wiz_rest_uses_oauth: 'TRUE', wiz_rest_client_token: '',
 			wiz_clear_schema_on_init: 'NO', env_only: 'NO',
 		});
 	});
@@ -107,7 +108,7 @@ suite('Level A: dbFlow configuration panel', function () {
 
 		const apply = read('apply.env');
 		assert.deepStrictEqual(['CONN_MODE', 'REST_SQL_URL', 'REST_OAUTH_TOKEN_URL', 'REST_WORKSPACE', 'REST_APP_SCHEMA', 'REST_APP_ID_MAP', 'REST_OAUTH_BASIC_B64', 'DB_TNS'].map(k => line(apply, k)), [
-			'CONN_MODE=REST', `${'REST_SQL_URL'}=${restUrlPrefix}/demo/dbflow/deploy`, `REST_OAUTH_TOKEN_URL=${restUrlPrefix}/oauth/token`,
+			'CONN_MODE=REST', `${'REST_SQL_URL'}=${restUrlPrefix}/demo/dbflow/deploy`, `REST_OAUTH_TOKEN_URL=${restUrlPrefix}/demo/oauth/token`,
 			'REST_WORKSPACE=demo', 'REST_APP_SCHEMA=DEMO', 'REST_APP_ID_MAP="1000:2000"', `REST_OAUTH_BASIC_B64=${levelAValues.restBasicB64}`, undefined,
 		]);
 		assert.strictEqual(line(read('build.env'), 'PROJECT_MODE'), 'PROJECT_MODE=SINGLE');
@@ -115,7 +116,7 @@ suite('Level A: dbFlow configuration panel', function () {
 		const e = env(task);
 		assert.deepStrictEqual(
 			['wiz_conn_mode', 'wiz_project_mode', 'wiz_rest_sql_url', 'wiz_rest_oauth_token_url', 'wiz_rest_workspace', 'wiz_rest_app_schema', 'wiz_rest_oauth_basic_b64', 'wiz_rest_uses_oauth'].map(k => e[k]),
-			['REST', 'S', `${restUrlPrefix}/demo/dbflow/deploy`, `${restUrlPrefix}/oauth/token`, 'demo', 'DEMO', levelAValues.restBasicB64, 'TRUE']);
+			['REST', 'S', `${restUrlPrefix}/demo/dbflow/deploy`, `${restUrlPrefix}/demo/oauth/token`, 'demo', 'DEMO', levelAValues.restBasicB64, 'TRUE']);
 		// dbFlow's setup.sh (test/dbflow.ref) reads the map as wiz_app_id_map; older versions read wiz_rest_app_id_map
 		assert.strictEqual(e.wiz_app_id_map, '1000:2000');
 		assert.strictEqual(e.wiz_rest_app_id_map, '1000:2000');
@@ -173,6 +174,300 @@ suite('Level A: dbFlow configuration panel', function () {
 		const apply = read('apply.env');
 		assert.strictEqual(decodePassword(line(apply, 'DB_APP_PWD')!.replace(/^DB_APP_PWD=/, '').replace(/^"|"$/g, '')), levelAValues.appPwd);
 		assert.strictEqual(line(read('build.env'), 'PROJECT_MODE'), 'PROJECT_MODE=MULTI');
+	});
+
+	suite('REST settings (#30)', () => {
+		const mask = '••••••••';
+		const restKeys = ['REST_USES_OAUTH', 'REST_OAUTH_BASIC_B64', 'REST_CLIENT_TOKEN', 'REST_ALLOW_HTTP', 'REST_PROXY'];
+		let environment: ReturnType<typeof withEnvironment>;
+
+		setup(() => { environment = withEnvironment({ REST_CLIENT_TOKEN: undefined, REST_OAUTH_BASIC_B64: undefined, REST_ALLOW_HTTP: undefined }); });
+		teardown(() => environment.dispose());
+
+		// what the page of an existing REST project sends when nothing is changed
+		const unchanged = { ...restInitMessage, command: 'save', projectType: 'SINGLE', restUrlPrefix, restAppIdMap: '', restOauthBasicB64: mask, restUsesOauth: true,
+			restClientToken: mask, restAllowHttp: false, restProxy: '' };
+
+		async function openRestProject(replace: Record<string, string> = {}): Promise<IFakeWebviewPanel> {
+			const files = dbFlowRest();
+			let apply = files['apply.env'].split('\n').filter(l => !Object.keys(replace).some(key => l.startsWith(`${key}=`))).join('\n');
+			apply += Object.values(replace).map(l => `${l}\n`).join('');
+			writeProjectFiles(testWorkspaceRoot(), { ...files, 'apply.env': apply });
+			return openPanel('dbFlux.configure.dbFlow.Project');
+		}
+		// every line that assigns the key, comments left out
+		const assignments = (key: string) => read('apply.env').split('\n').filter(l => new RegExp(`^\\s*(export\\s+)?${key}=`).test(l));
+
+		test('a project without the new settings: OAuth is checked, http is not, and Save adds no client token', async () => {
+			const panel = await openRestProject({ REST_CLIENT_TOKEN: '' });
+			assert.match(panel.html(), /id="restUsesOauth"[^>]*checked/);
+			assert.doesNotMatch(panel.html(), /id="restAllowHttp"[^>]*checked/);
+			assert.ok(panel.html().includes('id="restClientToken" value=""'));
+
+			await panel.send({ ...unchanged, restClientToken: '' });
+			assert.deepStrictEqual(restKeys.flatMap(assignments), ['REST_USES_OAUTH=TRUE', `REST_OAUTH_BASIC_B64=${levelAValues.restBasicB64}`, 'REST_PROXY=']);
+			// the hint names where the token comes from (gap G13)
+			assert.match(read('apply.env'), /^# REST_CLIENT_TOKEN=.*rest_compile install script/m);
+			assert.ok(!read('apply.env').includes('rest_compile_api_client'));
+			assert.ok(!panel.html().includes('rest_compile_api_client'));
+		});
+
+		test('Save keeps the hand-maintained lines exactly as they are', async () => {
+			const handMade = {
+				REST_CLIENT_TOKEN: 'REST_CLIENT_TOKEN="a \\"b\\" \\$c"   # from the install output',
+				REST_PROXY: "REST_PROXY='http://user:proxy-secret@proxy.example:3128'",
+				REST_ALLOW_HTTP: 'export REST_ALLOW_HTTP=true # local ORDS',
+			};
+			const panel = await openRestProject(handMade);
+			const html = panel.html();
+			assert.ok(html.includes(`id="restClientToken" value="${mask}"`));
+			assert.ok(html.includes(`id="restProxy" value="http://user:${mask}@proxy.example:3128"`), 'the password of the proxy is masked');
+			assert.ok(!html.includes('proxy-secret'));
+			assert.match(html, /id="restAllowHttp"[^>]*checked/);
+
+			await panel.send({ ...unchanged, restAllowHttp: true, restProxy: `http://user:${mask}@proxy.example:3128` });
+			for (const [key, line] of Object.entries(handMade)) {
+				assert.deepStrictEqual(assignments(key), [line]);
+			}
+		});
+
+		test('Save in SQLNET mode keeps the hand-maintained lines too', async () => {
+			const panel = await openRestProject({ REST_PROXY: 'REST_PROXY=http://proxy.example', REST_ALLOW_HTTP: 'REST_ALLOW_HTTP=TRUE' });
+			await panel.send({ ...sqlnetInitMessage, command: 'save' });
+
+			assert.deepStrictEqual(['CONN_MODE', 'REST_CLIENT_TOKEN', 'REST_PROXY', 'REST_ALLOW_HTTP'].flatMap(assignments),
+				['CONN_MODE=SQLNET', `REST_CLIENT_TOKEN="${levelAValues.restClientToken}"`, 'REST_PROXY=http://proxy.example', 'REST_ALLOW_HTTP=TRUE']);
+		});
+
+		test('a value of the environment is neither shown nor written, a reference stays a reference', async () => {
+			Object.assign(process.env, { REST_CLIENT_TOKEN: 'env-token', REST_OAUTH_BASIC_B64: 'ZW52LWI2NA==', REST_ALLOW_HTTP: 'TRUE', CI_SETTING: 'FALSE' });
+			try {
+				const panel = await openRestProject({ REST_OAUTH_BASIC_B64: '', REST_CLIENT_TOKEN: '', REST_USES_OAUTH: 'REST_USES_OAUTH=${CI_SETTING}', REST_PROXY: 'REST_PROXY="${CI_SETTING}"' });
+				assert.doesNotMatch(panel.html(), /id="restAllowHttp"[^>]*checked/);
+				assert.doesNotMatch(panel.html(), /id="restUsesOauth"[^>]*checked/);
+
+				await panel.send({ ...unchanged, restUsesOauth: false, restOauthBasicB64: '', restClientToken: '', restProxy: '${CI_SETTING}' });
+				assert.deepStrictEqual(restKeys.flatMap(assignments), ['REST_USES_OAUTH=${CI_SETTING}', 'REST_OAUTH_BASIC_B64=', 'REST_PROXY="${CI_SETTING}"']);
+				assert.ok(!/env-token|ZW52LWI2NA/.test(read('apply.env') + panel.html()));
+			} finally {
+				delete process.env.CI_SETTING;
+			}
+		});
+
+		test('OAuth mode accepts a Basic B64 that only the environment has', async () => {
+			process.env.REST_OAUTH_BASIC_B64 = 'ZW52LWI2NA==';
+			const panel = await openRestProject({ REST_OAUTH_BASIC_B64: '' });
+			await panel.send({ ...unchanged, restOauthBasicB64: '' });
+
+			assert.deepStrictEqual(panel.posted, [{ type: 'saveResult', success: true, message: 'dbFlow configuration saved.' }]);
+			assert.deepStrictEqual(assignments('REST_OAUTH_BASIC_B64'), ['REST_OAUTH_BASIC_B64=']);
+		});
+
+		suite('REST URLs', () => {
+			const base = 'https://ords.example/ords';
+			const urlLines = (sql: string, token: string) => ({ REST_SQL_URL: `REST_SQL_URL=${sql}`, REST_OAUTH_TOKEN_URL: `REST_OAUTH_TOKEN_URL=${token}` });
+			// what the installer prints; the ORDS alias is not the workspace name (DEMO)
+			const installed = urlLines(`${base}/myalias/dbflow/deploy`, `${base}/myalias/oauth/token`);
+			const urls = () => ['REST_SQL_URL', 'REST_OAUTH_TOKEN_URL'].flatMap(assignments);
+			// the value a field of the rendered page has: the page sends it back when nothing is changed
+			const field = (panel: IFakeWebviewPanel, id: string) => new RegExp(`id="${id}" value="([^"]*)"`).exec(panel.html())![1];
+			const shown = (panel: IFakeWebviewPanel) => ({ ...unchanged, restWorkspace: field(panel, 'restWorkspace'), restUrlPrefix: field(panel, 'restUrlPrefix') });
+
+			for (const [name, lines, prefix] of [
+				['with an ORDS alias that is not the workspace', installed, base],
+				['with a token URL without the alias', urlLines(`${base}/DEMO/dbflow/deploy`, `${base}/oauth/token`), base],
+				['without a context root', urlLines('https://apex.example/myalias/dbflow/deploy', 'https://apex.example/myalias/oauth/token'), 'https://apex.example'],
+				['that cannot be split', urlLines('https://gw.example/deploy', 'https://login.example/token?tenant=1'), ''],
+				['with only a token URL that can be split', urlLines('https://gw.example/deploy', `${base}/myalias/oauth/token`), base],
+				['written by hand', {
+					REST_SQL_URL: `export REST_SQL_URL="${base}/myalias/dbflow/deploy"   # from the install output`,
+					REST_OAUTH_TOKEN_URL: 'REST_OAUTH_TOKEN_URL="${ORDS_URL}/oauth/token"',
+				}, base],
+			] as const) {
+				test(`Save keeps existing URLs ${name}`, async () => {
+					const panel = await openRestProject(lines);
+					assert.strictEqual(field(panel, 'restUrlPrefix'), prefix);
+
+					await panel.send(shown(panel));
+					await panel.send(shown(panel));
+					assert.deepStrictEqual(panel.posted, Array(2).fill({ type: 'saveResult', success: true, message: 'dbFlow configuration saved.' }));
+					assert.deepStrictEqual(urls(), Object.values(lines));
+				});
+			}
+
+			test('a changed prefix keeps the ORDS alias in both URLs', async () => {
+				const panel = await openRestProject(installed);
+				const changed = { ...shown(panel), restUrlPrefix: 'https://new.example/ords/' };
+				const expected = Object.values(urlLines('https://new.example/ords/myalias/dbflow/deploy', 'https://new.example/ords/myalias/oauth/token'));
+				await panel.send(changed);
+				assert.deepStrictEqual(urls(), expected);
+				await panel.send(changed);
+				assert.deepStrictEqual(urls(), expected);
+			});
+
+			test('a changed prefix keeps the alias of a token URL when the SQL URL has none', async () => {
+				const panel = await openRestProject(urlLines('https://gw.example/deploy', `${base}/myalias/oauth/token`));
+				await panel.send({ ...shown(panel), restUrlPrefix: 'https://new.example/ords' });
+				assert.deepStrictEqual(urls(), Object.values(urlLines('https://new.example/ords/myalias/dbflow/deploy', 'https://new.example/ords/myalias/oauth/token')));
+			});
+
+			test('a prefix entered for URLs that cannot be split replaces them', async () => {
+				const panel = await openRestProject(urlLines('https://gw.example/deploy', 'https://login.example/token'));
+				await panel.send({ ...shown(panel), restUrlPrefix: base });
+				assert.deepStrictEqual(urls(), Object.values(urlLines(`${base}/DEMO/dbflow/deploy`, `${base}/DEMO/oauth/token`)));
+			});
+
+			test('a changed workspace rebuilds the URLs that were built from it, and leaves another alias alone', async () => {
+				let panel = await openRestProject(urlLines(`${base}/DEMO/dbflow/deploy`, `${base}/oauth/token`));
+				await panel.send({ ...shown(panel), restWorkspace: 'OTHER' });
+				assert.deepStrictEqual(urls(), Object.values(urlLines(`${base}/OTHER/dbflow/deploy`, `${base}/OTHER/oauth/token`)));
+				panel.dispose();
+
+				webviews.panels.length = 0;
+				panel = await openRestProject(installed);
+				await panel.send({ ...shown(panel), restWorkspace: 'OTHER' });
+				assert.deepStrictEqual(assignments('REST_WORKSPACE'), ['REST_WORKSPACE=OTHER']);
+				assert.deepStrictEqual(urls(), Object.values(installed));
+			});
+
+			test('turning OAuth on adds only the missing token URL', async () => {
+				const panel = await openRestProject({ ...installed, REST_OAUTH_TOKEN_URL: '', REST_USES_OAUTH: 'REST_USES_OAUTH=FALSE' });
+				await panel.send({ ...shown(panel), restUsesOauth: false });
+				assert.deepStrictEqual(urls(), [installed.REST_SQL_URL, 'REST_OAUTH_TOKEN_URL=']);
+				await panel.send(shown(panel));
+				assert.deepStrictEqual(urls(), Object.values(installed));
+			});
+
+			test('Save in SQLNET mode and back keeps the URLs', async () => {
+				const panel = await openRestProject(installed);
+				await panel.send({ ...shown(panel), connMode: 'SQLNET' });
+				assert.deepStrictEqual(urls(), Object.values(installed));
+				await panel.send(shown(panel));
+				assert.deepStrictEqual(urls(), Object.values(installed));
+			});
+
+			test('URLs changed in apply.env while the panel is open are kept', async () => {
+				const panel = await openRestProject(installed);
+				const file = path.join(testWorkspaceRoot(), 'apply.env');
+				fs.writeFileSync(file, read('apply.env').replace(/ords\.example/g, 'moved.example'));
+				await panel.send(shown(panel));
+				assert.deepStrictEqual(urls(), Object.values(installed).map(l => l.replace('ords.example', 'moved.example')));
+			});
+
+			test('Save & Initialize hands the kept URLs to create_dbflow.sh', async () => {
+				const panel = await openRestProject(installed);
+				await panel.send({ ...shown(panel), command: 'saveAndInitialize' });
+				const [task] = await driver.waitForTasks();
+				assert.deepStrictEqual([env(task).wiz_rest_sql_url, env(task).wiz_rest_oauth_token_url], [`${base}/myalias/dbflow/deploy`, `${base}/myalias/oauth/token`]);
+			});
+		});
+
+		test('changed settings are written once, quoted for bash', async () => {
+			const panel = await openRestProject({ REST_PROXY: 'REST_PROXY=http://user:proxy-secret@old.example', REST_ALLOW_HTTP: 'REST_ALLOW_HTTP=TRUE' });
+			await panel.send({ ...unchanged, restClientToken: 'new "token" $x', restAllowHttp: false, restProxy: `http://user:${mask}@new.example` });
+
+			assert.deepStrictEqual(assignments('REST_CLIENT_TOKEN'), ['REST_CLIENT_TOKEN="new \\"token\\" \\$x"']);
+			assert.deepStrictEqual(assignments('REST_ALLOW_HTTP'), []);
+			assert.deepStrictEqual(assignments('REST_PROXY'), ['REST_PROXY=http://user:proxy-secret@new.example']);
+
+			await panel.send({ ...unchanged, restAllowHttp: true, restProxy: '' });
+			assert.deepStrictEqual(restKeys.slice(2).flatMap(assignments), ['REST_CLIENT_TOKEN="new \\"token\\" \\$x"', 'REST_ALLOW_HTTP=TRUE', 'REST_PROXY=']);
+		});
+
+		suite('references to a variable', () => {
+			const environmentValues = { CI_PW: 'env-secret', CI_HOST: 'env.example' };
+			let references: ReturnType<typeof withEnvironment>;
+			setup(() => { references = withEnvironment(environmentValues); });
+			teardown(() => references.dispose());
+
+			const shownProxy = (panel: IFakeWebviewPanel) => /id="restProxy" value="([^"]*)"/.exec(panel.html())![1].replace(/&quot;/g, '"');
+			const readBack = (key: string) => parseEnvFile(read('apply.env'), { ...environmentValues }).values[key];
+
+			// stored line, what the page shows, the edit of the user, the line written, the proxy it means
+			const edits: [string, string, string, [string, string], string, string][] = [
+				['the password', 'REST_PROXY="http://u:${CI_PW}@old:8080"', `http://u:${mask}@old:8080`, ['old', 'new'],
+					'REST_PROXY="http://u:${CI_PW}@new:8080"', 'http://u:env-secret@new:8080'],
+				['the password, without quotes', 'REST_PROXY=http://u:$CI_PW@old:8080', `http://u:${mask}@old:8080`, ['old', 'new'],
+					'REST_PROXY="http://u:${CI_PW}@new:8080"', 'http://u:env-secret@new:8080'],
+				['a part of the password', 'REST_PROXY="http://u:${CI_PW}-\\$a\\"\\${CI_PW}@old:8080"', `http://u:${mask}@old:8080`, ['old', 'new'],
+					'REST_PROXY="http://u:${CI_PW}-\\$a\\"\\${CI_PW}@new:8080"', 'http://u:env-secret-$a"${CI_PW}@new:8080'],
+				['the host', 'REST_PROXY="http://u:lit$eral@${CI_HOST}:8080"', `http://u:${mask}@\${CI_HOST}:8080`, ['8080', '9090'],
+					'REST_PROXY="http://u:lit${eral}@${CI_HOST}:9090"', 'http://u:lit@env.example:9090'],
+				['a variable the user enters', 'REST_PROXY=http://old:8080', 'http://old:8080', ['old', '${CI_HOST}'],
+					'REST_PROXY="http://${CI_HOST}:8080"', 'http://env.example:8080'],
+			];
+			for (const [name, stored, shown, [from, to], written, meant] of edits) {
+				test(`REST_PROXY keeps ${name}, also when it is saved twice`, async () => {
+					const panel = await openRestProject({ REST_PROXY: stored });
+					assert.strictEqual(shownProxy(panel), shown);
+					assert.ok(!/env-secret|CI_PW/.test(panel.html()), 'neither the password nor its variable reaches the page');
+
+					await panel.send({ ...unchanged, restProxy: shown });
+					assert.deepStrictEqual(assignments('REST_PROXY'), [stored]);
+					for (let i = 0; i < 2; i++) {
+						await panel.send({ ...unchanged, restProxy: shown.replace(from, to) });
+						assert.deepStrictEqual(assignments('REST_PROXY'), [written]);
+						assert.strictEqual(readBack('REST_PROXY'), meant);
+					}
+				});
+			}
+
+			test('a $ the user enters is a $, only ${NAME} is a variable', async () => {
+				const panel = await openRestProject({ REST_PROXY: 'REST_PROXY="http://u:${CI_PW}@old:8080"' });
+				await panel.send({ ...unchanged, restProxy: 'http://u:a$CI_PW@new:8080' });
+				assert.strictEqual(readBack('REST_PROXY'), 'http://u:a$CI_PW@new:8080');
+			});
+
+			test('REST_APP_ID_MAP is written as it was, without another pair of quotes', async () => {
+				const line = 'REST_APP_ID_MAP="${CI_HOST}:1"';
+				const panel = await openRestProject({ REST_APP_ID_MAP: line });
+				await panel.send({ ...unchanged, restAppIdMap: '"${CI_HOST}:1"' });
+				assert.deepStrictEqual(assignments('REST_APP_ID_MAP'), [line]);
+			});
+		});
+
+		test('every field reads back as it was entered or stored, also with blanks and brackets', async () => {
+			const tns = '(DESCRIPTION=(ADDRESS=(HOST=db)(PORT=1521)))';
+			const panel = await openRestProject({ LOG_PATH: 'LOG_PATH="my logs"', DEPOT_PATH: 'DEPOT_PATH=~/depot' });
+			const field = (id: string) => new RegExp(`id="${id}" value="([^"]*)"`).exec(panel.html())![1];
+			assert.deepStrictEqual([field('logtopath'), field('depotPath')], ['my logs', '~/depot']);
+			await panel.send({ ...sqlnetInitMessage, command: 'save', logtopath: field('logtopath'), depotPath: field('depotPath'), dbConnection: tns });
+
+			const { values } = parseEnvFile(read('apply.env'), { HOME: '/home/me' });
+			assert.deepStrictEqual([values.LOG_PATH, values.DEPOT_PATH, values.DB_TNS], ['my logs', '/home/me/depot', tns]);
+		});
+
+		test('token-only mode is saved without token URL and Basic B64', async () => {
+			const panel = await openRestProject({ REST_OAUTH_BASIC_B64: '', REST_OAUTH_TOKEN_URL: '' });
+			await panel.send({ ...unchanged, restUsesOauth: false, restOauthBasicB64: '' });
+
+			assert.deepStrictEqual(panel.posted, [{ type: 'saveResult', success: true, message: 'dbFlow configuration saved.' }]);
+			assert.deepStrictEqual(assignments('REST_USES_OAUTH'), ['REST_USES_OAUTH=FALSE']);
+			assert.deepStrictEqual(assignments('REST_CLIENT_TOKEN'), [`REST_CLIENT_TOKEN="${levelAValues.restClientToken}"`]);
+		});
+
+		test('Initialize hands a new client token to create_dbflow.sh, a stored one stays in apply.env', async () => {
+			const panel = await openPanel();
+			await panel.send({ ...restInitMessage, restUsesOauth: false, restOauthBasicB64: '', restClientToken: 'new-token' });
+			await driver.waitForTasks();
+			await panel.send({ ...restInitMessage, restClientToken: mask });
+			const [first, second] = (await driver.waitForTasks(2)).map(env);
+
+			assert.deepStrictEqual([first.wiz_rest_client_token, first.wiz_rest_uses_oauth, first.wiz_rest_oauth_basic_b64], ['new-token', 'FALSE', '']);
+			assert.strictEqual(second.wiz_rest_client_token, '');
+			assert.deepStrictEqual(assignments('REST_CLIENT_TOKEN'), ['REST_CLIENT_TOKEN=new-token']);
+		});
+
+		test('a line break in the client token or the proxy is refused', async () => {
+			const panel = await openRestProject();
+			const before = read('apply.env');
+			await panel.send({ ...unchanged, restClientToken: 'a\nDB_TNS=x' });
+			await panel.send({ ...unchanged, restProxy: 'http://p\r\nDB_TNS=x' });
+
+			const refused = { type: 'saveResult', success: false, message: 'The client token and the proxy must not contain a line break.' };
+			assert.deepStrictEqual(panel.posted, [refused, refused]);
+			assert.strictEqual(read('apply.env'), before);
+		});
 	});
 
 	test('Show config opens apply.env and build.env', async () => {

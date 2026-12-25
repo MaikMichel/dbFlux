@@ -1,5 +1,6 @@
 import { ExtensionContext, window } from "vscode";
 import { allSchemaFoldersHaveOwnPassword, getDBFlowMode, IProjectInfos } from "../provider/AbstractBashTaskProvider";
+import { isTokenOnly } from "../helper/RestSettings";
 import { findSchemaPwdKey, getSchemaFromFile, getWorkspaceRootPath } from "../helper/utilities";
 
 
@@ -102,6 +103,11 @@ export async function setAdminPassword(projectInfosReloaded: IProjectInfos) {
 // Makes sure a password for the app connection is available (schema password, configured or entered one).
 // Returns false when none is available, e.g. the prompt was cancelled.
 export async function setAppPassword(projectInfosReloaded: IProjectInfos, context: ExtensionContext | undefined = undefined, relativeFileName: string | undefined = undefined): Promise<boolean> {
+  // the client token is the only credential, there is no API key to ask for
+  if (isTokenOnly(projectInfosReloaded)) {
+    return true;
+  }
+
   const compTaskStoreInstance = CompileTaskStore.getInstance();
   let schemaPWD:string|undefined = undefined;
   if (relativeFileName) {

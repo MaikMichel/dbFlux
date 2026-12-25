@@ -30,24 +30,12 @@ fi
 printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Schema ${DBFLOW_SCHEMA} to db/${DBFLOW_SCHEMA_NEW} ${NC}\n"
 printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> ... this may take a while ${NC}\n"
 
-tmpzip="$(mktemp "${TMPDIR:-/tmp}/dbflux-rest-expschema.XXXXXX")"
-
-headers=( "grants_with_object:${DBFLOW_EXP_GRANTS_W_OBJ:-false}" )
+headers=( "grants-with-object:${DBFLOW_EXP_GRANTS_W_OBJ:-false}" )
 if [[ -n "${DBFLOW_EXP_FOLDER}" ]]; then
   headers+=( "folder:${DBFLOW_EXP_FOLDER}" )
 fi
 if [[ -n "${DBFLOW_EXP_FNAME}" ]]; then
-  headers+=( "file_name:${DBFLOW_EXP_FNAME}" )
+  headers+=( "file-name:${DBFLOW_EXP_FNAME}" )
 fi
 
-rest_post_download "expschema" "${tmpzip}" "${headers[@]}"
-if [[ $? -eq 0 ]]; then
-  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported schema file ... ${NC}\n"
-  mkdir -p "db/${DBFLOW_SCHEMA_NEW}"
-  unzip -o "${tmpzip}" -d "db/${DBFLOW_SCHEMA_NEW}"
-  rm -f "${tmpzip}"
-  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
-else
-  rm -f "${tmpzip}"
-  printf "${CLR_REDBGR}Error detected on export${NC}\n"
-fi
+rest_export_to_folder "expschema" "db/${DBFLOW_SCHEMA_NEW}" "schema file" "${headers[@]}" || exit 1

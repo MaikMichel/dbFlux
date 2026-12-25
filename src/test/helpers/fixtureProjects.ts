@@ -14,6 +14,7 @@ export const levelAValues = {
 	restUrl: 'https://snapshot-ords.example/ords/demo/dbflow/deploy',
 	restTokenUrl: 'https://snapshot-ords.example/ords/demo/oauth/token',
 	restBasicB64: 'c25hcHNob3Q6Y2xpZW50',
+	restClientToken: 'snapshot-client-token',
 };
 
 // the placeholder values level A masks in a SQLNET snapshot (WORKSPACE is the test workspace)
@@ -122,6 +123,14 @@ export function dbFlowSqlnetSingle(): Record<string, string> {
 	return { ...dbFlowEnvFiles('SINGLE'), [packageSpecPath]: packageSpecSource };
 }
 
+// the REST placeholder values level A masks in a REST snapshot
+export function levelARestPlaceholders(root: string): Record<string, string> {
+	return {
+		WORKSPACE: root, REST_URL: levelAValues.restUrl, REST_TOKEN_URL: levelAValues.restTokenUrl,
+		REST_BASIC_B64: levelAValues.restBasicB64, REST_CLIENT_TOKEN: levelAValues.restClientToken,
+	};
+}
+
 // dbFlow project, REST (always SINGLE)
 export function dbFlowRest(): Record<string, string> {
 	return {
@@ -132,10 +141,25 @@ export function dbFlowRest(): Record<string, string> {
 			`REST_SQL_URL=${levelAValues.restUrl}`,
 			`REST_OAUTH_TOKEN_URL=${levelAValues.restTokenUrl}`,
 			`REST_OAUTH_BASIC_B64=${levelAValues.restBasicB64}`,
+			`REST_CLIENT_TOKEN="${levelAValues.restClientToken}"`,
 			'REST_APP_SCHEMA=DEMO',
 			'REST_WORKSPACE=DEMO',
 			'',
 		].join('\n'),
 		[packageSpecPath]: packageSpecSource,
+	};
+}
+
+// the workspaceState and the secrets of the same REST project as dbFlux project
+export const dbFluxRestState: Record<string, unknown> = {
+	dbFlux_mode: 'dbFlux', dbFlux_PROJECT: 'demo', dbFlux_PROJECT_MODE: 'SINGLE', dbFlux_APP_SCHEMA: 'demo', dbFlux_CONN_MODE: 'REST',
+	dbFlux_REST_SQL_URL: levelAValues.restUrl, dbFlux_REST_OAUTH_TOKEN_URL: levelAValues.restTokenUrl,
+	dbFlux_REST_WORKSPACE: 'DEMO', dbFlux_REST_APP_SCHEMA: 'DEMO',
+};
+
+export function dbFluxRestSecrets(root: string): Record<string, string> {
+	return {
+		[`${root}|dbFlux_REST_OAUTH_BASIC_B64`]: levelAValues.restBasicB64,
+		[`${root}|dbFlux_REST_CLIENT_TOKEN`]: levelAValues.restClientToken,
 	};
 }

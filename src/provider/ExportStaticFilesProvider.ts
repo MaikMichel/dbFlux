@@ -2,7 +2,7 @@
 import * as path from "path";
 
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
-import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { exportCurrentStaticFileRequest, exportStaticFilesRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
@@ -102,12 +102,12 @@ export class ExportStaticFilesProvider extends AbstractBashTaskProvider implemen
 }
 
 
-export function registerExportStaticFilesCommand(projectInfos: IProjectInfos) {
+export function registerExportStaticFilesCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.exportStaticFiles", async () => {
 
     if (projectInfos.isValid) {
       if (await setAppPassword(projectInfos)) {
-        if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export Static Files"))) {
+        if (!(await restServerReady(context, "Export Static Files"))) {
           return;
         }
 
@@ -242,7 +242,7 @@ export function registerExportCurrentStaticFileCommand(projectInfos: IProjectInf
       if (projectInfos.isValid) {
         if (await setAppPassword(projectInfos)) {
 
-          if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export Current Static File"))) {
+          if (!(await restServerReady(context, "Export Current Static File"))) {
             return;
           }
 

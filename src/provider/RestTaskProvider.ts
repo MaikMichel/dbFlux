@@ -3,9 +3,9 @@ import * as path from "path";
 
 import { getAllFoldersButNotTheLastFolder, getLastFolderFromFolderPath } from "../helper/utilities";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
-import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { restServerReady } from "../helper/RestApiUtils";
 import { RestTaskStore } from "../stores/RestTaskStore";
-import { commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
+import { ExtensionContext, commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { exportRESTRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 
@@ -96,12 +96,12 @@ export class RestTaskProvider extends AbstractBashTaskProvider implements TaskPr
 }
 
 
-export function registerExportRESTCommand(projectInfos: IProjectInfos) {
+export function registerExportRESTCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.exportREST", async () => {
 
     if (projectInfos.isValid) {
       if (await setAppPassword(projectInfos)) {
-        if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export REST Module"))) {
+        if (!(await restServerReady(context, "Export REST Module"))) {
           return;
         }
 

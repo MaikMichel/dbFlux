@@ -87,6 +87,7 @@ suite('REST token request', () => {
 
 	const infos = (server: IFakeRestCompile, dbAppPwd: string | undefined) => ({
 		dbConnMode: 'REST', dbAppPwd, restSqlUrl: server.sqlUrl, restOauthTokenUrl: server.tokenUrl,
+		restUsesOauth: true, restClientToken: 'client-token', restAllowHttp: true,
 	}) as unknown as IProjectInfos;
 
 	// the Basic headers of the token requests the fake rest_compile received

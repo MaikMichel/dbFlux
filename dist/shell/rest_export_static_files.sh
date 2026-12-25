@@ -21,21 +21,9 @@ printf "${CLR_LBLUE}Target:${NC}        ${WHITE}${DBFLOW_EXP_PATH}${NC}\n"
 echo
 printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Files from ${DBFLOW_EXP_APP_ID} to static/${DBFLOW_EXP_APP_ID}/src ${NC}\n"
 
-tmpzip="$(mktemp "${TMPDIR:-/tmp}/dbflux-rest-expstatics.XXXXXX")"
-
-headers=( "app_id:${DBFLOW_EXP_APP_ID}" )
+headers=( "app-id:${DBFLOW_EXP_APP_ID}" )
 if [[ -n "${DBFLOW_EXP_FNAME}" ]]; then
-  headers+=( "file_name:${DBFLOW_EXP_FNAME}" )
+  headers+=( "file-name:${DBFLOW_EXP_FNAME}" )
 fi
 
-rest_post_download "expstatics" "${tmpzip}" "${headers[@]}"
-if [[ $? -eq 0 ]]; then
-  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported static files ... ${NC}\n"
-  mkdir -p "${DBFLOW_EXP_PATH}"
-  unzip -o "${tmpzip}" -d "${DBFLOW_EXP_PATH}"
-  rm -f "${tmpzip}"
-  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
-else
-  rm -f "${tmpzip}"
-  printf "${CLR_REDBGR}Error detected on export${NC}\n"
-fi
+rest_export_to_folder "expstatics" "${DBFLOW_EXP_PATH}" "static files" "${headers[@]}" || exit 1

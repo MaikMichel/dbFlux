@@ -44,12 +44,15 @@ export interface State {
 
   restWorkspace:       string;           // REST_WORKSPACE
   restAppSchema:       string;           // REST_APP_SCHEMA
-  restUrlPrefix:       string;           // base URL, shell derives REST_SQL_URL and REST_OAUTH_TOKEN_URL
+  restUrlPrefix:       string;           // base URL, see helper/RestUrls.ts
   restSqlUrl:          string;           // REST_SQL_URL
   restOauthTokenUrl:   string;           // REST_OAUTH_TOKEN_URL
   restAppIdMap:        string;           // REST_APP_ID_MAP
   restOauthBasicB64:   string;           // REST_OAUTH_BASIC_B64
-  restUsesOauth:       string;           // REST_USES_OAUTH
+  restUsesOauth:       string;           // REST_USES_OAUTH (TRUE | FALSE)
+  restClientToken:     string;           // REST_CLIENT_TOKEN, only a newly entered one
+  restAllowHttp:       string;           // REST_ALLOW_HTTP (TRUE | FALSE), only in apply.env, setup.sh keeps it
+  restProxy:           string;           // REST_PROXY as an expression (see helper/EnvFile.ts), only in apply.env, setup.sh keeps it
 
 }
 
@@ -123,6 +126,8 @@ export class GenerateDBFlowProjectProvider extends AbstractBashTaskProvider impl
           "wiz_app_id_map":            definition.state.restAppIdMap || "",
           "wiz_rest_oauth_basic_b64":  definition.state.restOauthBasicB64 || "",
           "wiz_rest_uses_oauth":       definition.state.restUsesOauth || "TRUE",
+          // empty: setup.sh keeps the token of the existing apply.env
+          "wiz_rest_client_token":     definition.state.restClientToken || "",
           "wiz_clear_schema_on_init":  definition.state.clearSchemaOnInit || "NO",
           "env_only":                  definition.state.envOnly || "NO"
         },

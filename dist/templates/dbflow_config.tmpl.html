@@ -190,19 +190,34 @@
       <label for="restUrlPrefix">REST URL Prefix</label>
       <input type="text" id="restUrlPrefix" value="{{restUrlPrefix}}" placeholder="https://oracleapex.com/ords">
     </div>
-    <div class="hint">REST SQL URL and OAuth token URL are derived from this prefix.</div>
+    <div class="hint">Existing REST URLs in apply.env are kept until you change the prefix or the workspace. New ones are built as &lt;prefix&gt;/&lt;workspace&gt;/dbflow/deploy and &lt;prefix&gt;/&lt;workspace&gt;/oauth/token. If the install script printed another ORDS alias than the workspace name, put its URLs into apply.env.</div>
+    <div class="form-row">
+      <label for="restAllowHttp">Allow http://</label>
+      <input type="checkbox" id="restAllowHttp" {{#if restAllowHttpEnabled}}checked{{/if}}>
+    </div>
+    <div class="hint">http:// sends the credentials unencrypted. Only for a local or otherwise protected ORDS.</div>
+    <div class="form-row">
+      <label for="restProxy">Proxy</label>
+      <input type="text" id="restProxy" value="{{restProxy}}" placeholder="http://proxy:8080">
+    </div>
     <div class="form-row">
       <label for="restAppIdMap">REST App ID Map</label>
       <input type="text" id="restAppIdMap" value="{{restAppIdMap}}" placeholder="1111:1111,2222:2222">
     </div>
     <div class="form-row">
+      <label for="restUsesOauth">Use OAuth</label>
+      <input type="checkbox" id="restUsesOauth" onchange="onUsesOauthChange()" {{#if restUsesOauthEnabled}}checked{{/if}}>
+    </div>
+    <div class="hint">Uncheck it when the endpoint was installed with install_no_oauth.sql: the client token is the only credential then.</div>
+    <div id="row-oauth-basic" class="form-row" {{#unless restUsesOauthEnabled}}style="display:none"{{/unless}}>
       <label for="restOauthBasicB64">OAuth Basic B64</label>
       <input type="password" id="restOauthBasicB64" value="{{restOauthBasicB64}}" placeholder="base64 client_id:client_secret">
     </div>
     <div class="form-row">
-      <label for="restUsesOauth">Use OAuth</label>
-      <input type="checkbox" id="restUsesOauth" {{#if restUsesOauthEnabled}}checked{{/if}}>
+      <label for="restClientToken">Client Token</label>
+      <input type="password" id="restClientToken" value="{{restClientToken}}" placeholder="leave empty to keep current">
     </div>
+    <div class="hint">Needed with and without OAuth: the REST_CLIENT_TOKEN value the rest_compile install script prints once in its output. An environment variable REST_CLIENT_TOKEN wins over it.</div>
   </div>
 
   <h2>Deployment Defaults</h2>
@@ -300,6 +315,10 @@
       }
     }
 
+    function onUsesOauthChange() {
+      document.getElementById('row-oauth-basic').style.display = checked('restUsesOauth') ? '' : 'none';
+    }
+
     function onChangelogChange() {
       document.getElementById('row-changelog-schema').style.display = checked('createChangelogs') ? '' : 'none';
     }
@@ -325,6 +344,9 @@
         restAppIdMap: value('restAppIdMap'),
         restOauthBasicB64: value('restOauthBasicB64'),
         restUsesOauth: checked('restUsesOauth'),
+        restClientToken: value('restClientToken'),
+        restAllowHttp: checked('restAllowHttp'),
+        restProxy: value('restProxy'),
         depotPath: value('depotPath'),
         stageBranch: value('stageBranch'),
         sqlcli: value('sqlcli'),

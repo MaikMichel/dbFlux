@@ -6,7 +6,8 @@ import { removeDBFluxConfig } from '../../../helper/ConfigurationManager';
 import { DBFluxConfigPanel } from '../../../ui/DBFluxConfigPanel';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { FakeWebviews, IFakeWebviewPanel } from '../../helpers/fakeWebview';
-import { fixtureProjects, levelAValues } from '../../helpers/fixtureProjects';
+import { startFakeRestCompile } from '../../helpers/fakeRestCompile';
+import { dbFluxRestSecrets, dbFluxRestState, fixtureProjects, levelAValues } from '../../helpers/fixtureProjects';
 import { clearTestWorkspace, fakeContext, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
 
 // Level A of Initialize / Configure Project structure (dbFlux), Show config of a dbFlux project
@@ -125,12 +126,105 @@ suite('Level A: dbFlux configuration panel', function () {
 		assert.deepStrictEqual(secrets, { [secretKey('dbFlux_REST_OAUTH_BASIC_B64')]: levelAValues.restBasicB64 });
 	});
 
+	suite('REST settings (#30)', () => {
+		// what the page of the REST fixture project sends when nothing is changed
+		const unchanged = {
+			command: 'save', connMode: 'REST', projectName: 'demo', restSqlUrl: levelAValues.restUrl, restOauthTokenUrl: levelAValues.restTokenUrl,
+			restWorkspace: 'DEMO', restAppSchema: 'DEMO', restOauthBasicB64: mask, restAppIdMap: '',
+			restUsesOauth: true, restClientToken: mask, restAllowHttp: false, restProxy: '',
+		};
+		const storedProxy = 'http://user:proxy-secret@proxy.example:3128';
+		const stored = (context: { workspaceState: { get(key: string): unknown } }) => ['USES_OAUTH', 'ALLOW_HTTP', 'PROXY'].map(k => context.workspaceState.get(`dbFlux_REST_${k}`));
+
+		test('a project without the new settings shows OAuth checked, http unchecked and no client token', async () => {
+			const { panel } = await openPanel(dbFluxRestState);
+			const html = panel.html();
+
+			assert.match(html, /id="restUsesOauth"[^>]*checked/);
+			assert.doesNotMatch(html, /id="restAllowHttp"[^>]*checked/);
+			assert.ok(html.includes('id="restClientToken" value=""') && html.includes('id="restProxy" value=""'));
+		});
+
+		test('Save stores the mode, the http permission and the proxy, the client token only as secret', async () => {
+			const { context, panel, secrets } = await openPanel();
+			await panel.send({ ...unchanged, restUsesOauth: false, restOauthBasicB64: '', restOauthTokenUrl: '', restClientToken: ' new-token ', restAllowHttp: true, restProxy: storedProxy });
+
+			assert.deepStrictEqual(stored(context), ['FALSE', 'TRUE', storedProxy]);
+			assert.deepStrictEqual(secrets, { [secretKey('dbFlux_REST_CLIENT_TOKEN')]: 'new-token' });
+			assert.ok(!context.workspaceState.keys().some(k => context.workspaceState.get(k) === 'new-token'));
+		});
+
+		test('the secrets are only shown masked, and Save keeps them', async () => {
+			const state = { ...dbFluxRestState, dbFlux_REST_USES_OAUTH: 'TRUE', dbFlux_REST_ALLOW_HTTP: 'TRUE', dbFlux_REST_PROXY: storedProxy };
+			const { context, panel, secrets } = await openPanel(state, dbFluxRestSecrets(testWorkspaceRoot()));
+			const html = panel.html();
+			assert.ok(html.includes(`id="restClientToken" value="${mask}"`));
+			assert.ok(html.includes(`id="restProxy" value="http://user:${mask}@proxy.example:3128"`));
+			for (const secret of [levelAValues.restClientToken, levelAValues.restBasicB64, 'proxy-secret']) {
+				assert.ok(!html.includes(secret), secret);
+			}
+
+			await panel.send({ ...unchanged, restAllowHttp: true, restProxy: `http://user:${mask}@proxy.example:3128` });
+			assert.deepStrictEqual(stored(context), ['TRUE', 'TRUE', storedProxy]);
+			assert.deepStrictEqual(secrets, dbFluxRestSecrets(testWorkspaceRoot()));
+
+			await panel.send({ ...unchanged, restClientToken: '' });
+			assert.deepStrictEqual(stored(context), ['TRUE', 'FALSE', '']);
+			assert.deepStrictEqual(secrets, dbFluxRestSecrets(testWorkspaceRoot()));
+		});
+
+		test('Test Connection uses the values of the page and reports no secret', async () => {
+			const server = await startFakeRestCompile({ basicB64: levelAValues.restBasicB64 });
+			try {
+				const { panel } = await openPanel(dbFluxRestState, dbFluxRestSecrets(testWorkspaceRoot()));
+				await panel.send({ ...unchanged, command: 'testConnection', restSqlUrl: server.sqlUrl, restOauthTokenUrl: server.tokenUrl, restAllowHttp: true });
+
+				const [result] = panel.posted as { type: string, success: boolean, message: string }[];
+				assert.deepStrictEqual([result.type, result.success], ['connectionResult', true], result.message);
+				assert.ok(!result.message.includes(levelAValues.restClientToken));
+			} finally {
+				await server.close();
+			}
+		});
+
+		test('Test Connection uses the URLs of the page, as Save does: an emptied URL is not replaced by the stored one', async () => {
+			const server = await startFakeRestCompile({ basicB64: levelAValues.restBasicB64 });
+			try {
+				const { panel } = await openPanel({ ...dbFluxRestState, dbFlux_REST_SQL_URL: server.sqlUrl, dbFlux_REST_OAUTH_TOKEN_URL: server.tokenUrl }, dbFluxRestSecrets(testWorkspaceRoot()));
+				await panel.send({ ...unchanged, command: 'testConnection', restSqlUrl: server.sqlUrl, restOauthTokenUrl: '', restAllowHttp: true });
+				await panel.send({ ...unchanged, command: 'testConnection', restSqlUrl: '', restOauthTokenUrl: server.tokenUrl, restAllowHttp: true });
+
+				assert.deepStrictEqual((panel.posted as { success: boolean, message: string }[]).map(r => [r.success, r.message]), [
+					[false, 'REST API check failed: REST_OAUTH_TOKEN_URL is missing'],
+					[false, 'REST API check failed: REST_SQL_URL is missing'],
+				]);
+			} finally {
+				await server.close();
+			}
+		});
+
+		test('Test Connection against an api_level 3 server fails with the upgrade message', async () => {
+			const server = await startFakeRestCompile({ apiLevel: 3 });
+			try {
+				const { panel } = await openPanel(dbFluxRestState, dbFluxRestSecrets(testWorkspaceRoot()));
+				await panel.send({ ...unchanged, command: 'testConnection', restSqlUrl: server.sqlUrl, restOauthTokenUrl: server.tokenUrl, restAllowHttp: true });
+
+				const [result] = panel.posted as { success: boolean, message: string }[];
+				assert.strictEqual(result.success, false);
+				assert.match(result.message, /needs api_level 4 or higher/);
+			} finally {
+				await server.close();
+			}
+		});
+	});
+
 	suite('Remove dbFlux configuration', () => {
 		// the SINGLE fixture project (REST is always SINGLE) with the REST settings
 		const restState = {
 			...fixtureProjects.SINGLE.dbFluxState, dbFlux_CONN_MODE: 'REST',
 			dbFlux_REST_SQL_URL: levelAValues.restUrl, dbFlux_REST_OAUTH_TOKEN_URL: levelAValues.restTokenUrl,
 			dbFlux_REST_WORKSPACE: 'DEMO', dbFlux_REST_APP_SCHEMA: 'DEMO', dbFlux_REST_APP_ID_MAP: '100:200',
+			dbFlux_REST_USES_OAUTH: 'TRUE', dbFlux_REST_ALLOW_HTTP: 'FALSE', dbFlux_REST_PROXY: '',
 		};
 
 		async function remove(state: Record<string, unknown>, secrets: Record<string, string>) {
@@ -167,9 +261,9 @@ suite('Level A: dbFlux configuration panel', function () {
 			assert.deepStrictEqual(driver.run.commands, ['dbFlux.reloadExtension']);
 		});
 
-		test('"Yes" removes the REST settings and the OAuth client secret', async () => {
+		test('"Yes" removes the REST settings, the OAuth client and the client token', async () => {
 			answers['Do you realy want to remove'] = 'Yes';
-			const secrets = { [secretKey('dbFlux_REST_OAUTH_BASIC_B64')]: levelAValues.restBasicB64 };
+			const secrets = dbFluxRestSecrets(testWorkspaceRoot());
 			const context = await remove(restState, secrets);
 			await waitUntil(() => driver.run.commands.length > 0, () => 'no reload');
 

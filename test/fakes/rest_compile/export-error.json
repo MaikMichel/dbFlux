@@ -1,8 +1,11 @@
 {
   "success": false,
   "error": true,
-  "code": -20001,
-  "message": "ORA-20001: Application 100 not found",
-  "stackTrace": ["ORA-06512: at \"DEMO.REST_COMPILE\", line 1200"],
-  "timestamp": "2026-12-22T10:00:00.000Z"
+  "code": 100,
+  "message": "ORA-01403: no data found",
+  "stackTrace": [
+    "ORA-06512: at \"DEMO.REST_COMPILE\", line 2153"
+  ],
+  "timestamp": "2026-12-25T16:09:04.744083Z",
+  "log_results": []
 }

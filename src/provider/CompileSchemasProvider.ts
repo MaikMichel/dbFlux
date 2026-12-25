@@ -3,6 +3,7 @@ import * as vscode from "vscode";
 import * as path from "path";
 
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, refuseDoubleQuotePassword } from "./AbstractBashTaskProvider";
+import { enableWarningsSetting } from "../helper/PlsqlWarnings";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { CompileTaskStore } from "../stores/CompileTaskStore";
 import { getPassword } from "../helper/utilities";
@@ -108,13 +109,10 @@ export class CompileSchemasProvider extends AbstractBashTaskProvider implements 
         runner.executableCli      = ConfigurationManager.getCliToUseForCompilation();
         runner.sqlCompileOption   = compileOption;
 
+        runner.enableWarnings     = enableWarningsSetting(projectInfos);
         if (ConfigurationManager.getShowWarningMessages()) {
-          const excluding = ConfigurationManager.getWarningsToExclude().join(", ");
-          runner.enableWarnings = `ALTER SESSION SET PLSQL_WARNINGS = 'ENABLE:ALL', 'DISABLE:(${excluding})';`;
           runner.sqlWarningString = 'WARNING';
-          runner.sqlWarningExcList = excluding;
-        } else {
-          runner.enableWarnings = "";
+          runner.sqlWarningExcList = ConfigurationManager.getWarningsToExclude().join(", ");
         }
 
       }

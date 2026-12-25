@@ -8,7 +8,7 @@ import { fakesDir } from './paths';
 
 // Level B: a stand-in for rest_compile (Node HTTP server, one per test), written from the
 // "Client contract" section of dbFlow's scripts/setup/rest_compile/readme.md (api_level 4).
-// Every answer comes from a JSON fixture in test/fakes/rest_compile/, unless a test overrides it.
+// Every answer comes from a fixture in test/fakes/rest_compile/, unless a test overrides it.
 // Level C, against a real rest_compile, proves the fixtures still match.
 
 export const fixtureDir = path.join(fakesDir, 'rest_compile');
@@ -38,6 +38,7 @@ export interface IFakeResponse {
 	contentType?: string;
 	fixture?: string;          // file name in test/fakes/rest_compile/
 	body?: string | Buffer | object;
+	headers?: Record<string, string>;
 }
 
 export interface IFakeRestCompileOptions {
@@ -46,7 +47,7 @@ export interface IFakeRestCompileOptions {
 	oauth?: boolean;           // default true: token endpoint, and every request needs the Bearer token
 	basicB64?: string;         // expected REST_OAUTH_BASIC_B64 of the token request; undefined accepts any
 	// the client token every request must send in x-dbflow-token. A real installation always checks it;
-	// undefined turns the check off, because dbFlux doesn't send one yet (#30)
+	// undefined turns the check off
 	clientToken?: string;
 	schema?: string;           // owner of rest_compile, default "DEMO" (impapp target check)
 	workspace?: string;        // its APEX workspace, default "DEMO" (the workspace dbFlow creates for project demo)
@@ -83,10 +84,15 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 	const workspace = options.workspace ?? 'DEMO';
 	const requests: IRecordedRequest[] = [];
 
-	const send = (res: http.ServerResponse, answer: IFakeResponse) => {
+	const send = (res: http.ServerResponse, answer: IFakeResponse, userAgent = '') => {
 		let body: string | Buffer;
 		let contentType = answer.contentType;
-		if (answer.fixture) {
+		if (answer.fixture?.startsWith('ords-')) {
+			// ORDS answers its own errors as a page when the user-agent is a browser's
+			const page = userAgent.startsWith('Mozilla/');
+			body = fs.readFileSync(path.join(fixtureDir, page ? answer.fixture.replace(/\.json$/, '.html') : answer.fixture));
+			contentType = contentType ?? (page ? 'text/html' : 'application/problem+json');
+		} else if (answer.fixture) {
 			body = fs.readFileSync(path.join(fixtureDir, answer.fixture));
 			contentType = contentType ?? 'application/json';
 		} else if (Buffer.isBuffer(answer.body) || typeof answer.body === 'string') {
@@ -95,7 +101,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 			body = JSON.stringify(answer.body ?? {});
 			contentType = contentType ?? 'application/json';
 		}
-		res.writeHead(answer.status ?? 200, { 'Content-Type': contentType ?? 'text/plain' });
+		res.writeHead(answer.status ?? 200, { 'Content-Type': contentType ?? 'text/plain', ...answer.headers });
 		res.end(body);
 	};
 
@@ -148,7 +154,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 		if (endpoint === 'compileschema') {
 			const warnings = param('enable-warnings');
 			if (warnings !== undefined && warnings.trim() !== '' && !enableWarningsPattern.test(warnings)) {
-				return rejected(400, 'enable-warnings must be a list of (ENABLE|DISABLE|ERROR):(ALL|SEVERE|PERFORMANCE|INFORMATIONAL|<number>|(<number>,...)) entries');
+				return rejected(400, readFixture('rejected-400.json').message);
 			}
 		}
 
@@ -186,7 +192,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 					arrived[name] = value;
 				}
 			}
-			send(res, handle(route, endpoint, method, arrived));
+			send(res, handle(route, endpoint, method, arrived), req.headers['user-agent']);
 		});
 	});
 

@@ -153,10 +153,10 @@ export async function rmDBFluxConfig(context:ExtensionContext) {
   LoggingService.logInfo("Removing Configuration", true);
 
   // every key of the configuration (connection, project and schema modes, REST settings, the markers
-  // of the schema passwords) and every secret: the app password, the OAuth client and the schema passwords
+  // of the schema passwords) and every secret: the app password, the OAuth client, the REST client token and the schema passwords
   const prefix = getWorkspaceRootPath() + "|";
   const keys = context.workspaceState.keys().filter(key => key.startsWith("dbFlux_"));
-  const secrets = ["dbFlux_DB_APP_PWD", "dbFlux_REST_OAUTH_BASIC_B64", ...keys.filter(key => key.endsWith("_PWD"))];
+  const secrets = ["dbFlux_DB_APP_PWD", "dbFlux_REST_OAUTH_BASIC_B64", "dbFlux_REST_CLIENT_TOKEN", ...keys.filter(key => key.endsWith("_PWD"))];
   for (const key of keys) {
     await context.workspaceState.update(key, undefined);
   }

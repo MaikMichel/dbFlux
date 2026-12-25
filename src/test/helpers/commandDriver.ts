@@ -34,7 +34,7 @@ export function stubMessages(answer?: (message: string, items: string[]) => stri
 	};
 	const answerOf = (message: string, items: unknown[]) => answer && items.length > 0
 		? answer(message, items.filter((i): i is string => typeof i === 'string')) : undefined;
-	window.showErrorMessage = async (message: string) => { messages.errors.push(message); return undefined; };
+	window.showErrorMessage = async (message: string, ...items: unknown[]) => { messages.errors.push(message); return answerOf(message, items); };
 	window.showWarningMessage = async (message: string, ...items: unknown[]) => { messages.warnings.push(message); return answerOf(message, items); };
 	window.showInformationMessage = async (message: string, ...items: unknown[]) => { messages.infos.push(message); return answerOf(message, items); };
 	return messages;
@@ -57,7 +57,7 @@ export interface ICommandStubs {
 	taskProvider?: (context: vscode.ExtensionContext) => vscode.TaskProvider;
 	// the SQL clients the which checks find (default: sql and sqlplus); with any other list PATH holds only these
 	clisOnPath?: string[];
-	// the answer to an information or warning message with items (default: none, like closing it)
+	// the answer to a message with items (default: none, like closing it)
 	messageAnswer?: (message: string, items: string[]) => string | undefined;
 	// commands that are only recorded, never executed (e.g. dbFlux.reloadExtension, workbench.action.reloadWindow)
 	skipCommands?: string[];

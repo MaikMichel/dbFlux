@@ -7,6 +7,8 @@ import { MultiStepInput } from "./InputFlowAction";
 import * as path from "path";
 import * as dotenv from "dotenv";
 import { readEnvFile } from "../helper/EnvFile";
+import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from "../helper/RestSettings";
+import { resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
 
 
 export async function initializeDBFlowProjectWizard() : Promise<State> {
@@ -38,9 +40,18 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
     state.restWorkspace = applyEnv.parsed?.REST_WORKSPACE || "";
     state.restAppSchema = applyEnv.parsed?.REST_APP_SCHEMA || "";
     state.restAppIdMap  = applyEnv.parsed?.REST_APP_ID_MAP || "";
+    state.restUsesOauth = restUsesOauth(applyEnv.parsed?.REST_USES_OAUTH) ? "TRUE" : "FALSE";
 
+
+    const urls = { restSqlUrl: applyEnv.parsed?.REST_SQL_URL || "", restOauthTokenUrl: applyEnv.parsed?.REST_OAUTH_TOKEN_URL || "" };
+    state.restUrlPrefix = splitRestUrls(urls).prefix;
+    const shown = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
 
     await MultiStepInput.run(input => inputProjectName(input, state));
+
+    if (state.connMode === "REST") {
+      Object.assign(state, resolveRestUrls(urls, shown, { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace }, state.restUsesOauth === "TRUE"));
+    }
 
     return state as State;
   }
@@ -75,7 +86,7 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
     }).then(value => value.label);
 
     if (state.connMode === "REST") {
-      state.totalSteps = 11;
+      state.totalSteps = 13;
       commands.executeCommand('dbFlux.showRESTCompileGuide');
       return (input: MultiStepInput) => inputRestWorkspace(input, state);
     }
@@ -133,17 +144,49 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
       validate:     validateValueNotRequiered,
       shouldResume: shouldResume
     });
+    return (input: MultiStepInput) => pickRestCredentials(input, state);
+  }
+
+  async function pickRestCredentials(input: MultiStepInput, state: Partial<State>) {
+    state.restUsesOauth = await input.showQuickPick({
+      title:         state.title!,
+      step:          7,
+      totalSteps:    state.totalSteps!,
+      placeholder:   'Pick the credentials the REST endpoint was installed with',
+      items:         REST_CREDENTIALS,
+      activeItem:    REST_CREDENTIALS.find(c => c.usesOauth === state.restUsesOauth),
+      shouldResume:  shouldResume,
+      canSelectMany: false
+    }).then(value => (value as RestCredentials).usesOauth);
+
+    if (state.restUsesOauth === "FALSE") {
+      return (input: MultiStepInput) => inputRestClientToken(input, state);
+    }
     return (input: MultiStepInput) => inputRestOauthBasicB64(input, state);
   }
 
   async function inputRestOauthBasicB64(input: MultiStepInput, state: Partial<State>) {
     state.restOauthBasicB64 = await input.showInputBox({
       title:        state.title!,
-      step:         7,
+      step:         8,
       totalSteps:   state.totalSteps!,
       value:        state.restOauthBasicB64 || '',
       prompt:       'Enter REST OAuth Basic B64 value (base64-encoded client_id:client_secret) - ',
       validate:     validateValueIsRequiered,
+      shouldResume: shouldResume,
+      password:     true
+    });
+    return (input: MultiStepInput) => inputRestClientToken(input, state);
+  }
+
+  async function inputRestClientToken(input: MultiStepInput, state: Partial<State>) {
+    state.restClientToken = await input.showInputBox({
+      title:        state.title!,
+      step:         9,
+      totalSteps:   state.totalSteps!,
+      value:        state.restClientToken || '',
+      prompt:       'Enter the client token: the REST_CLIENT_TOKEN value of the install output [leave blank to keep the stored one] - ',
+      validate:     validateValueNotRequiered,
       shouldResume: shouldResume,
       password:     true
     });
@@ -305,7 +348,7 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
     const isRest = state.connMode === "REST";
     state.depotPath = await input.showInputBox({
       title:        state.title!,
-      step:         isRest ? 8 : 11,
+      step:         isRest ? 10 : 11,
       totalSteps:   state.totalSteps!,
       value:        state.depotPath || '_depot',
       prompt:       'Enter path to depot - ',
@@ -320,7 +363,7 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
     const isRest = state.connMode === "REST";
     state.stageBranch = await input.showInputBox({
       title:        state.title!,
-      step:         isRest ? 9 : 12,
+      step:         isRest ? 11 : 12,
       totalSteps:   state.totalSteps!,
       value:        state.stageBranch || 'develop',
       prompt:       'Enter stage of this configuration mapped to branch (develop, test, master) - ',
@@ -357,7 +400,7 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
 
     state.sqlcli = await input.showQuickPick({
       title:          state.title!,
-      step:           isRest ? 10 : 14,
+      step:           isRest ? 12 : 14,
       totalSteps:     state.totalSteps!,
       items:          answers,
       activeItem:     answers[1],
@@ -404,7 +447,7 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
     const isRest = state.connMode === "REST";
     state.logtopath = await input.showInputBox({
       title:        state.title!,
-      step:         isRest ? 11 : 17,
+      step:         isRest ? 13 : 17,
       totalSteps:   state.totalSteps!,
       value:        state.logtopath || '_logs',
       prompt:       `Enter path to place logfiles into after installation - `,

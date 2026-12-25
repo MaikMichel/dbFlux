@@ -3,12 +3,12 @@ import * as Handlebars from "handlebars";
 import * as path from "path";
 import * as dotenv from "dotenv";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window, workspace } from "vscode";
-import { decodePassword, encodedPasswordAssignmentValue, readEnvFile as readBashEnvFile } from "../helper/EnvFile";
+import { decodePassword, encodedPasswordAssignmentValue, enteredAssignmentValue, envAssignmentValue, expressionAssignmentValue, expressionText, readEnvFile as readBashEnvFile, toExpression } from "../helper/EnvFile";
+import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
+import { IRestUrlInputs, resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { refreshActiveProjectInfos, resolveProjectMode } from "../provider/AbstractBashTaskProvider";
 import type { State } from "../provider/GenerateDBFlowProjectProvider";
-
-const PWD_MASK = "••••••••";
 
 type DBFlowEnv = Record<string, string>;
 type InitializeCallback = (state: State) => Promise<void>;
@@ -21,7 +21,7 @@ export function mergeEnvFile(rendered: string, existing: string | undefined, man
     return rendered;
   }
 
-  const keyOf = (line: string) => /^\s*([A-Za-z_][A-Za-z0-9_]*)=/.exec(line)?.[1];
+  const keyOf = (line: string) => /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/.exec(line)?.[1];
   const oldLines = existing.split(/\r?\n/);
   const lines = rendered.split("\n");
   const renderedKeys = new Set(lines.map(keyOf).filter((k): k is string => !!k));
@@ -71,6 +71,9 @@ export class DBFlowConfigPanel {
   private readonly panel: WebviewPanel;
   // apply.env values that refer to a variable, as written: shown and saved as they are
   private applyReferences: Record<string, string> = {};
+  // prefix and workspace as the page shows them, or as the last save in REST mode took them over:
+  // the REST URLs are rebuilt only when the user changes one of them
+  private shownRestInputs: IRestUrlInputs = { restUrlPrefix: "", restWorkspace: "" };
 
   static createOrShow(context: ExtensionContext, onInitialize: InitializeCallback): void {
     if (DBFlowConfigPanel.currentPanel) {
@@ -106,6 +109,7 @@ export class DBFlowConfigPanel {
 
   private async getHtml(_webview: Webview): Promise<string> {
     const state = this.readState();
+    this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
     const ctx = {
       ...state,
       generateModeIsGenerate: state.generateMode === "generate",
@@ -124,6 +128,9 @@ export class DBFlowConfigPanel {
       dbAdminPwd: state.dbAdminPwd ? PWD_MASK : "",
       dbAppPwd: state.dbAppPwd ? PWD_MASK : "",
       restOauthBasicB64: state.restOauthBasicB64 ? PWD_MASK : "",
+      restClientToken: state.restClientToken ? PWD_MASK : "",
+      restAllowHttpEnabled: state.restAllowHttp === "TRUE",
+      restProxy: this.shownProxy(state.restProxy),
       buildEnvExists: fs.existsSync(this.buildEnvPath()),
       isExistingDBFlowProject: this.isExistingDBFlowProject(),
     };
@@ -149,6 +156,9 @@ export class DBFlowConfigPanel {
     }
 
     this.writeEnvFiles(state, previous);
+    if (state.connMode === "REST") {
+      this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
+    }
     this.panel.webview.postMessage({ type: "saveResult", success: true, message: "dbFlow configuration saved." });
 
     if (msg.command === "saveAndInitialize" && state.applyOnly !== "YES") {
@@ -212,12 +222,17 @@ export class DBFlowConfigPanel {
       applyOnly: "NO",
       restWorkspace,
       restAppSchema: apply.REST_APP_SCHEMA || build.APP_SCHEMA || projectName,
-      restUrlPrefix: this.resolveRestUrlPrefix(restSqlUrl, restOauthTokenUrl, restWorkspace),
+      restUrlPrefix: splitRestUrls({ restSqlUrl, restOauthTokenUrl }).prefix,
       restSqlUrl,
       restOauthTokenUrl,
       restAppIdMap: apply.REST_APP_ID_MAP || "",
       restOauthBasicB64: apply.REST_OAUTH_BASIC_B64 || "",
-      restUsesOauth: (apply.REST_USES_OAUTH || "TRUE").toUpperCase() === "FALSE" ? "FALSE" : "TRUE",
+      // the value behind a reference: a checkbox cannot show the reference itself
+      restUsesOauth: restUsesOauth(applyFile.values.REST_USES_OAUTH) ? "TRUE" : "FALSE",
+      restClientToken: apply.REST_CLIENT_TOKEN || "",
+      restAllowHttp: restAllowsHttp(applyFile.values.REST_ALLOW_HTTP) ? "TRUE" : "FALSE",
+      // an expression (see EnvFile), so a part of it can change while its variables stay
+      restProxy: applyFile.expressions.REST_PROXY || "",
     };
   }
 
@@ -225,10 +240,15 @@ export class DBFlowConfigPanel {
     const projectName = (msg.projectName || previous.projectName || workspace.name || "myproject").trim();
     const connMode = this.normalizeConnMode(msg.connMode || previous.connMode);
     const projectType = connMode === "REST" ? "SINGLE" : this.normalizeProjectMode(msg.projectType || previous.projectType);
-    const restUrlPrefix = this.trimTrailingSlash(msg.restUrlPrefix || previous.restUrlPrefix || "");
-    const restWorkspace = (msg.restWorkspace || previous.restWorkspace || projectName).trim();
-    const restSqlUrl = restUrlPrefix ? `${restUrlPrefix}/${restWorkspace}/dbflow/deploy` : (msg.restSqlUrl || previous.restSqlUrl || "");
-    const restOauthTokenUrl = restUrlPrefix ? `${restUrlPrefix}/oauth/token` : (msg.restOauthTokenUrl || previous.restOauthTokenUrl || "");
+    // an emptied field is unchanged
+    const shown = this.shownRestInputs;
+    const restUrlPrefix = (msg.restUrlPrefix || shown.restUrlPrefix).trim();
+    const restWorkspace = (msg.restWorkspace || shown.restWorkspace || projectName).trim();
+    const restUsesOauthValue = this.checkedOrPrevious(msg.restUsesOauth, previous.restUsesOauth);
+    // SQLNET hides the fields and keeps the URLs of the file
+    const { restSqlUrl, restOauthTokenUrl } = connMode === "REST"
+      ? resolveRestUrls(previous, shown, { restUrlPrefix, restWorkspace }, restUsesOauthValue === "TRUE")
+      : previous;
     const generateMode = msg.generateMode || "generate";
 
     return {
@@ -263,7 +283,11 @@ export class DBFlowConfigPanel {
       restOauthTokenUrl,
       restAppIdMap: msg.restAppIdMap || "",
       restOauthBasicB64: this.unmaskPassword(msg.restOauthBasicB64, previous.restOauthBasicB64),
-      restUsesOauth: msg.restUsesOauth ? "TRUE" : "FALSE",
+      restUsesOauth: restUsesOauthValue,
+      // only a newly entered token: the stored one stays in apply.env as it is written there
+      restClientToken: connMode === "REST" && msg.restClientToken !== PWD_MASK ? (msg.restClientToken ?? "").trim() : "",
+      restAllowHttp: this.checkedOrPrevious(msg.restAllowHttp, previous.restAllowHttp),
+      restProxy: this.enteredProxy(msg.restProxy, previous.restProxy),
     };
   }
 
@@ -286,8 +310,17 @@ export class DBFlowConfigPanel {
     if (state.connMode === "SQLNET" && (!state.dbConnection || !state.dbAppUser || !state.dbAdminUser)) {
       return "SQLNET mode requires DB connection, deployment user, and admin user.";
     }
-    if (state.connMode === "REST" && (!state.restSqlUrl || !state.restOauthTokenUrl || !state.restWorkspace || !state.restAppSchema || !state.restOauthBasicB64)) {
+    if (state.connMode === "REST" && (!state.restSqlUrl || !state.restWorkspace || !state.restAppSchema)) {
+      return state.restUsesOauth === "TRUE"
+        ? "REST mode requires REST URLs, workspace, app schema, and OAuth Basic B64."
+        : "REST mode requires REST URL, workspace, and app schema.";
+    }
+    if (state.connMode === "REST" && state.restUsesOauth === "TRUE"
+        && (!state.restOauthTokenUrl || !environmentWins("REST_OAUTH_BASIC_B64", state.restOauthBasicB64))) {
       return "REST mode requires REST URLs, workspace, app schema, and OAuth Basic B64.";
+    }
+    if (/[\r\n]/.test(state.restClientToken + state.restProxy)) {
+      return "The client token and the proxy must not contain a line break.";
     }
     if (shouldInitialize && state.applyOnly === "YES") {
       return "Apply.env only mode can only be saved, not initialized.";
@@ -302,6 +335,16 @@ export class DBFlowConfigPanel {
 
   private writeEnvFiles(state: State, previous: State): void {
     const flex = state.projectType === "FLEX";
+    // the user may maintain these by hand (quoting, references, comments): only a change in the panel rewrites the line
+    const restChanged: Record<string, boolean> = {
+      REST_SQL_URL:         state.restSqlUrl !== previous.restSqlUrl,
+      REST_OAUTH_TOKEN_URL: state.restOauthTokenUrl !== previous.restOauthTokenUrl,
+      REST_USES_OAUTH:   state.restUsesOauth !== previous.restUsesOauth,
+      REST_CLIENT_TOKEN: state.restClientToken !== "",
+      REST_ALLOW_HTTP:   state.restAllowHttp !== previous.restAllowHttp,
+      REST_PROXY:        state.restProxy !== previous.restProxy,
+    };
+    const restKeys = (changed: boolean) => Object.keys(restChanged).filter(key => (state.connMode === "REST" && restChanged[key]) === changed);
     if (state.applyOnly !== "YES") {
       const { managed: buildManaged, preserved: buildPreserved } = buildEnvKeys(flex);
       fs.writeFileSync(this.buildEnvPath(), mergeEnvFile(
@@ -314,11 +357,11 @@ export class DBFlowConfigPanel {
     fs.writeFileSync(this.applyEnvPath(), mergeEnvFile(
       this.renderApplyEnv(state, previous),
       this.readFileIfExists(this.applyEnvPath()),
-      ["CONN_MODE", "REST_SQL_URL", "REST_APP_SCHEMA", "REST_WORKSPACE", "REST_APP_ID_MAP", "REST_OAUTH_TOKEN_URL", "REST_OAUTH_BASIC_B64", "REST_USES_OAUTH",
+      ["CONN_MODE", "REST_APP_SCHEMA", "REST_WORKSPACE", "REST_APP_ID_MAP", "REST_OAUTH_BASIC_B64", ...restKeys(true),
        "DB_TNS", "DB_APP_USER", "DB_APP_PWD", "DB_ADMIN_USER", "DB_ADMIN_PWD", "DEPOT_PATH", "STAGE", "SQLCLI", "CLEAR_SCHEMA_ON_INIT", "LOG_PATH",
        // never in a dbFlow release, replaced by CLEAR_SCHEMA_ON_INIT: dropped on save
        "DO_NOT_CLEAR_SCHEMA_ON_INIT"],
-      ["APP_OFFSET", "TEAMS_WEBHOOK_URL", "REST_PROXY", "REST_CLIENT_TOKEN", "VAR_LIST"]
+      ["APP_OFFSET", "TEAMS_WEBHOOK_URL", ...restKeys(false), "VAR_LIST"]
     ));
   }
 
@@ -403,34 +446,39 @@ export class DBFlowConfigPanel {
     if (state.connMode === "REST") {
       lines.push(
         "# REST Connection",
-        `REST_SQL_URL=${state.restSqlUrl}`,
-        `REST_APP_SCHEMA=${state.restAppSchema}`,
-        `REST_WORKSPACE=${state.restWorkspace}`,
+        `REST_SQL_URL=${enteredAssignmentValue(state.restSqlUrl)}`,
+        `REST_APP_SCHEMA=${enteredAssignmentValue(state.restAppSchema)}`,
+        `REST_WORKSPACE=${enteredAssignmentValue(state.restWorkspace)}`,
       );
       if (state.restAppIdMap) {
-        lines.push(`REST_APP_ID_MAP="${state.restAppIdMap}"`);
+        // a map with a variable is shown as written, with its quotes
+        const quoted = /["'\\]/.test(state.restAppIdMap) ? enteredAssignmentValue(state.restAppIdMap) : `"${state.restAppIdMap}"`;
+        lines.push(`REST_APP_ID_MAP=${quoted}`);
       } else {
         lines.push("# REST_APP_ID_MAP=\"1111:1111,2222:2222\"");
       }
       lines.push(
-        `REST_OAUTH_TOKEN_URL=${state.restOauthTokenUrl}`,
-        `REST_OAUTH_BASIC_B64=${this.preserveValue(state.restOauthBasicB64, previous.restOauthBasicB64)}`,
+        `REST_OAUTH_TOKEN_URL=${enteredAssignmentValue(state.restOauthTokenUrl)}`,
+        `REST_OAUTH_BASIC_B64=${enteredAssignmentValue(this.preserveValue(state.restOauthBasicB64, previous.restOauthBasicB64))}`,
         `REST_USES_OAUTH=${state.restUsesOauth}`,
-        "REST_PROXY=",
-        "# REST_CLIENT_TOKEN=  # set to the value printed by rest_compile_api_client.sql",
+        state.restAllowHttp === "TRUE" ? "REST_ALLOW_HTTP=TRUE" : "# REST_ALLOW_HTTP=TRUE  # allows http:// URLs, which send the credentials unencrypted",
+        `REST_PROXY=${expressionAssignmentValue(state.restProxy)}`,
+        state.restClientToken
+          ? `REST_CLIENT_TOKEN=${envAssignmentValue(state.restClientToken)}`
+          : "# REST_CLIENT_TOKEN=  # set to the value the rest_compile install script prints once in its output (exec rest_compile.rotate_client_token for a new one)",
         "",
       );
     } else {
       lines.push(
         "# DB Connection",
-        `DB_TNS=${state.dbConnection}`,
+        `DB_TNS=${enteredAssignmentValue(state.dbConnection)}`,
         "",
         "# Deployment User",
-        `DB_APP_USER=${state.dbAppUser}`,
+        `DB_APP_USER=${enteredAssignmentValue(state.dbAppUser)}`,
         `DB_APP_PWD=${this.encodePasswordValue("DB_APP_PWD", state.dbAppPwd, previous.dbAppPwd)}`,
         "",
         "# SYS/ADMIN Pass",
-        `DB_ADMIN_USER=${state.dbAdminUser}`,
+        `DB_ADMIN_USER=${enteredAssignmentValue(state.dbAdminUser)}`,
         `DB_ADMIN_PWD=${this.encodePasswordValue("DB_ADMIN_PWD", state.dbAdminPwd, previous.dbAdminPwd)}`,
         "",
       );
@@ -438,18 +486,18 @@ export class DBFlowConfigPanel {
 
     lines.push(
       "# Path to Depot",
-      `DEPOT_PATH=${state.depotPath}`,
+      `DEPOT_PATH=${enteredAssignmentValue(state.depotPath)}`,
       "",
       "# Stage mapped to source branch ( develop test master )",
       "# this is used to get artifacts from depot_path",
-      `STAGE=${state.stageBranch}`,
+      `STAGE=${enteredAssignmentValue(state.stageBranch)}`,
       "",
       "",
       "# ADD this to original APP-NUM",
       "APP_OFFSET=0",
       "",
       "# Scripts are executed with",
-      `SQLCLI=${state.sqlcli}`,
+      `SQLCLI=${enteredAssignmentValue(state.sqlcli)}`,
       "",
       "# On init deployments clear target schema(s) only when explicitly enabled",
       `CLEAR_SCHEMA_ON_INIT=${state.clearSchemaOnInit}`,
@@ -458,7 +506,7 @@ export class DBFlowConfigPanel {
       "TEAMS_WEBHOOK_URL=",
       "",
       "# Path to pace logs and artifacts into after installation",
-      `LOG_PATH=${state.logtopath}`,
+      `LOG_PATH=${enteredAssignmentValue(state.logtopath)}`,
       "",
       "# List of Environment Vars to inject into global hooks, separated by colons",
       "# VAR_LIST=\"LOG_PATH:STAGE:DEPOT_PATH\"",
@@ -516,23 +564,13 @@ export class DBFlowConfigPanel {
     return projectType === "SINGLE" ? projectName : `${projectName}_app`;
   }
 
-  private resolveRestUrlPrefix(restSqlUrl: string, restOauthTokenUrl: string, restWorkspace: string): string {
-    const sqlSuffix = `/${restWorkspace}/dbflow/deploy`;
-    if (restSqlUrl && restWorkspace && restSqlUrl.endsWith(sqlSuffix)) {
-      return restSqlUrl.substring(0, restSqlUrl.length - sqlSuffix.length);
-    }
-    if (restOauthTokenUrl && restOauthTokenUrl.endsWith("/oauth/token")) {
-      return restOauthTokenUrl.substring(0, restOauthTokenUrl.length - "/oauth/token".length);
-    }
-    return "";
-  }
-
-  private trimTrailingSlash(value: string): string {
-    return value.replace(/\/+$/, "");
-  }
-
   private isValidName(value: string): boolean {
     return /^[a-zA-Z][a-zA-Z0-9_]*$/.test(value) && value.length >= 3;
+  }
+
+  // a checkbox the page did not send is unchanged
+  private checkedOrPrevious(checked: boolean | undefined, previous: string): string {
+    return checked === undefined ? previous : (checked ? "TRUE" : "FALSE");
   }
 
   private unmaskPassword(value: string, previous: string): string {
@@ -540,6 +578,19 @@ export class DBFlowConfigPanel {
       return previous || "";
     }
     return value;
+  }
+
+  // the proxy as the page shows it: variables as ${NAME}, the password, or the variable it comes from, masked
+  private shownProxy(expression: string): string {
+    return expressionText(maskProxyPassword(expression));
+  }
+
+  // the expression of the proxy the page sent back; the masked password is the stored one, its variables included
+  private enteredProxy(entered: string | undefined, previous: string): string {
+    if (entered === undefined || entered.trim() === this.shownProxy(previous)) {
+      return previous;
+    }
+    return unmaskProxyPassword(toExpression(entered.trim()), previous);
   }
 
   private preserveValue(value: string, previous: string): string {

@@ -22,30 +22,22 @@ printf "${CLR_LBLUE}File:${NC}          ${WHITE}${DBFLOW_EXP_FNAME}${NC}\n"
 printf "${CLR_LBLUE}Extension:${NC}     ${WHITE}${DBFLOW_EXP_FEXT}${NC}\n"
 printf "${CLR_LBLUE}OS-Time:${NC}       ${WHITE}${MDATE}${NC}\n"
 
-rest_post_json "rmstaticfile" \
-  "app_id:${DBFLOW_EXP_APP_ID}" \
-  "file_name:${DBFLOW_EXP_FNAME}" \
-  "file_ext:${DBFLOW_EXP_FEXT}"
+rest_post_json "rmstaticfile" "" \
+  "app-id:${DBFLOW_EXP_APP_ID}" \
+  "file-name:${DBFLOW_EXP_FNAME}" \
+  "file-ext:${DBFLOW_EXP_FEXT}" || exit 1
 
-if [[ $? -ne 0 ]]; then
-  exit 1
-fi
-
-if command -v jq >/dev/null 2>&1 && jq -e '(.success // false) == true' >/dev/null 2>&1 <<< "${REST_LAST_RESPONSE}"; then
-  found=$(jq -r '.found // false' <<< "${REST_LAST_RESPONSE}")
-
-  if [[ "${found}" == "true" ]]; then
-    while IFS= read -r removed_file; do
-      [[ -n "${removed_file}" ]] || continue
-      printf "${CLR_ORANGE} >> removing File: ${removed_file}${NC}\n"
-    done < <(jq -r '.removed[]?' <<< "${REST_LAST_RESPONSE}")
-    printf "${CLR_GREEN} >> removing done${NC}\n"
-  else
-    printf "${CLR_RED} >> nothing found to remove${NC}\n"
-  fi
+if ! command -v jq >/dev/null 2>&1; then
+  # without jq the answer itself is already printed
+  :
+elif [[ "$(jq -r '.found // false' <<< "${REST_LAST_RESPONSE}")" == "true" ]]; then
+  while IFS= read -r removed_file; do
+    [[ -n "${removed_file}" ]] || continue
+    printf "${CLR_ORANGE} >> removing File: ${removed_file}${NC}\n"
+  done < <(jq -r '.removed[]?' <<< "${REST_LAST_RESPONSE}")
+  printf "${CLR_GREEN} >> removing done${NC}\n"
 else
-  print_rest_response_as_problem_lines "${REST_LAST_RESPONSE}"
-  exit 1
+  printf "${CLR_RED} >> nothing found to remove${NC}\n"
 fi
 
 printf "${CLR_ORANGE} >> you should now remove this file itself${NC}\n"

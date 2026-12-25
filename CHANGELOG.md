@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 - New: File icon theme "dbFlux Icons" with icons for all dbFlow project folders and for PL/SQL, SQL, JS, CSS and other common files
-- New: REST connection mode (CONN_MODE=REST) now supports almost all features of the SQLNET mode (requires rest_compile package v1.1.0+ on the server, re-run the install script to upgrade):
+- New: REST connection mode (CONN_MODE=REST) now supports almost all features of the SQLNET mode (requires rest_compile with `api_level` 4 on the server, see the breaking changes below):
   - Compile Schemas (invalid/all objects)
   - Export APEX Application and APEX Plugin
   - Export Static Files and Plugin Files (all or current)
@@ -10,6 +10,8 @@
   - Export DB Schema and DB Object (dbms_metadata)
   - Export REST Modules
 - New: Setting `dbFlux.restCompile.exportMaxTime` (curl --max-time for export downloads, default 600s)
+- New: #30 REST without OAuth (`REST_USES_OAUTH=FALSE`, installed with `install_no_oauth.sql`): the client token is the only credential
+- New: #30 `REST_PROXY` (what `curl --proxy` takes, SOCKS proxies included) is used for every REST request, except to a host in `NO_PROXY`
 - New: curl timeouts for REST compile are configurable via VS Code settings
 - New: REST connection mode is selectable in the dbFlux and dbFlow initialization wizards, including the REST compile install guide
 - New: REST compile shows the `log_results` table with ISO timestamps
@@ -25,8 +27,15 @@
 - Fix: Schema secrets no longer end up in the app password; schema passwords are resolved case-insensitively and take precedence
 - Fix: Files in `db/_setup` connect with the admin credentials
 - Fix: Saving the dbFlow config panel keeps hand-maintained settings
+- Fix: #30 REST - saving the dbFlow config panel keeps `REST_SQL_URL` and `REST_OAUTH_TOKEN_URL` unless the prefix or the workspace is changed. New token URLs contain the ORDS alias (`<prefix>/<alias>/oauth/token`), as the install script prints them
 - Fix: REST - HTTP errors without JSON body fail the run, `^NAME` is expanded longest first, the entered API key is used, no more `undefined` credentials and credentials are no longer logged
 - Fix: REST - Basic auth for the OAuth token flow, SQL compile payloads are sent as zip, SQL CLI check is skipped in REST mode
+- Fix: dbFlow config panel - values with blanks or brackets (a path, a `(DESCRIPTION=...)` connection) are written quoted to `apply.env`
+- Fix: #30 REST - wrong credentials (401/403) are reported as such, a rejected request shows the message of the server, and every failed REST task exits non-zero
+- Fix: #30 REST - compile errors and warnings that arrive with a successful answer are shown as problems, with the file they belong to
+- Fix: #30 REST - parameters are sent as headers with hyphens, so proxies no longer drop them, and Compile Schemas applies the warning settings
+- Fix: #30 REST - credentials are no longer visible in the process list
+- Fix: #30 REST - of an HTML error page (ORDS answers a wrong URL or a refused access token with one of 450 KB) only the text is shown
 - Fix: Connection config is validated in dbFlux project mode
 - Fix: #15 Button does not run the command when the file is not underneath db or static
 - Fix: Wrap log commands no longer fail without an active editor
@@ -35,7 +44,12 @@
 - Fix: The VSIX is built from a fresh `tsc` run and no longer ships dev files, README recordings or the unused esbuild bundle (23.6 MB → 3.6 MB); the changelog prompt after an update now uses VS Code's global state and opens the packaged changelog on case-sensitive file systems
 - Chg: Minimum required VS Code version is now 1.120.0
 - Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), esbuild, `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
-- Chg: dbFlux checks the server side rest_compile version (api_level) and offers the install guide when an upgrade is needed
+- Chg: **Breaking** - #30 REST mode follows the rest_compile client contract of dbFlow 4.0.0. To keep using it:
+  - Upgrade the server: every REST command, compiling a single file included, now needs `api_level` 4 or higher. Re-run the install script (dbFlow projects: update the `.dbFlow` submodule and run `.dbFlow/setup.sh --refresh-rest-setup` first). The upgrade recreates the `rest_compile_logs` table empty
+  - Set `REST_CLIENT_TOKEN` (`apply.env`, environment or dbFlux config panel): every request sends the client token, without it no REST command starts. The install script prints it once, when it creates the token (also on the upgrade of an installation without one); `exec rest_compile.rotate_client_token` creates a new one
+  - Use `https://`: `http://` URLs are refused unless `REST_ALLOW_HTTP=TRUE`
+- Chg: #30 Environment variables win over the stored values for `REST_CLIENT_TOKEN`, `REST_OAUTH_BASIC_B64` and `REST_ALLOW_HTTP`
+- Chg: #30 REST install guide takes the script from the project (`db/_setup/rest_compile`) and says when the `.dbFlow` submodule or the copy is out of date; without `.dbFlow` it saves the script of the dbFlow release 4.0.0 instead of the `develop` branch
 - Chg: Projects configured only with `xcl.yml` / `.xcl/env.yml` are no longer detected. Migrate them to dbFlow (`build.env` + `apply.env`) or initialize them as dbFlux project
 - Chg: Commands that need a SQL*Net connection are hidden in REST mode and refuse to run when called anyway: utPLSQL tests and code coverage, Run SQLcl/SQL+, Run trigger for current File, Enable FlexMode, Convert Project to dbFlow. Compiling files in `db/_setup` is refused in REST mode before asking for admin credentials
 

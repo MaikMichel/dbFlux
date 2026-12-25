@@ -2,7 +2,7 @@
 import * as path from "path";
 
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
-import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, window, workspace } from "vscode";
 import { removeStaticFileRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
@@ -137,7 +137,7 @@ export function registerRemoveCurrentStaticFileCommand(projectInfos: IProjectInf
       if (projectInfos.isValid) {
         if (await setAppPassword(projectInfos)) {
 
-          if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Remove Static File"))) {
+          if (!(await restServerReady(context, "Remove Static File"))) {
             return;
           }
 

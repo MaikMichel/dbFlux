@@ -99,76 +99,15 @@ function run_sql_file_rest() {
     return ${zip_rc}
   fi
 
-  local -a curl_args
-  curl_args=(
-    -sS
-    --connect-timeout "${REST_CONNECT_TIMEOUT}"
-    --max-time "${REST_COMPILE_MAX_TIME}"
-    -X POST
-    --header "Content-Type:application/zip"
-    --header "file_name:${sql_file}"
-  )
-
-  local header_var
-  while IFS= read -r header_var; do
-    local header_value="${!header_var}"
-    if [[ -n "${header_value}" ]]; then
-      curl_args+=( --header "${header_value}" )
-    fi
-  done < <(compgen -A variable REST_HEADER_ | sort)
-
-  ensure_rest_access_token
-  if [[ $? -ne 0 ]]; then
-    rm -rf "${payload_dir}"
-    return 1
-  fi
-  curl_args+=( --header "Authorization: Bearer ${REST_ACCESS_TOKEN}" )
-
   print_rest_status_message "info" "Running" "File ${sql_file}"
-  print_rest_status_message "info" "...  on" "${REST_SQL_URL}/compile"
-
-  local curl_response
-  curl_response=$(curl "${curl_args[@]}" -w $'\n%{http_code}' --data-binary @"${payload_file}" "${REST_SQL_URL}/compile")
-  local curl_rc=$?
-  local http_code="${curl_response##*$'\n'}"
-  curl_response="${curl_response%$'\n'*}"
+  rest_post_json "compile" "${payload_file}" "file-name:${sql_file}"
+  local rest_rc=$?
 
   rm -rf "${payload_dir}"
 
-  if [[ ${curl_rc} -ne 0 ]]; then
-    [[ -z "${curl_response}" ]] || echo "${curl_response}"
-    return ${curl_rc}
-  fi
+  [[ ! "${REST_LAST_RESPONSE}" =~ ^[[:space:]]*\{ ]] || print_rest_log_results_table "${REST_LAST_RESPONSE}"
 
-  # Print response only when it is not JSON or JSON.success != true
-  if [[ "${curl_response}" =~ ^[[:space:]]*\{ ]]; then
-    echo
-    local is_success=false
-    if command -v jq >/dev/null 2>&1; then
-      jq -e '(.success // false) == true' >/dev/null 2>&1 <<< "${curl_response}" && is_success=true
-    else
-      local compact_response
-      compact_response=$(echo "${curl_response}" | tr -d '\r\n')
-      [[ "${compact_response}" =~ \"success\"[[:space:]]*:[[:space:]]*true ]] && is_success=true
-    fi
-
-    if [[ "${is_success}" != "true" ]]; then
-      print_rest_response_as_problem_lines "${curl_response}"
-      echo
-    fi
-
-    print_rest_log_results_table "${curl_response}"
-  else
-    [[ -z "${curl_response}" ]] || echo "${curl_response}"
-    # a proxy or ORDS error page is no JSON, so it must not end as success
-    if [[ ! "${http_code}" =~ ^2[0-9][0-9]$ ]]; then
-      REST_ERRORS_FOUND=1
-      print_rest_status_message "error" "Error" "request to ${REST_SQL_URL}/compile failed with HTTP status ${http_code}"
-      return 1
-    fi
-  fi
-
-  return 0
+  return ${rest_rc}
 }
 
 

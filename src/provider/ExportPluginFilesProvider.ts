@@ -2,7 +2,7 @@
 import * as path from "path";
 
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
-import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { exportCurrentPluginFileRequest, exportPluginFilesRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
@@ -112,12 +112,12 @@ export class ExportPluingFilesProvider extends AbstractBashTaskProvider implemen
 }
 
 
-export function registerExportPluginFilesCommand(projectInfos: IProjectInfos) {
+export function registerExportPluginFilesCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.exportPluginFiles", async () => {
 
     if (projectInfos.isValid) {
       if (await setAppPassword(projectInfos)) {
-        if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export Plugin Files"))) {
+        if (!(await restServerReady(context, "Export Plugin Files"))) {
           return;
         }
 
@@ -260,7 +260,7 @@ export function registerExportCurrentPluginFileCommand(projectInfos: IProjectInf
       if (projectInfos.isValid) {
         if (await setAppPassword(projectInfos)) {
 
-          if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export Current Plugin File"))) {
+          if (!(await restServerReady(context, "Export Current Plugin File"))) {
             return;
           }
 

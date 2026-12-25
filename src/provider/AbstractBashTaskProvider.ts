@@ -10,6 +10,7 @@ import { commands, ExtensionContext, QuickPickItem, Uri, window, workspace } fro
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { LoggingService } from "../helper/LoggingService";
 import { isRestMode } from "../helper/ModeGuard";
+import { environmentWins, isTokenOnly, restAllowsHttp, restUsesOauth } from "../helper/RestSettings";
 import { stripNumericPrefix } from "../helper/SchemaFolder";
 
 export interface IBashInfos {
@@ -44,6 +45,11 @@ export interface IProjectInfos {
   restSqlUrl: string|undefined;
   restAppSchema: string|undefined;
   restWorkspace: string|undefined;
+  // false: token-only mode, the client token is the only credential
+  restUsesOauth: boolean;
+  restClientToken: string|undefined;
+  restAllowHttp: boolean;
+  restProxy: string|undefined;
 }
 
 export interface IDBFlowVariables {
@@ -134,15 +140,23 @@ export abstract class AbstractBashTaskProvider {
 
   // env block needed by every script that talks to the REST endpoint
   getRestEnv(runnerInfo: IBashInfos): { [key: string]: string } {
+    const projectInfos = runnerInfo.projectInfos;
     return {
-      DBFLOW_REST_SQL_URL:          runnerInfo.projectInfos.restSqlUrl ?? "",
-      DBFLOW_REST_OAUTH_TOKEN_URL:  runnerInfo.projectInfos.restOauthTokenUrl ?? "",
-      DBFLOW_REST_APP_SCHEMA:       runnerInfo.projectInfos.restAppSchema ?? "",
-      DBFLOW_REST_WORKSPACE:        runnerInfo.projectInfos.restWorkspace ?? "",
+      DBFLOW_REST_SQL_URL:          projectInfos.restSqlUrl ?? "",
+      DBFLOW_REST_OAUTH_TOKEN_URL:  projectInfos.restOauthTokenUrl ?? "",
+      DBFLOW_REST_APP_SCHEMA:       projectInfos.restAppSchema ?? "",
+      DBFLOW_REST_WORKSPACE:        projectInfos.restWorkspace ?? "",
       DBFLOW_REST_CONNECT_TIMEOUT:  String(ConfigurationManager.getRestCompileConnectTimeout()),
       DBFLOW_REST_TOKEN_MAX_TIME:   String(ConfigurationManager.getRestCompileTokenMaxTime()),
       DBFLOW_REST_COMPILE_MAX_TIME: String(ConfigurationManager.getRestCompileCompileMaxTime()),
       DBFLOW_REST_EXPORT_MAX_TIME:  String(ConfigurationManager.getRestCompileExportMaxTime()),
+      // only for the REST scripts: a SQLNET script has no use for the client token
+      ...(isRestMode(projectInfos) ? {
+        DBFLOW_REST_USES_OAUTH:     projectInfos.restUsesOauth ? "TRUE" : "FALSE",
+        DBFLOW_REST_CLIENT_TOKEN:   projectInfos.restClientToken ?? "",
+        DBFLOW_REST_ALLOW_HTTP:     projectInfos.restAllowHttp ? "TRUE" : "FALSE",
+        DBFLOW_REST_PROXY:          projectInfos.restProxy ?? "",
+      } : {}),
     };
   }
 
@@ -188,7 +202,7 @@ export abstract class AbstractBashTaskProvider {
     runnerInfo.connectionPass = getPassword(projectInfos, runnerInfo.connectionUser, false, this.context);
 
     // setAppPassword only checks that some password is available, the one for this connection user may still be missing
-    if (!runnerInfo.connectionPass) {
+    if (!runnerInfo.connectionPass && !isTokenOnly(projectInfos)) {
       const message = `dbFlux: No password available for ${runnerInfo.connectionUser || "the connection"}`;
       window.showErrorMessage(message);
       throw new Error(message);
@@ -330,6 +344,14 @@ export function applyFileExists() {
 }
 
 
+// the settings of the REST mode besides the URLs, from the stored values of either project mode
+export function applyRestSettings(projectInfos: IProjectInfos, stored: { usesOauth?: string, clientToken?: string, allowHttp?: string, proxy?: string }): void {
+  projectInfos.restUsesOauth   = restUsesOauth(stored.usesOauth);
+  projectInfos.restClientToken = environmentWins("REST_CLIENT_TOKEN", stored.clientToken) || undefined;
+  projectInfos.restAllowHttp   = restAllowsHttp(environmentWins("REST_ALLOW_HTTP", stored.allowHttp));
+  projectInfos.restProxy       = stored.proxy || undefined;
+}
+
 // rootPath is only passed by tests, otherwise the first workspace folder is used
 export async function getProjectInfosFromDBFlow(context: ExtensionContext, rootPath?: string):Promise<IProjectInfos> {
   const projectInfos: IProjectInfos = {} as IProjectInfos;
@@ -350,12 +372,18 @@ export async function getProjectInfosFromDBFlow(context: ExtensionContext, rootP
 
     // default also without a parsable apply.env, so validateProjectInfos still checks the connection
     projectInfos.dbConnMode  = applyEnv.parsed?.CONN_MODE ?? "SQLNET";
+    applyRestSettings(projectInfos, {
+      usesOauth:   applyEnv.parsed?.REST_USES_OAUTH,
+      clientToken: applyEnv.parsed?.REST_CLIENT_TOKEN,
+      allowHttp:   applyEnv.parsed?.REST_ALLOW_HTTP,
+      proxy:       applyEnv.parsed?.REST_PROXY,
+    });
 
     if (applyEnv.parsed) {
 
       projectInfos.dbAppUser   = applyEnv.parsed.DB_APP_USER;
       // passwords starting with an ! are decoded, also when the value came from a reference (like dbFlow)
-      projectInfos.dbAppPwd    = projectInfos.dbConnMode === "SQLNET" ? passwordFromEnvFile(applyEnvFile!, "DB_APP_PWD") : applyEnv.parsed.REST_OAUTH_BASIC_B64;
+      projectInfos.dbAppPwd    = projectInfos.dbConnMode === "SQLNET" ? passwordFromEnvFile(applyEnvFile!, "DB_APP_PWD") : environmentWins("REST_OAUTH_BASIC_B64", applyEnv.parsed.REST_OAUTH_BASIC_B64);
       projectInfos.dbAdminUser = applyEnv.parsed.DB_ADMIN_USER;
       projectInfos.dbAdminPwd  = passwordFromEnvFile(applyEnvFile!, "DB_ADMIN_PWD");
       projectInfos.dbTns       = applyEnv.parsed.DB_TNS;
@@ -423,13 +451,19 @@ async function getProjectInfosFromDBFlux(context: ExtensionContext):Promise<IPro
       projectInfos.projectName  = context.workspaceState.get("dbFlux_PROJECT");
       projectInfos.workspace    = context.workspaceState.get("dbFlux_WORKSPACE");
       projectInfos.dbConnMode   = context.workspaceState.get("dbFlux_CONN_MODE") ?? "SQLNET";
+      applyRestSettings(projectInfos, {
+        usesOauth:   context.workspaceState.get("dbFlux_REST_USES_OAUTH"),
+        clientToken: await context.secrets.get(getWorkspaceRootPath()+"|dbFlux_REST_CLIENT_TOKEN"),
+        allowHttp:   context.workspaceState.get("dbFlux_REST_ALLOW_HTTP"),
+        proxy:       context.workspaceState.get("dbFlux_REST_PROXY"),
+      });
 
       if (projectInfos.dbConnMode === "REST") {
         projectInfos.restWorkspace     = context.workspaceState.get("dbFlux_REST_WORKSPACE");
         projectInfos.restAppSchema     = context.workspaceState.get("dbFlux_REST_APP_SCHEMA");
         projectInfos.restSqlUrl        = context.workspaceState.get("dbFlux_REST_SQL_URL");
         projectInfos.restOauthTokenUrl = context.workspaceState.get("dbFlux_REST_OAUTH_TOKEN_URL");
-        projectInfos.dbAppPwd          = await context.secrets.get(getWorkspaceRootPath()+"|dbFlux_REST_OAUTH_BASIC_B64");
+        projectInfos.dbAppPwd          = environmentWins("REST_OAUTH_BASIC_B64", await context.secrets.get(getWorkspaceRootPath()+"|dbFlux_REST_OAUTH_BASIC_B64"));
       }
 
       // get all keys with pattern dbFlux_..._PWD and store them in array
@@ -463,12 +497,12 @@ async function validateProjectInfos(projectInfos: IProjectInfos) {
       ( projectInfos.dbConnMode === "REST"
         && (
                  (projectInfos.restSqlUrl === undefined || !projectInfos.restSqlUrl || projectInfos.restSqlUrl.length === 0)
-             ||  (projectInfos.restOauthTokenUrl === undefined || !projectInfos.restOauthTokenUrl || projectInfos.restOauthTokenUrl.length === 0)
+             ||  (projectInfos.restUsesOauth && !projectInfos.restOauthTokenUrl)
             )
       )
     ) {
     dbConnMsg = `dbFlux: Connection configuration incomplete! Please check your configuration!
-    (User: ${projectInfos.dbAppUser}, Connection: ${projectInfos.dbTns}, ConnMode: ${projectInfos.dbConnMode}${projectInfos.dbConnMode === "REST" ? `, REST URL: ${projectInfos.restSqlUrl}, TOKEN URL: ${projectInfos.restOauthTokenUrl}` : ""})
+    (User: ${projectInfos.dbAppUser}, Connection: ${projectInfos.dbTns}, ConnMode: ${projectInfos.dbConnMode}${projectInfos.dbConnMode === "REST" ? `, REST URL: ${projectInfos.restSqlUrl}${projectInfos.restUsesOauth ? `, TOKEN URL: ${projectInfos.restOauthTokenUrl}` : ""}` : ""})
     `;
     window.setStatusBarMessage("$(testing-error-icon) dbFlux > Connection configuration incomplete!");
     setTimeout(function(){
