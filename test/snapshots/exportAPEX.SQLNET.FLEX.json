@@ -1,10 +1,10 @@
 {
   "cell": "Export APEX Application / SQLNET",
   "description": "dbFlow project, FLEX",
-  "file": "apex/02_demo_flex_app/demo_flex_ws/f18003",
+  "file": "apex/demo_flex_app/demo_flex_ws/f18003",
   "script": "export_app.sh",
   "env": {
-    "DBFLOW_APPFOLDER": "apex/02_demo_flex_app/demo_flex_ws",
+    "DBFLOW_APPFOLDER": "apex/demo_flex_app/demo_flex_ws",
     "DBFLOW_APPID": "{{APP_ID}}",
     "DBFLOW_DBPASS": "{{APP_PWD}}",
     "DBFLOW_DBTNS": "{{TNS}}",

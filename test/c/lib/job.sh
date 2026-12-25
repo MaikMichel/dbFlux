@@ -360,20 +360,24 @@ SQL
   fi
 }
 
-# the overlay's files below <top> (db, apex, static, rest), relative to the overlay
+# the overlay's files below <top> (db, apex, static, plugin, rest), relative to the overlay
 overlay_files() {
-  (cd "${OVERLAY_DIR}" && find db apex static rest -type f 2> /dev/null) | LC_ALL=C sort
+  (cd "${OVERLAY_DIR}" && find db apex static plugin rest -type f 2> /dev/null) | LC_ALL=C sort
+}
+
+# the sed script that moves the overlay's folders to where PROJECT_MODE has them
+overlay_relocate() {
+  [[ ${JOB_MODE} == "FLEX" ]] || return 0
+  printf '%s\n' "s#^\\(apex\\|static\\|plugin\\)/#\\1/${JOB_APP}/${JOB_WORKSPACE}/#;s#^rest/#rest/${JOB_APP}/#"
 }
 
 # b4: the overlay rendered with dbFlow's token renderer (fixture_replace_tokens): folders in paths,
-# uppercase schemas in content. FLEX moves apex/, static/ and rest/ below the app schema (and the
-# workspace), as dbFlux expects them. Files are added, nothing generated is removed.
+# uppercase schemas in content. FLEX moves apex/, static/, plugin/ and rest/ below the app schema
+# (and the workspace), as dbFlux expects them. Files are added, nothing generated is removed.
 step_overlay() {
-  local rel target relocate="" ws_up
+  local rel target relocate ws_up
   ws_up="$(upper "${JOB_WORKSPACE}")"
-  if [[ ${JOB_MODE} == "FLEX" ]]; then
-    relocate="s|^apex/|apex/${JOB_APP}/${JOB_WORKSPACE}/|;s|^static/|static/${JOB_APP}/${JOB_WORKSPACE}/|;s|^rest/|rest/${JOB_APP}/|"
-  fi
+  relocate="$(overlay_relocate)"
   while IFS= read -r rel; do
     target="$(echo "${rel}" | sed -e "${relocate}" \
       | fixture_replace_tokens "${JOB_LAYOUT[0]}" "${JOB_LAYOUT[1]}" "${JOB_LAYOUT[2]}" "${JOB_WORKSPACE}" "${JOB_APP_ID}")" || return 1
@@ -386,9 +390,7 @@ step_overlay() {
 
 # the path of an overlay folder (apex/f__APPID__, rest/modules/demo) in the project
 overlay_target() {
-  local relocate=""
-  [[ ${JOB_MODE} != "FLEX" ]] || relocate="s|^apex/|apex/${JOB_APP}/${JOB_WORKSPACE}/|;s|^rest/|rest/${JOB_APP}/|"
-  echo "$1" | sed -e "${relocate}" -e "s/__APPID__/${JOB_APP_ID}/g"
+  echo "$1" | sed -e "$(overlay_relocate)" -e "s/__APPID__/${JOB_APP_ID}/g"
 }
 
 # b5: the APEX app into the job's workspace and the REST module, both as the app schema
@@ -410,6 +412,11 @@ SQL
   ) || return 1
   [[ "$(query_as_system "select count(*) from apex_applications where application_id = ${JOB_APP_ID} and workspace = upper('${JOB_WORKSPACE}')")" == "1" ]] || {
     echo "the APEX app ${JOB_APP_ID} is not in the workspace ${JOB_WORKSPACE}"
+    return 1
+  }
+  [[ "$(query_as_system "select (select count(*) from apex_application_static_files where application_id = ${JOB_APP_ID})
+      || '/' || (select count(*) from apex_appl_plugin_files where application_id = ${JOB_APP_ID} and plugin_name = 'DEMO_PLUGIN') from dual")" == "4/2" ]] || {
+    echo "the APEX app ${JOB_APP_ID} does not hold the fixture's 4 static files and the 2 files of DEMO_PLUGIN"
     return 1
   }
 
@@ -484,7 +491,8 @@ rest_overrides() {
 # run_cell <id> <title> <snapshot> [<check>...] : replays the snapshot (SQLNET: once per client of
 # SQLCLIS, DBFLOW_SQLCLI set to it), then runs each check function as its own step. A check sees
 # CELL_STARTED, the DB's sysdate before the replay (YYYYMMDDHH24MISS), and CELL_LOG, the replay's
-# output.
+# output. CELL_PREPARE names an optional function that runs before every replay, as its own step: it
+# brings the files and the DB into a state the cell must change.
 run_cell() {
   local id=$1 title=$2 snapshot=$3
   shift 3
@@ -542,6 +550,11 @@ run_cell_expecting() {
     for entry in ${extra}; do
       overrides+=("${entry}")
     done
+    if [[ -n "${CELL_PREPARE:-}" ]] && ! assert_step "${cell_id}.prepare" "${label}: ${CELL_PREPARE}" ok \
+         "${STEPS_DIR}/cell-${cell_id}.prepare.log" "${CELL_PREPARE}"; then
+      CELLS_RC=1
+      continue
+    fi
     # last_ddl_time has whole seconds: after a second's pause, nothing done before the cell has
     # a time of CELL_STARTED or later
     sleep 1

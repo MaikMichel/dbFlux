@@ -8,7 +8,7 @@ import * as path from 'path';
 
 import { IScriptResult, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
 import { IFakeResponse, IFakeRestCompile, IFakeRestCompileOptions, startFakeRestCompile } from '../../helpers/fakeRestCompile';
-import { exportProjects, pluginName, staticFileSource } from '../../helpers/exportProjects';
+import { exportProjects, pluginFileName, pluginName, staticFileSource } from '../../helpers/exportProjects';
 import { packageSpecPath, packageSpecSource, tokenOnlyEnv } from '../../helpers/fixtureProjects';
 import { shellDir, snapshotDir } from '../../helpers/paths';
 import { createScriptProject } from '../../helpers/testProject';
@@ -56,21 +56,21 @@ const restCells: IRestCell[] = [
 	},
 	{
 		name: 'exportAPEXPlugin', script: 'rest_export_plug.sh', endpoint: 'expplugin',
-		files: { [`${pluginFolder}/${pluginName}.sql`]: 'old' },
+		files: { [`${pluginFolder}/${pluginFileName}.sql`]: 'old' },
 		params: { 'app-id': appId, 'plugin-name': pluginName },
-		zip: { [`f${appId}.sql`]: 'new' }, exported: { [`${pluginFolder}/${pluginName}.sql`]: 'new' },
+		zip: { [`f${appId}.sql`]: 'new' }, exported: { [`${pluginFolder}/${pluginFileName}.sql`]: 'new' },
 	},
 	{
 		name: 'exportPluginFiles', script: 'rest_export_plugin_files.sh', endpoint: 'exppluginfiles',
 		files: { [pluginFile]: 'old' },
 		params: { 'app-id': appId, 'plugin-name': pluginName },
-		zip: { [`js/${pluginName}.js`]: 'new', 'css/more.css': 'more' }, exported: { [pluginFile]: 'new', [`${pluginSource}/css/more.css`]: 'more' },
+		zip: { [`js/${pluginFileName}.js`]: 'new', 'css/more.css': 'more' }, exported: { [pluginFile]: 'new', [`${pluginSource}/css/more.css`]: 'more' },
 	},
 	{
 		name: 'exportCurrentPluginFile', script: 'rest_export_plugin_files.sh', endpoint: 'exppluginfiles',
 		files: { [pluginFile]: 'old' },
-		params: { 'app-id': appId, 'plugin-name': pluginName, 'file-name': `js/${pluginName}.js` },
-		zip: { [`js/${pluginName}.js`]: 'new' }, exported: { [pluginFile]: 'new' },
+		params: { 'app-id': appId, 'plugin-name': pluginName, 'file-name': `js/${pluginFileName}.js` },
+		zip: { [`js/${pluginFileName}.js`]: 'new' }, exported: { [pluginFile]: 'new' },
 	},
 	{
 		name: 'exportStaticFiles', script: 'rest_export_static_files.sh', endpoint: 'expstatics',

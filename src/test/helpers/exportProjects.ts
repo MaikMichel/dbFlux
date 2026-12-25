@@ -17,7 +17,10 @@ export interface IExportProject extends IFixtureProject {
 	files: Record<string, string>;  // project files, without build.env/apply.env
 }
 
-export const pluginName = 'demo_plugin';
+// the plugin's internal name, uppercase in APEX, names its folder (as Add APEX Plugin creates it)
+export const pluginName = 'DEMO_PLUGIN';
+// its files, and the exported <plugin>.sql, are lowercase
+export const pluginFileName = 'demo_plugin';
 export const staticFileSource = 'console.log("demo");\n';
 
 function exportProject(p: IFixtureProject): IExportProject {
@@ -27,12 +30,12 @@ function exportProject(p: IFixtureProject): IExportProject {
 	const restModule = `rest/${p.restBase}modules/demo`;
 	const packageSpec = `db/${p.appSchemaFolder}/sources/packages/demo_pkg.pks`;
 	const staticFile = `static/${p.apexBase}${app}/src/js/demo.js`;
-	const pluginFile = `${pluginFolder}/src/js/${pluginName}.js`;
+	const pluginFile = `${pluginFolder}/src/js/${pluginFileName}.js`;
 
 	const files: Record<string, string> = {
 		[packageSpec]: packageSpecSource,
 		[`${apexFolder}/install.sql`]: 'prompt install\n',
-		[`${pluginFolder}/${pluginName}.sql`]: 'prompt plugin\n',
+		[`${pluginFolder}/${pluginFileName}.sql`]: 'prompt plugin\n',
 		[`${restModule}/demo.module.sql`]: 'prompt rest\n',
 		[staticFile]: staticFileSource,
 		[pluginFile]: staticFileSource,

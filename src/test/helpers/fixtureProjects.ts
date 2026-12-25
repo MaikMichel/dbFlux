@@ -98,12 +98,13 @@ export const fixtureProjects: Record<ProjectMode, IFixtureProject> = {
 		schemaFolders: ['demo_multi_data', 'demo_multi_logic', 'demo_multi_app'], appSchemaFolder: 'demo_multi_app',
 		apexBase: '', restBase: '',
 	}),
-	// FLEX: the schemas are the folders under db/ (without their number), reached through the proxy demo_flex_depl
+	// FLEX: the schemas are the folders under db/ (without their number), reached through the proxy demo_flex_depl.
+	// apex/, static/, plugin/ and rest/ name the schema itself (dbFlow takes rest/<schema> literally)
 	FLEX: fixtureProject('FLEX', {
 		project: 'demo_flex', workspace: 'demo_flex_ws', appId: '18003', appUser: 'demo_flex_depl', connectionUser: 'demo_flex_depl[demo_flex_app]',
 		schemas: { data: 'demo_flex_data', app: 'demo_flex_app' },
 		schemaFolders: ['01_demo_flex_data', '02_demo_flex_app'], appSchemaFolder: '02_demo_flex_app',
-		apexBase: '02_demo_flex_app/demo_flex_ws/', restBase: '02_demo_flex_app/',
+		apexBase: 'demo_flex_app/demo_flex_ws/', restBase: 'demo_flex_app/',
 	}),
 };
 

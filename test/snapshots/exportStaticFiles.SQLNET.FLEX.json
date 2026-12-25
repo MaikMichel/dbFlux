@@ -1,14 +1,14 @@
 {
   "cell": "Export Static Application Files / SQLNET",
   "description": "dbFlow project, FLEX",
-  "file": "apex/02_demo_flex_app/demo_flex_ws/f18003",
+  "file": "apex/demo_flex_app/demo_flex_ws/f18003",
   "script": "export_static_files.sh",
   "env": {
     "DBFLOW_DBPASS": "{{APP_PWD}}",
     "DBFLOW_DBTNS": "{{TNS}}",
     "DBFLOW_DBUSER": "demo_flex_depl[demo_flex_app]",
     "DBFLOW_EXP_APP_ID": "{{APP_ID}}",
-    "DBFLOW_EXP_PATH": "static/02_demo_flex_app/demo_flex_ws/f{{APP_ID}}/src",
+    "DBFLOW_EXP_PATH": "static/demo_flex_app/demo_flex_ws/f{{APP_ID}}/src",
     "DBFLOW_REST_APP_SCHEMA": "",
     "DBFLOW_REST_COMPILE_MAX_TIME": "120",
     "DBFLOW_REST_CONNECT_TIMEOUT": "10",

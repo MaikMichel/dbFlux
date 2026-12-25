@@ -182,12 +182,12 @@ suite('Scaffolding commands', function () {
 
 			const setup = 'db/_setup/workspaces/second_ws';
 			await waitUntil(() => exists(`${setup}/create_01_user_wsadmin.sql`), () => 'no workspace scripts');
-			assert.ok(exists(`apex/${flex.appSchemaFolder}/second_ws`));
-			assert.ok(exists(`static/${flex.appSchemaFolder}/second_ws`));
+			assert.ok(exists(`apex/${flex.schemas.app}/second_ws`));
+			assert.ok(exists(`static/${flex.schemas.app}/second_ws`));
 			assert.ok(exists(`${setup}/create_00_workspace.sql`));
 			assert.ok(read(`${setup}/create_00_workspace.sql`).includes('second_ws'));
 			// apex/ holds only the app schema, so that is the one offered
-			assert.deepStrictEqual(inputs!.run.shown[0].items, [flex.appSchemaFolder]);
+			assert.deepStrictEqual(inputs!.run.shown[0].items, [flex.schemas.app]);
 		});
 
 		test('FLEX: Add Workspace without an apex/ schema folder asks for a schema first', async () => {

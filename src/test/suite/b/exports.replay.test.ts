@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { IEnvironmentSnapshot, IScriptResult, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
-import { exportModes, exportProjects, IExportProject, pluginName, staticFileSource } from '../../helpers/exportProjects';
+import { exportModes, exportProjects, IExportProject, pluginFileName, pluginName, staticFileSource } from '../../helpers/exportProjects';
 import { createFakeSqlClient, IFakeSqlClient, ISqlClientCall, SqlClientScenario } from '../../helpers/fakeSqlClient';
 import { levelBClients, levelBPlaceholders, levelBValues, packageSpecSource } from '../../helpers/fixtureProjects';
 import { createScriptProject } from '../../helpers/testProject';
@@ -112,7 +112,7 @@ exportSuite('exportAPEXPlugin', 'Export APEX Plugin (export_plug.sh)', ctx => {
 	test('asks for the plugin id, then exports the plugin component with SQLcl', async () => {
 		const { p, project, run, calls, logon } = ctx();
 		// no earlier export: the fake client writes no new one, which would count as a failed export
-		fs.rmSync(path.join(project, p.pluginFolder, `${pluginName}.sql`));
+		fs.rmSync(path.join(project, p.pluginFolder, `${pluginFileName}.sql`));
 		const result = await run({ outputs: { 1: '4711\n' } });
 
 		assert.strictEqual(result.code, 0, out(result));
@@ -135,7 +135,7 @@ exportSuite('exportAPEXPlugin', 'Export APEX Plugin (export_plug.sh)', ctx => {
 
 		assert.notStrictEqual(result.code, 0, out(result));
 		assert.match(result.plain, /failure during export of Plugin/);
-		assert.ok(fs.existsSync(path.join(project, p.pluginFolder, `${pluginName}.sql`)), 'previous export restored');
+		assert.ok(fs.existsSync(path.join(project, p.pluginFolder, `${pluginFileName}.sql`)), 'previous export restored');
 	});
 });
 
@@ -274,7 +274,7 @@ exportSuite('exportCurrentStaticFile', 'Export Static Application File (current)
 	}
 });
 
-const exportedPluginFile = { [`js/${pluginName}.js`]: 'console.log("exported plugin");\n' };
+const exportedPluginFile = { [`js/${pluginFileName}.js`]: 'console.log("exported plugin");\n' };
 
 exportSuite('exportPluginFiles', 'Export Plugin Files (export_plugin_files.sh)', ctx => {
 	for (const client of clients) {
@@ -288,7 +288,7 @@ exportSuite('exportPluginFiles', 'Export Plugin Files (export_plugin_files.sh)',
 			assert.strictEqual(c[0].name, client);
 			assert.deepStrictEqual(c[0].argv, ['-s', '-l', logon]);
 			assert.ok(c[0].stdin.includes(`to_base64(get_plugin_zip(p_app_id => ${p.appId}, p_plugin_name => '${pluginName}'));`), c[0].stdin);
-			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginName}.js`]);
+			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginFileName}.js`]);
 		});
 
 		test(`${client}: fails and shows the error when the export raises`, async () => {
@@ -312,8 +312,8 @@ exportSuite('exportCurrentPluginFile', 'Export Plugin File (current) (export_plu
 			assert.strictEqual(c.length, 1, out(result));
 			assert.strictEqual(c[0].name, client);
 			assert.deepStrictEqual(c[0].argv, ['-s', '-l', logon]);
-			assert.ok(c[0].stdin.includes(`to_base64(get_plugin_zip(p_app_id => ${p.appId}, p_plugin_name => '${pluginName}', p_file_name => 'js/${pluginName}.js'));`), c[0].stdin);
-			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginName}.js`]);
+			assert.ok(c[0].stdin.includes(`to_base64(get_plugin_zip(p_app_id => ${p.appId}, p_plugin_name => '${pluginName}', p_file_name => 'js/${pluginFileName}.js'));`), c[0].stdin);
+			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginFileName}.js`]);
 		});
 
 		test(`${client}: fails and shows the error when the export raises`, async () => {
