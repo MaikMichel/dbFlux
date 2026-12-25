@@ -66,21 +66,25 @@ SQL
 }
 
 # the app's export, and a schema without errors: compileschema reports every invalid object, and the
-# overlay has one on purpose
+# overlay has one on purpose (its spec and body, or only the body: what an earlier cell compiled)
 contract_prepare() {
   rm -rf "${CONTRACT_DIR}"
   mkdir -p "${CONTRACT_DIR}" || return 1
   contract_app_export "${CONTRACT_APP_ID}" > "${CONTRACT_APP_FILE}" || return 1
+  query_as_app "select listagg(case object_type when 'PACKAGE' then 'pks' else 'pkb' end, ',') within group (order by object_type)
+    from user_objects where object_name = 'DEMO_BROKEN_PKG'" > "${CONTRACT_DIR}/broken_files.txt" || return 1
   sql_as_app <<SQL
 whenever sqlerror exit failure
 drop package if exists demo_broken_pkg;
+drop package body if exists demo_broken_pkg;
 drop package if exists ${CONTRACT_PACKAGE};
 exit
 SQL
 }
 
 contract_cleanup() {
-  sql_as_app <<SQL
+  local ext
+  sql_as_app <<SQL || return 1
 whenever sqlerror exit failure
 drop package if exists ${CONTRACT_PACKAGE};
 begin
@@ -91,10 +95,12 @@ begin
   commit;
 end;
 /
-@${PROJECT_DIR}/db/demo/sources/packages/demo_broken_pkg.pks
-@${PROJECT_DIR}/db/demo/sources/packages/demo_broken_pkg.pkb
 exit
 SQL
+  for ext in $(tr ',' ' ' < "${CONTRACT_DIR}/broken_files.txt"); do
+    echo "--- demo_broken_pkg.${ext} again"
+    echo "@${PROJECT_DIR}/db/demo/sources/packages/demo_broken_pkg.${ext}" | sql_as_app || return 1
+  done
 }
 
 cells_restContract() {

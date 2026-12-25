@@ -50,7 +50,7 @@ export interface IFakeResponse {
 export interface IFakeRestCompileOptions {
 	apiLevel?: number | null;  // default 4; null answers without api_level (older than 1.1.0, counts as level 0)
 	version?: string;          // default "4.0.0"
-	oauth?: boolean;           // default true: token endpoint, and every request needs the Bearer token
+	oauth?: boolean;           // default true: an OAuth client, and every request needs the Bearer token
 	basicB64?: string;         // expected REST_OAUTH_BASIC_B64 of the token request; undefined accepts any
 	// the client token every request must send in x-dbflow-token. A real installation always checks it;
 	// undefined turns the check off
@@ -122,18 +122,19 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 		}
 
 		if (route === 'POST token') {
-			if (!oauth) {
-				return { status: 404, fixture: 'ords-404.json' };
-			}
 			const expected = options.basicB64 === undefined ? undefined : `Basic ${options.basicB64}`;
-			if (!String(headers.authorization ?? '').startsWith('Basic ') || (expected !== undefined && headers.authorization !== expected)) {
+			// token-only mode: ORDS has the endpoint all the same, but no OAuth client
+			if (!oauth || !String(headers.authorization ?? '').startsWith('Basic ') || (expected !== undefined && headers.authorization !== expected)) {
 				return { status: 401, fixture: 'token-401.json' };
 			}
 			return { fixture: 'token.json' };
 		}
 
-		if (!endpoint || !(endpoint in jsonEndpoints || endpoint in zipEndpoints) || (method === 'GET' && endpoint !== 'compile')) {
+		if (!endpoint || !(endpoint in jsonEndpoints || endpoint in zipEndpoints)) {
 			return { status: 404, fixture: 'ords-404.json' };
+		}
+		if (method === 'GET' && endpoint !== 'compile') {
+			return { status: 405, fixture: 'ords-405.json' };
 		}
 
 		// ORDS checks the OAuth privilege first, then rest_compile checks the client token

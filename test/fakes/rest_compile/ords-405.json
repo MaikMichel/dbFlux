@@ -1,0 +1,6 @@
+{
+  "code": "MethodNotAllowed",
+  "message": "Method Not Allowed",
+  "type": "tag:oracle.com,2020:error/MethodNotAllowed",
+  "instance": "tag:oracle.com,2020:ecid/fake"
+}

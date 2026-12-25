@@ -38,22 +38,21 @@ contract_cases() {
 get-compile
 client-token-missing
 client-token-wrong
+oauth-token-refused
 CASES
   if [[ $1 == "oauth" ]]; then
     cat <<'CASES'
 oauth-token
-oauth-token-refused
 access-token-missing
 access-token-wrong-browser
 access-token-missing-unknown-endpoint
 CASES
-  else
-    echo "oauth-token-without-client"
   fi
   cat <<'CASES'
 unknown-endpoint
 unknown-endpoint-browser
 get-on-post-endpoint
+get-on-post-endpoint-browser
 compile-error
 compile-problems
 compileschema-problems
@@ -159,9 +158,10 @@ contract_compile() {
   contract_send POST compile "${dir}/payload.zip" "file-name: ${name}"
 }
 
-# contract_preview <fixture> : the script whose answer the fixture is
+# contract_preview <fixture> : the script whose answer the fixture is; a PL/SQL unit ends at a "/" line, which the
+# preview leaves out
 contract_preview() {
-  jq -r '.log_results[0].statement_preview | join("\n")' "${CONTRACT_FIXTURES}/$1"
+  jq -r '.log_results[0] | .statement_preview + (if .statement_type then ["/"] else [] end) | join("\n")' "${CONTRACT_FIXTURES}/$1"
 }
 
 #########################################
@@ -261,11 +261,9 @@ contract_case() {
       contract_send_as "${bearer}" "${wrong}" GET compile - && expect_json 401 rejected-401.json '' ;;
     oauth-token)
       contract_token "${CONTRACT_BASIC_B64}" && expect_json 200 token.json '^access_token$' ;;
-    # client:secret, which no installation has
+    # client:secret, which no installation has. ORDS answers the same without any OAuth client.
     oauth-token-refused)
       contract_token "Y2xpZW50OnNlY3JldA==" && expect_json 401 token-401.json '' ;;
-    oauth-token-without-client)
-      contract_token "Y2xpZW50OnNlY3JldA==" && expect_json 404 ords-404.json '^instance$' application/problem+json ;;
     access-token-missing)
       contract_send_as - "${CONTRACT_CLIENT_TOKEN}" POST compile - \
         && expect_json 401 ords-401.json '^instance$' application/problem+json ;;
@@ -280,7 +278,9 @@ contract_case() {
     unknown-endpoint-browser)
       contract_send POST unknown - "${CONTRACT_BROWSER}" && expect_page 404 ords-404.html ;;
     get-on-post-endpoint)
-      contract_send GET expapp - && expect_json 404 ords-404.json '^instance$' application/problem+json ;;
+      contract_send GET expapp - && expect_json 405 ords-405.json '^instance$' application/problem+json ;;
+    get-on-post-endpoint-browser)
+      contract_send GET expapp - "${CONTRACT_BROWSER}" && expect_page 405 ords-405.html ;;
     compile-error)
       contract_compile "${package_file}" < <(contract_preview post-compile-error.json) \
         && expect_json 200 post-compile-error.json '^timestamp$|duration_ms$|^stackTrace\.' ;;

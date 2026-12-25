@@ -60,11 +60,11 @@ suite('Fake rest_compile follows the Client contract', () => {
 		assert.strictEqual((await call(fake, 'POST', 'compile', { 'x-dbflow-token': 'client-token' })).body.success, true);
 	});
 
-	test('token-only mode needs no Bearer token and has no token endpoint', async () => {
+	test('token-only mode needs no Bearer token and issues none', async () => {
 		const fake = await start({ oauth: false, clientToken: 'client-token' });
 		const response = await fetch(`${fake.sqlUrl}/compile`, { method: 'GET', headers: { 'x-dbflow-token': 'client-token' } });
 		assert.deepStrictEqual(await response.json(), { success: true, version: '4.0.0', api_level: 4 });
-		assert.strictEqual((await token(fake)).status, 404);
+		assert.strictEqual((await token(fake)).status, 401);
 	});
 
 	test('answers exports with a ZIP and errors in compileschema options with 400', async () => {

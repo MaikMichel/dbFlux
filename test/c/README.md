@@ -52,4 +52,12 @@ Each file defines `cells_<name>`. `job.sh` calls it once per job, and `$JOB` nam
 - `run_cell_expecting <id> <title> <snapshot> <ok|fail> <regex> <overrides> [<check>...]` is for a cell whose output must hold an error, which dbFlow's rule can't judge. It checks the exit (`ok`: 0, `fail`: non-zero) and that a line of the output, without colors, matches the regex. `<overrides>` are `KEY=VALUE` pairs on top of the snapshot, e.g. another file or a wrong client token.
 - `skip_cell <id> <title> <reason>` marks a cell that can't pass yet. The reason must name its open ticket (`#<n>`), because the release gate allows no other skip.
 
-The bash replay and the TypeScript replay are kept in step by `src/test/suite/b/levelCReplay.test.ts`.
+The bash replay and the TypeScript replay are kept in step by `src/test/suite/b/levelCReplay.test.ts`. `src/test/suite/b/levelCCells.test.ts` runs the cells without a database and fails for a snapshot that no cell replays in a job of its mode; its list `missingCells` names the exceptions.
+
+## The contract of the fake rest_compile (`lib/rest_contract.sh`)
+
+`cells/restContract.sh` sends the requests of `lib/rest_contract.sh` to the real rest_compile and ORDS in the jobs `rest-oauth` and `rest-token`, and compares each answer with its fixture in `test/fakes/rest_compile/`: HTTP status, content type, and every key, value type and value of the JSON body. Of a volatile value (times, ids, versions) only the type counts. An ORDS error page must show the same text as its fixture, an export must be a ZIP with the file the scripts look for. `src/test/suite/b/restContract.test.ts` sends the same requests to the fake.
+
+When a case fails in level C, the real answer is right: correct the fixture, or the rule in `src/test/helpers/fakeRestCompile.ts`, and what relied on it. A new fixture needs a case, or its reason in `contract_not_provoked`; the step `restContract.fixtures` fails otherwise and prints the reasons as `NOT COMPARED`.
+
+Not compared: in `rest-token`, `token.json`, `ords-401.json` and `ords-401.html`. A token-only installation has neither an OAuth client nor an OAuth privilege; `rest-oauth` compares all three.
