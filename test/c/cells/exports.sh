@@ -2,14 +2,14 @@
 # Level C cells of the export commands and "Remove Static Application File" (sourced by
 # test/c/lib/job.sh, see its cell API): the snapshots <cell>.SQLNET.<MODE> and <cell>.REST.
 #
-# Each cell has a setup_<cell> (CELL_SETUP), which runs before every client and replaces the
+# Each cell has a prepare_<cell> (CELL_PREPARE), which runs before every client and replaces the
 # files the command writes with stale ones, and a check_<cell>. What the DB holds differs from the
 # project's own files ("... in the DB"), so only a real export passes.
 #
 # cells_exports keeps a copy of the overlay folders and gives them back, with the DB objects, at the
 # end: the cells after it find the project and the DB as they were.
 #
-# shellcheck disable=SC2034 # CELL_SETUP and CELLS_RC are read by job.sh
+# shellcheck disable=SC2034 # CELL_PREPARE and CELLS_RC are read by job.sh
 
 EXPORTS_STALE="stale: the export did not write this file"
 EXPORTS_TOPS="apex static plugin rest db"
@@ -170,7 +170,7 @@ SQL
 #########################################
 # Export APEX Application
 
-setup_exportAPEX() {
+prepare_exportAPEX() {
   rm -rf "${PROJECT_DIR:?}/${EXPORTS_APP}"
   exports_stale "${EXPORTS_APP}/install.sql"
 }
@@ -188,7 +188,7 @@ check_exportAPEX() {
 #########################################
 # Export APEX Plugin
 
-setup_exportAPEXPlugin() { exports_stale "${EXPORTS_PLUGIN}/demo_plugin.sql"; }
+prepare_exportAPEXPlugin() { exports_stale "${EXPORTS_PLUGIN}/demo_plugin.sql"; }
 
 check_exportAPEXPlugin() {
   file_has "${EXPORTS_PLUGIN}/demo_plugin.sql" "'DEMO_PLUGIN'" "'js/demo_plugin.js'" "'css/demo_plugin.css'" || return 1
@@ -202,7 +202,7 @@ check_exportAPEXPlugin() {
 #########################################
 # Export Plugin Files, Export Plugin File (current)
 
-setup_plugin_files() {
+prepare_plugin_files() {
   reset_app || return 1
   rm -rf "${PROJECT_DIR:?}/${EXPORTS_PLUGIN}/src"
   exports_stale "${EXPORTS_PLUGIN}/src/js/demo_plugin.js"
@@ -226,7 +226,7 @@ check_exportCurrentPluginFile() {
 #########################################
 # Export Static Application Files, Export Static Application File (current)
 
-setup_static_files() {
+prepare_static_files() {
   reset_app || return 1
   rm -rf "${PROJECT_DIR:?}/${EXPORTS_STATIC}/src"
   exports_stale "${EXPORTS_STATIC}/src/js/demo.js"
@@ -265,7 +265,7 @@ check_removeCurrentStaticFile() {
 # Export DB Schema into Folder, Export DB Object (current)
 
 # demo_pkg in the DB differs from the project's files, its files are stale
-setup_schema_objects() {
+prepare_schema_objects() {
   rm -rf "${PROJECT_DIR:?}/${EXPORTS_DB}_new"
   exports_stale "${EXPORTS_DB}/sources/packages/demo_pkg.pks" "${EXPORTS_DB}/sources/packages/demo_pkg.pkb" || return 1
   sql_as_app <<'SQL'
@@ -338,7 +338,7 @@ check_exportObject() {
 #########################################
 # Export REST Module
 
-setup_exportREST() { exports_stale "${EXPORTS_REST}/demo.module.sql"; }
+prepare_exportREST() { exports_stale "${EXPORTS_REST}/demo.module.sql"; }
 
 # the module file installs the module again
 check_exportREST() {
@@ -364,16 +364,16 @@ SQL
 
 #########################################
 
-# exports_cell <cell> <title> <setup> : one cell, with the snapshot of the job's connection and mode
+# exports_cell <cell> <title> <prepare> : one cell, with the snapshot of the job's connection and mode
 exports_cell() {
   local name=$1 title=$2 connection=REST suffix=REST
   if [[ ${JOB_CONN} == "SQLNET" ]]; then
     connection="SQLNET ${JOB_MODE}"
     suffix="SQLNET.${JOB_MODE}"
   fi
-  CELL_SETUP=$3
+  CELL_PREPARE=$3
   run_cell "${name}.${suffix}" "${title} / ${connection}" "${name}.${suffix}" "check_${name}"
-  CELL_SETUP=""
+  CELL_PREPARE=""
 }
 
 cells_exports() {
@@ -382,16 +382,16 @@ cells_exports() {
     assert_step exports.begin "save the project, create the objects to export" ok \
       "${STEPS_DIR}/exports-begin.log" exports_begin || { CELLS_RC=1; return 1; }
   fi
-  exports_cell exportAPEX "Export APEX Application" setup_exportAPEX
-  exports_cell exportAPEXPlugin "Export APEX Plugin" setup_exportAPEXPlugin
-  exports_cell exportPluginFiles "Export Plugin Files" setup_plugin_files
-  exports_cell exportCurrentPluginFile "Export Plugin File (current)" setup_plugin_files
-  exports_cell exportStaticFiles "Export Static Application Files" setup_static_files
-  exports_cell exportCurrentStaticFile "Export Static Application File (current)" setup_static_files
-  exports_cell removeCurrentStaticFile "Remove Static Application File (current)" setup_static_files
-  exports_cell exportSchema "Export DB Schema into Folder" setup_schema_objects
-  exports_cell exportObject "Export DB Object (current)" setup_schema_objects
-  exports_cell exportREST "Export REST Module" setup_exportREST
+  exports_cell exportAPEX "Export APEX Application" prepare_exportAPEX
+  exports_cell exportAPEXPlugin "Export APEX Plugin" prepare_exportAPEXPlugin
+  exports_cell exportPluginFiles "Export Plugin Files" prepare_plugin_files
+  exports_cell exportCurrentPluginFile "Export Plugin File (current)" prepare_plugin_files
+  exports_cell exportStaticFiles "Export Static Application Files" prepare_static_files
+  exports_cell exportCurrentStaticFile "Export Static Application File (current)" prepare_static_files
+  exports_cell removeCurrentStaticFile "Remove Static Application File (current)" prepare_static_files
+  exports_cell exportSchema "Export DB Schema into Folder" prepare_schema_objects
+  exports_cell exportObject "Export DB Object (current)" prepare_schema_objects
+  exports_cell exportREST "Export REST Module" prepare_exportREST
   if [[ ${BOOTSTRAP_OK} == "YES" ]]; then
     assert_step exports.end "the project and the DB are as before the export cells" ok \
       "${STEPS_DIR}/exports-end.log" exports_end || CELLS_RC=1
