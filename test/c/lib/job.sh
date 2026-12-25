@@ -474,6 +474,11 @@ skip_cell() {
   echo "SKIP - cell ${id}: ${title}: ${reason}"
 }
 
+skip_after_failed_bootstrap() {
+  ASSERT_RESULTS+=( "SKIP:$1:$2" )
+  echo "SKIP - cell $1: $2: the bootstrap failed"
+}
+
 # rest_overrides : prints the KEY=VALUE overrides of a REST cell, one per line. The REST snapshots
 # are of an OAuth project that talks https; the job's project has its own two settings in apply.env,
 # and the provider passes them as these keys. Nothing for a SQLNET job.
@@ -524,8 +529,7 @@ run_cell_expecting() {
   local id=$1 title=$2 snapshot=$3 expect=$4 regex=$5 extra=$6 cli check cell_id clis label entry
   shift 6
   if [[ ${BOOTSTRAP_OK} != "YES" ]]; then
-    ASSERT_RESULTS+=( "SKIP:${id}:${title}" )
-    echo "SKIP - cell ${id}: ${title}: the bootstrap failed"
+    skip_after_failed_bootstrap "${id}" "${title}"
     return 1
   fi
   clis="-"
@@ -628,4 +632,5 @@ main() {
   return "${rc}"
 }
 
-main
+# sourced, it only defines its functions (src/test/suite/b/levelCCells.test.ts)
+[[ "${BASH_SOURCE[0]}" != "$0" ]] || main

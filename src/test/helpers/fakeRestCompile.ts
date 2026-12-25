@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as zlib from 'zlib';
 
 import { fakesDir } from './paths';
+import { storedZip } from './zip';
 
 // Level B: a stand-in for rest_compile (Node HTTP server, one per test), written from the
 // "Client contract" section of dbFlow's scripts/setup/rest_compile/readme.md (api_level 4).
@@ -24,10 +25,15 @@ const jsonEndpoints: Record<string, string> = {
 	compileschema: 'post-compileschema-success.json',
 	rmstaticfile:  'post-rmstaticfile-success.json',
 };
-const zipEndpoints = ['expapp', 'expplugin', 'expstatics', 'exppluginfiles', 'expschema', 'exprest'];
-
-// an empty but valid ZIP archive (end of central directory record only)
-export const emptyZip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x05, 0x06]), Buffer.alloc(18)]);
+// the file an export's ZIP holds; rest_compile answers an export without any file with export-error.json instead
+const zipEndpoints: Record<string, (appId: string) => string> = {
+	expapp:         appId => `f${appId}/install.sql`,
+	expplugin:      appId => `f${appId}.sql`,
+	expstatics:     () => 'css/demo.css',
+	exppluginfiles: () => 'js/demo.js',
+	expschema:      () => 'sources/packages/demo_pkg.pks',
+	exprest:        () => 'demo.module.sql',
+};
 
 // enable-warnings must be, as a whole, a comma-separated list of dbms_warning settings (readme: "Header names")
 const warningEntry = '(ENABLE|DISABLE|ERROR):(ALL|SEVERE|PERFORMANCE|INFORMATIONAL|\\d+|\\(\\d+(,\\d+)*\\))';
@@ -44,7 +50,7 @@ export interface IFakeResponse {
 export interface IFakeRestCompileOptions {
 	apiLevel?: number | null;  // default 4; null answers without api_level (older than 1.1.0, counts as level 0)
 	version?: string;          // default "4.0.0"
-	oauth?: boolean;           // default true: token endpoint, and every request needs the Bearer token
+	oauth?: boolean;           // default true: an OAuth client, and every request needs the Bearer token
 	basicB64?: string;         // expected REST_OAUTH_BASIC_B64 of the token request; undefined accepts any
 	// the client token every request must send in x-dbflow-token. A real installation always checks it;
 	// undefined turns the check off
@@ -116,18 +122,19 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 		}
 
 		if (route === 'POST token') {
-			if (!oauth) {
-				return { status: 404, fixture: 'ords-404.json' };
-			}
 			const expected = options.basicB64 === undefined ? undefined : `Basic ${options.basicB64}`;
-			if (!String(headers.authorization ?? '').startsWith('Basic ') || (expected !== undefined && headers.authorization !== expected)) {
+			// token-only mode: ORDS has the endpoint all the same, but no OAuth client
+			if (!oauth || !String(headers.authorization ?? '').startsWith('Basic ') || (expected !== undefined && headers.authorization !== expected)) {
 				return { status: 401, fixture: 'token-401.json' };
 			}
 			return { fixture: 'token.json' };
 		}
 
-		if (!endpoint || !(endpoint in jsonEndpoints || zipEndpoints.includes(endpoint)) || (method === 'GET' && endpoint !== 'compile')) {
+		if (!endpoint || !(endpoint in jsonEndpoints || endpoint in zipEndpoints)) {
 			return { status: 404, fixture: 'ords-404.json' };
+		}
+		if (method === 'GET' && endpoint !== 'compile') {
+			return { status: 405, fixture: 'ords-405.json' };
 		}
 
 		// ORDS checks the OAuth privilege first, then rest_compile checks the client token
@@ -161,16 +168,16 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 		if (endpoint === 'impapp') {
 			const targetSchema = param('target-schema');
 			if (targetSchema !== undefined && targetSchema.toUpperCase() !== schema.toUpperCase()) {
-				return rejected(400, `target-schema must be ${schema}`);
+				return rejected(400, `target_schema ${targetSchema} is not allowed: rest_compile imports only into its own schema ${schema}`);
 			}
 			const targetWorkspace = param('target-workspace');
 			if (targetWorkspace !== undefined && targetWorkspace.toUpperCase() !== workspace.toUpperCase()) {
-				return rejected(400, `target-workspace must be ${workspace}`);
+				return rejected(400, `target_workspace ${targetWorkspace} is not allowed: rest_compile imports only into its own workspace ${workspace}`);
 			}
 		}
 
-		if (zipEndpoints.includes(endpoint)) {
-			return { contentType: 'application/zip', body: emptyZip };
+		if (endpoint in zipEndpoints) {
+			return { contentType: 'application/zip', body: storedZip({ [zipEndpoints[endpoint](param('app-id') ?? '')]: 'exported' }) };
 		}
 		return { fixture: jsonEndpoints[endpoint] };
 	};
