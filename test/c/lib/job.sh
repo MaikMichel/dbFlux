@@ -624,4 +624,5 @@ main() {
   return "${rc}"
 }
 
-main
+# sourced, it only defines its functions (src/test/suite/b/levelCCells.test.ts)
+[[ "${BASH_SOURCE[0]}" != "$0" ]] || main
