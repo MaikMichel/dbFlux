@@ -257,6 +257,10 @@ step_generate() {
         "${DBFLOW}/scripts/setup/users/01_schema.sql" > "${PROJECT_DIR}/db/_setup/users/0${n}_create_${schema}.sql" || return 1
       n=$((n + 1))
     done
+    # -g starts a FLEX project with the empty folder db/<project>_app; the overlay's folders are
+    # numbered, and a project has one folder per schema
+    echo "--- FLEX: without the empty folder db/${JOB_APP}"
+    (cd "${PROJECT_DIR:?}/db" && find "./${JOB_APP}" -type d -empty -delete && [[ ! -d "./${JOB_APP}" ]]) || return 1
     echo "--- FLEX: workspace ${JOB_WORKSPACE} on schema ${JOB_APP}"
     mkdir -p "${PROJECT_DIR}/apex/${JOB_APP}" || return 1
     in_project bash .dbFlow/setup.sh --add_workspace "${JOB_WORKSPACE}" || return 1
