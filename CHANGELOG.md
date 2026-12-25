@@ -11,7 +11,7 @@
   - Export REST Modules
 - New: Setting `dbFlux.restCompile.exportMaxTime` (curl --max-time for export downloads, default 600s)
 - New: #30 REST without OAuth (`REST_USES_OAUTH=FALSE`, installed with `install_no_oauth.sql`): the client token is the only credential
-- New: #30 `REST_PROXY` (an `http://` or `https://` proxy) is used for every REST request
+- New: #30 `REST_PROXY` (what `curl --proxy` takes, SOCKS proxies included) is used for every REST request, except to a host in `NO_PROXY`
 - New: curl timeouts for REST compile are configurable via VS Code settings
 - New: REST connection mode is selectable in the dbFlux and dbFlow initialization wizards, including the REST compile install guide
 - New: REST compile shows the `log_results` table with ISO timestamps

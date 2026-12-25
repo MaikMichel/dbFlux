@@ -1,15 +1,18 @@
 import * as assert from 'assert';
 import * as http from 'http';
 import { AddressInfo } from 'net';
+import * as tls from 'tls';
 import * as zlib from 'zlib';
 
 import { getRestServerInfo, requireRestServer } from '../../../helper/RestApiUtils';
-import { restRequest } from '../../../helper/RestHttp';
+import { noProxyMatches, parseProxyUrl, restRequest } from '../../../helper/RestHttp';
 import { IProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { withEnvironment } from '../../helpers/environment';
 import { IFakeProxy, startFakeProxy } from '../../helpers/fakeProxy';
 import { IFakeResponse, IFakeRestCompile, IFakeRestCompileOptions, startFakeRestCompile } from '../../helpers/fakeRestCompile';
+import { IFakeSocksProxy, ISocksRequest, startFakeSocksProxy } from '../../helpers/fakeSocksProxy';
+import { createTestCertificate, ITestCertificate, startTlsProxy, startTlsServer } from '../../helpers/fakeTls';
 import { resetCompileTaskStore } from '../../helpers/testProject';
 
 // Level A of dbFlux's own requests to rest_compile (#30): the "Client contract" of dbFlow's rest_compile readme,
@@ -36,7 +39,7 @@ suite('Level A: REST client (#30)', function () {
 
 	setup(() => {
 		resetCompileTaskStore();
-		environment = withEnvironment({ REST_HEADER_TEST: undefined });
+		environment = withEnvironment({ REST_HEADER_TEST: undefined, no_proxy: undefined, NO_PROXY: undefined });
 	});
 	teardown(async () => {
 		environment.dispose();
@@ -208,7 +211,7 @@ suite('Level A: REST client (#30)', function () {
 			['with a http:// token URL not allowed', { restAllowHttp: false, restSqlUrl: 'https://rest.example/deploy' }, /REST_OAUTH_TOKEN_URL uses http:\/\/.*REST_ALLOW_HTTP=TRUE/],
 			['with a line break in the client token', { restClientToken: 'client\ntoken' }, /REST_CLIENT_TOKEN holds a line break/],
 			['with a line break in the Basic B64', { dbAppPwd: 'basic\r\nvalue' }, /REST_OAUTH_BASIC_B64 holds a line break/],
-			['with a proxy scheme it does not support', { restProxy: 'socks5://user:proxy-pwd@proxy.example' }, /REST_PROXY/],
+			['with a proxy scheme it does not support', { restProxy: 'ftp://user:proxy-pwd@proxy.example' }, /REST_PROXY uses ftp:/],
 		];
 		for (const [name, overrides, expected] of refusals) {
 			test(name, async () => {
@@ -266,6 +269,168 @@ suite('Level A: REST client (#30)', function () {
 			assert.deepStrictEqual(proxy.requests, ['CONNECT rest.example:443']);
 			assert.match(message, /HTTP 403/);
 			assert.deepStrictEqual(server.requests, []);
+		});
+	});
+
+	// each expectation is what curl 8.7.1 and 8.24.0 do with the same --proxy
+	suite('REST_PROXY takes what curl --proxy takes', () => {
+		const socksCases: [string, string, Omit<ISocksRequest, 'port'>][] = [
+			['socks4:// resolves the host itself', 'socks4://user@', { version: 4, host: '127.0.0.1', user: 'user' }],
+			['socks4a:// leaves the host to the proxy', 'socks4a://', { version: 4, host: 'localhost' }],
+			['socks:// is socks4://', 'socks://', { version: 4, host: '127.0.0.1' }],
+			['socks5h:// leaves the host to the proxy', 'socks5h://', { version: 5, host: 'localhost' }],
+			['the credentials are decoded, the scheme has no case', 'SOCKS5H://user:p%40ss@', { version: 5, host: 'localhost', user: 'user', password: 'p@ss' }],
+		];
+		async function socksTo(targetUrl: string): Promise<IFakeSocksProxy> {
+			const proxy = await startFakeSocksProxy(Number(new URL(targetUrl).port));
+			open.push(proxy);
+			return proxy;
+		}
+
+		for (const [name, prefix, expected] of socksCases) {
+			test(name, async () => {
+				const server = await serve();
+				const proxy = await socksTo(server.baseUrl);
+				const url = (value: string) => value.replace(server.baseUrl, 'http://localhost');
+				await getRestServerInfo(infos(server, { restSqlUrl: url(server.sqlUrl), restOauthTokenUrl: url(server.tokenUrl), restProxy: prefix + proxy.address }));
+
+				assert.deepStrictEqual(proxy.requests, Array(2).fill({ ...expected, port: 80 }));
+				assert.deepStrictEqual(routes(server), ['POST token', 'GET compile']);
+			});
+		}
+
+		test('socks5:// resolves the host itself', async () => {
+			const server = await serve({ oauth: false });
+			const proxy = await socksTo(server.baseUrl);
+			await getRestServerInfo(infos(server, { restUsesOauth: false, restSqlUrl: server.sqlUrl.replace(server.baseUrl, 'http://localhost'), restProxy: `socks5://${proxy.address}` }));
+			// localhost may be 127.0.0.1 or ::1
+			assert.match(proxy.requests[0].host, /^(127\.0\.0\.1|ipv6:0{31}1)$/);
+		});
+
+		for (const [proxy, port] of [
+			['proxy.example', '1080'], ['user:pw@proxy.example', '1080'], ['http://proxy.example', '1080'], ['http://proxy.example/', '1080'],
+			['http://user:80@proxy.example', '1080'], ['socks5h://proxy.example', '1080'], ['socks4://[::1]', '1080'], ['https://proxy.example', '443'],
+			['http://proxy.example:80', '80'], ['proxy.example:3128', '3128'], ['socks5://proxy.example:1081', '1081'], ['https://proxy.example:8443', '8443'],
+		]) {
+			test(`${proxy} is reached at port ${port}`, () => {
+				const url = parseProxyUrl(proxy);
+				// a URL object leaves out the default port of its scheme
+				assert.strictEqual(url.port || { 'http:': '80', 'https:': '443' }[url.protocol], port);
+			});
+		}
+	});
+
+	suite('NO_PROXY', () => {
+		const matches: [string, string, boolean][] = [
+			['www.rest.example', 'rest.example', true],
+			['www.rest.example', '.rest.example', true],
+			['rest.example', '.rest.example', true],
+			['rest.example.', 'REST.example', true],
+			['rest.example', 'rest.example.', true],
+			['www.rest.example', 'other, rest.example', true],
+			['www.rest.example', ',,rest.example', true],
+			['www.rest.example', '*', true],
+			['www.rest.example', 'other,*', false],
+			['www.rest.example', '*.example', false],
+			['www.rest.example', 'est.example', false],
+			['www.rest.example', '..rest.example', false],
+			['rest.example', 'rest.example:80', false],
+			['rest.example', '', false],
+			['127.0.0.1', '127.0.0.1', true],
+			['127.0.0.1', '127.0.0.0/8', true],
+			['127.0.0.1', '127.0.0.2/31', false],
+			['127.0.0.1', '0.0.1', false],
+			['127.0.0.1', '127.0.0.1/33', false],
+			['127.0.0.1', 'localhost', false],
+			['[::1]', '::1', true],
+			['[::1]', '::/64', true],
+			['[::1]', '[::1]', false],
+		];
+		for (const [host, list, expected] of matches) {
+			test(`"${list}" ${expected ? 'matches' : 'does not match'} ${host}`, () => {
+				assert.strictEqual(noProxyMatches(host, list), expected);
+			});
+		}
+
+		for (const [name, environmentValues, proxied] of [
+			['NO_PROXY', { NO_PROXY: '127.0.0.1' }, false],
+			['no_proxy', { no_proxy: '127.0.0.1' }, false],
+			['no_proxy wins over NO_PROXY', { no_proxy: 'other', NO_PROXY: '127.0.0.1' }, true],
+			['an empty no_proxy leaves it to NO_PROXY', { no_proxy: '', NO_PROXY: '127.0.0.1' }, false],
+		] as const) {
+			test(`${name}: the request ${proxied ? 'uses' : 'skips'} REST_PROXY`, async () => {
+				const server = await serve();
+				const proxy = await proxyTo(server);
+				Object.assign(process.env, environmentValues);
+				await getRestServerInfo(infos(server, { restProxy: proxy.url }));
+				assert.strictEqual(proxy.requests.length, proxied ? 2 : 0);
+				assert.strictEqual(server.requests.length, 2);
+			});
+		}
+	});
+
+	// A company proxy that inspects TLS signs with its own CA, which is only in the certificate store of the system.
+	suite('certificates behind REST_PROXY', () => {
+		let certificate: ITestCertificate;
+		let targetPort: number;
+		const original = tls.getCACertificates;
+		const tlsModule = require('tls');
+
+		suiteSetup(() => { certificate = createTestCertificate(); });
+		setup(async () => {
+			const target = await startTlsServer(certificate);
+			open.push(target);
+			targetPort = target.port;
+		});
+		teardown(() => { tlsModule.getCACertificates = original; });
+
+		const systemTrustsTestCa = () => {
+			tlsModule.getCACertificates = (type?: 'default' | 'system') => type === 'system' ? [certificate.cert] : original(type);
+		};
+		const requestThrough = (proxy: string) => restRequest('https://rest.example/', { method: 'GET', headers: {}, proxy, timeoutMs: 5000, label: 'Request' });
+
+		const proxies: [string, () => Promise<string>][] = [
+			['https://', async () => {
+				const proxy = await startTlsProxy(certificate, targetPort);
+				open.push(proxy);
+				return `https://127.0.0.1:${proxy.port}`;
+			}],
+			['socks5h://', async () => {
+				const proxy = await startFakeSocksProxy(targetPort);
+				open.push(proxy);
+				return `socks5h://${proxy.address}`;
+			}],
+			['http://', async () => {
+				const proxy = await startFakeProxy(`http://127.0.0.1:${targetPort}`, { tunnel: true });
+				open.push(proxy);
+				return proxy.url;
+			}],
+		];
+		for (const [scheme, start] of proxies) {
+			test(`${scheme} proxy: a CA of the system is trusted`, async () => {
+				systemTrustsTestCa();
+				assert.deepStrictEqual(await requestThrough(await start()), { status: 200, body: 'over TLS' });
+			});
+
+			test(`${scheme} proxy: an unknown CA is refused`, async () => {
+				await assert.rejects(requestThrough(await start()), /self.signed certificate|unable to verify/i);
+			});
+		}
+
+		test('a host in NO_PROXY: a CA of the system is trusted', async () => {
+			systemTrustsTestCa();
+			process.env.NO_PROXY = '127.0.0.1';
+			const answer = await restRequest(`https://127.0.0.1:${targetPort}/`, { method: 'GET', headers: {}, proxy: 'http://127.0.0.1:1', timeoutMs: 5000, label: 'Request' });
+			assert.strictEqual(answer.body, 'over TLS');
+		});
+
+		test('without tls.getCACertificates the certificates of Node.js still apply', async () => {
+			tlsModule.getCACertificates = undefined;
+			await assert.rejects(requestThrough(await proxies[2][1]()), /self.signed certificate|unable to verify/i);
+		});
+
+		test('the CAs of the system are readable in this VS Code', () => {
+			assert.ok(original('system').length > 0);
 		});
 	});
 

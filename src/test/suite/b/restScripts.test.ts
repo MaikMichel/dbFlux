@@ -457,12 +457,84 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 	});
 
+	suite('without jq (token-only mode, OAuth needs it)', () => {
+		let bin: string;   // the tools of the system except jq
+
+		suiteSetup(() => {
+			bin = fs.mkdtempSync(path.join(os.tmpdir(), 'dbflux-b-nojq-'));
+			for (const dir of process.env.PATH!.split(path.delimiter).filter(d => fs.existsSync(d))) {
+				for (const tool of fs.readdirSync(dir).filter(name => name !== 'jq' && !fs.existsSync(path.join(bin, name)))) {
+					try {
+						fs.symlinkSync(path.join(dir, tool), path.join(bin, tool));
+					} catch {
+						// a dangling link of the same name
+					}
+				}
+			}
+		});
+		suiteTeardown(() => fs.rmSync(bin, { recursive: true, force: true }));
+
+		const runWithoutJq = (cell: IRestScript, options: IFakeRestCompileOptions = {}) => run(cell, false, { PATH: `${curlDir}:${bin}` }, options);
+
+		const problems: [string, IRestScript, object][] = [
+			['user_errors', compileFile, { success: true, log_results: [{ status: 'WARNING', user_errors: [{ attribute: 'ERROR', typeid: 'PLS-00103', errtext: 'Encountered' }] }] }],
+			['a WARNING entry without user_errors', compileFile, { success: true, log_results: [{ statement_type: 'INCOMPLETE', status: 'WARNING', error_message: 'not terminated', user_errors: [] }] }],
+			['errors of Compile Schemas', compileSchema, { success: true, errors: [{ attribute: 'ERROR', typeid: 'PLS-00201', errtext: 'must be declared' }] }],
+		];
+		for (const [name, cell, body] of problems) {
+			for (const [layout, text] of [['compact', JSON.stringify(body)], ['indented', JSON.stringify(body, null, 2)]]) {
+				test(`${name} (${layout}): shows the answer and that jq is needed, and reports no success`, async () => {
+					const result = await runWithoutJq(cell, answering(cell, { contentType: 'application/json', body: text }));
+					assert.strictEqual(result.code, 0, output(result));
+					assert.ok(result.stdout.includes(text), output(result));
+					assert.match(result.plain, /jq is needed to show them as problem lines/);
+					assert.doesNotMatch(result.plain, /Successful/);
+				});
+			}
+		}
+
+		test('a failed compile says that jq is needed', async () => {
+			const result = await runWithoutJq(compileFile, answering(compileFile, { fixture: 'post-compile-error.json' }));
+			assert.notStrictEqual(result.code, 0);
+			assert.match(result.plain, /jq is needed to show them as problem lines/);
+			assert.doesNotMatch(result.plain, /Successful/);
+		});
+
+		test('a clean compile reports success', async () => {
+			const clean = { success: true, message: 'no "errors": [1], "status":"ERROR" here', errors: [], log_results: [{ status: 'SUCCESS', user_errors: [] }] };
+			for (const cell of [compileFile, compileSchema]) {
+				for (const options of [{}, answering(cell, { body: clean })]) {
+					const result = await runWithoutJq(cell, options);
+					assert.strictEqual(result.code, 0, output(result));
+					assert.match(result.plain, /^Successful/m);
+					assert.doesNotMatch(result.plain, /jq/);
+				}
+			}
+		});
+	});
+
 	suite('failed exports', () => {
 		test('restores the application when the archive is broken', async () => {
 			const result = await run(exportApp, true, {}, answering(exportApp, { contentType: 'application/zip', body: 'no zip' }));
 			assert.notStrictEqual(result.code, 0, output(result));
 			assertProjectFiles(exportApp.files!);
 		});
+
+		// the export scripts that unzip into a folder of the project
+		for (const cell of restScripts.filter(c => ['expschema', 'expstatics', 'exppluginfiles'].includes(c.endpoint))) {
+			test(`${cell.script}: a broken archive or a refused export is no success and leaves the files alone`, async () => {
+				for (const [answer, message] of [
+					[{ contentType: 'application/zip', body: 'no zip' }, 'Error detected on unzipping the export'],
+					[{ status: 400, fixture: 'rejected-401.json' }, 'Error detected on export'],
+				] as const) {
+					const result = await run(cell, false, {}, answering(cell, answer));
+					assert.strictEqual(result.code, 1, output(result));
+					assert.ok(result.plain.split('\n').includes(message), output(result));
+					assert.doesNotMatch(result.plain, /export done/);
+					assertProjectFiles(cell.files!);
+				}
+			});
+		}
 
 		test('fails when the target folder does not exist', async () => {
 			const result = await run(exportApp, true, { DBFLOW_APPFOLDER: 'missing' });
