@@ -300,8 +300,18 @@ suite('Level B: REST scripts follow the Client contract', () => {
 					const result = await run(cell, oauth, {}, answering(cell, { fixture: 'export-error.json' }));
 
 					assert.notStrictEqual(result.code, 0, output(result));
-					assert.match(result.plain, /^ERROR .*:1:1 ORA-20001: Application 100 not found$/m);
+					assert.match(result.plain, /^ERROR .*:1:1 ORA-01403: no data found$/m);
 					assert.doesNotMatch(result.plain, /Successful|export done|done exporting|removing done/);
+					assertProjectFiles(cell.files ?? {});
+				});
+
+				test('fails on an error page of ORDS and shows its text, not its markup', async () => {
+					const result = await run(cell, oauth, {}, answering(cell, { status: 404, fixture: 'ords-404.json' }));
+
+					assert.notStrictEqual(result.code, 0, output(result));
+					assert.match(result.plain, /^Not Found .*HTTP Status Code: 404 Request ID: fake /m);
+					assert.match(result.plain, /HTTP status 404/);
+					assert.doesNotMatch(result.plain, /<\/?[a-z]|background-image|mainBox/i);
 					assertProjectFiles(cell.files ?? {});
 				});
 
@@ -309,7 +319,7 @@ suite('Level B: REST scripts follow the Client contract', () => {
 					const result = await run(cell, oauth, {}, answering(cell, { status: 502, contentType: 'text/html', body: '<html>Bad Gateway</html>' }));
 
 					assert.notStrictEqual(result.code, 0, output(result));
-					assert.match(result.plain, /<html>Bad Gateway<\/html>/);
+					assert.match(result.plain, /^Bad Gateway$/m);
 					assert.match(result.plain, /HTTP status 502/);
 					assertProjectFiles(cell.files ?? {});
 				});
@@ -420,14 +430,14 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		test('a failed compile exits non-zero', async () => {
 			const result = await run(compileFile, false, {}, answering(compileFile, { fixture: 'post-compile-error.json' }));
 			assert.notStrictEqual(result.code, 0);
-			assert.match(result.plain, /^ERROR PLS-00103 /m);
+			assert.match(result.plain, /^ERROR ORA-00942 db\/demo\/sources\/packages\/demo_pkg\.pks:1:1 ORA-00942: table or view/m);
 		});
 
 		test('a 200 answer that is not JSON is no success', async () => {
 			for (const cell of restScripts) {
 				const result = await run(cell, true, {}, answering(cell, { contentType: 'text/html', body: '<html>Login</html>' }));
 				assert.notStrictEqual(result.code, 0, output(result));
-				assert.match(result.plain, /<html>Login<\/html>/);
+				assert.match(result.plain, /^Login$/m);
 			}
 		});
 

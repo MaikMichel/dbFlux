@@ -8,7 +8,7 @@ import { fakesDir } from './paths';
 
 // Level B: a stand-in for rest_compile (Node HTTP server, one per test), written from the
 // "Client contract" section of dbFlow's scripts/setup/rest_compile/readme.md (api_level 4).
-// Every answer comes from a JSON fixture in test/fakes/rest_compile/, unless a test overrides it.
+// Every answer comes from a fixture in test/fakes/rest_compile/, unless a test overrides it.
 // Level C, against a real rest_compile, proves the fixtures still match.
 
 export const fixtureDir = path.join(fakesDir, 'rest_compile');
@@ -84,10 +84,15 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 	const workspace = options.workspace ?? 'DEMO';
 	const requests: IRecordedRequest[] = [];
 
-	const send = (res: http.ServerResponse, answer: IFakeResponse) => {
+	const send = (res: http.ServerResponse, answer: IFakeResponse, userAgent = '') => {
 		let body: string | Buffer;
 		let contentType = answer.contentType;
-		if (answer.fixture) {
+		if (answer.fixture?.startsWith('ords-')) {
+			// ORDS answers its own errors as a page when the user-agent is a browser's
+			const page = userAgent.startsWith('Mozilla/');
+			body = fs.readFileSync(path.join(fixtureDir, page ? answer.fixture.replace(/\.json$/, '.html') : answer.fixture));
+			contentType = contentType ?? (page ? 'text/html' : 'application/problem+json');
+		} else if (answer.fixture) {
 			body = fs.readFileSync(path.join(fixtureDir, answer.fixture));
 			contentType = contentType ?? 'application/json';
 		} else if (Buffer.isBuffer(answer.body) || typeof answer.body === 'string') {
@@ -149,7 +154,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 		if (endpoint === 'compileschema') {
 			const warnings = param('enable-warnings');
 			if (warnings !== undefined && warnings.trim() !== '' && !enableWarningsPattern.test(warnings)) {
-				return rejected(400, 'enable-warnings must be a list of (ENABLE|DISABLE|ERROR):(ALL|SEVERE|PERFORMANCE|INFORMATIONAL|<number>|(<number>,...)) entries');
+				return rejected(400, readFixture('rejected-400.json').message);
 			}
 		}
 
@@ -187,7 +192,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 					arrived[name] = value;
 				}
 			}
-			send(res, handle(route, endpoint, method, arrived));
+			send(res, handle(route, endpoint, method, arrived), req.headers['user-agent']);
 		});
 	});
 

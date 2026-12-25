@@ -308,7 +308,7 @@ function ensure_rest_access_token() {
   local token_rc=$?
 
   if [[ ${token_rc} -ne 0 ]]; then
-    [[ -z "${token_response}" ]] || print_rest_status_message "error" "Error" "${token_response}"
+    [[ -z "${token_response}" ]] || print_rest_status_message "error" "Error" "$(rest_answer_text "${token_response}")"
     print_rest_status_message "error" "Error" "Failed to get OAuth access token from ${REST_OAUTH_TOKEN_URL}"
     return ${token_rc}
   fi
@@ -319,7 +319,7 @@ function ensure_rest_access_token() {
   expires_in=$(jq -r '.expires_in // 3600' <<< "${token_response}" 2>/dev/null)
 
   if [[ -z "${access_token}" ]]; then
-    [[ -z "${token_response}" ]] || print_rest_status_message "error" "Error" "${token_response}"
+    [[ -z "${token_response}" ]] || print_rest_status_message "error" "Error" "$(rest_answer_text "${token_response}")"
     print_rest_status_message "error" "Error" "OAuth token response did not contain access_token"
     return 1
   fi
@@ -360,8 +360,32 @@ function rest_build_auth_headers() {
   fi
 }
 
+# An answer that is not JSON, to be shown. Of an HTML page only its text, in
+# one line: to a browser's user-agent (see rest_curl) ORDS answers its own
+# errors (a wrong URL, a refused access token) as a page of 450 KB.
+function rest_answer_text() {
+  if [[ ! "$1" =~ ^[[:space:]]*\< ]]; then
+    printf '%s\n' "$1"
+    return 0
+  fi
+  printf '%s' "$1" | LC_ALL=C awk '
+    BEGIN { RS = "<" }
+    {
+      tag = tolower($0)
+      if (tag ~ /^(style|script|title|footer)[^a-z]/) skip = 1
+      else if (tag ~ /^\/(style|script|title|footer)[^a-z]/) skip = 0
+      if (skip) next
+      text = substr($0, index($0, ">") + 1)
+      gsub(/[[:space:]]+/, " ", text)
+      gsub(/^ | $/, "", text)
+      if (text != "") line = line (line == "" ? "" : " ") text
+    }
+    END { print substr(line, 1, 1000) }
+  '
+}
+
 # renders an answer that is no success: JSON as problem lines, anything else
-# (a proxy or ORDS error page) as it is, with its HTTP status
+# (a proxy or ORDS error page) as its text, with its HTTP status
 function print_rest_failure() {
   local endpoint="$1"
   local http_code="$2"
@@ -372,7 +396,7 @@ function print_rest_failure() {
   if [[ "${response}" =~ ^[[:space:]]*\{ ]]; then
     print_rest_response_as_problem_lines "${response}"
   else
-    [[ -z "${response}" ]] || echo "${response}"
+    [[ -z "${response}" ]] || rest_answer_text "${response}"
     print_rest_status_message "error" "Error" "request to ${REST_SQL_URL}/${endpoint} failed with HTTP status ${http_code}"
   fi
   echo

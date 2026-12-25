@@ -104,12 +104,12 @@ suite('Level B: Compile current File / REST (rest_compile.sh, fake rest_compile)
 		assert.deepStrictEqual(readZipEntries(compileRequests[0].body), [{ name: snapshot.file, content: packageSpecSource }]);
 	});
 
-	test('renders the user_errors of a failed compile as problem lines', async () => {
-		server = await startFakeRestCompile({ clientToken, basicB64, responses: { 'POST compile': { fixture: 'post-compile-error.json' } } });
+	test('renders the user_errors of a package with compile errors as problem lines', async () => {
+		server = await startFakeRestCompile({ clientToken, basicB64, responses: { 'POST compile': { fixture: 'post-compile-problems.json' } } });
 		const result = await run(server);
 
-		assert.notStrictEqual(result.code, 0);
-		assert.match(result.plain, /^ERROR PLS-00103 db\/demo\/sources\/packages\/demo_pkg\.pks:3:5 Encountered the symbol "END"/m);
+		assert.strictEqual(result.code, 0);
+		assert.match(result.plain, /^ERROR PLS-00103 db\/demo\/sources\/packages\/demo_pkg\.pks:3:1 Encountered the symbol "END"/m);
 		assert.doesNotMatch(result.plain, /Successful/);
 	});
 

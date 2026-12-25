@@ -133,9 +133,18 @@ class SecretMask {
   }
 }
 
+// Of an HTML page only its text, like rest_answer_text in dist/shell/_rest_lib.sh: to a browser's user-agent
+// ORDS answers its own errors (a wrong URL, a refused access token) as a page of 450 KB.
+function answerText(body: string): string {
+  if (!/^\s*</.test(body)) {
+    return body;
+  }
+  return body.replace(/<(style|script|title|footer)\b[^]*?<\/\1\s*>/gi, " ").replace(/<[^>]*>/g, " ");
+}
+
 // an answer as one line of a notification, the log gets all of it
 function shortAnswer(body: string): string {
-  const line = body.replace(/\s+/g, " ").trim();
+  const line = answerText(body).replace(/\s+/g, " ").trim();
   return line.length > 300 ? `${line.slice(0, 300)}...` : line;
 }
 
