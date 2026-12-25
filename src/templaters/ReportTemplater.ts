@@ -77,7 +77,7 @@ export class ReportTemplater {
           }
 
           showInformationProgress('File created @' + newFile);
-          vscode.window.showTextDocument(vscode.Uri.file(newFile));
+          await vscode.window.showTextDocument(vscode.Uri.file(newFile));
 
         }
 

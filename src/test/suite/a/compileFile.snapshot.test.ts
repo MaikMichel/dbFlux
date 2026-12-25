@@ -3,10 +3,10 @@ import * as assert from 'assert';
 import { CompileTaskProvider } from '../../../provider/CompileTaskProvider';
 import { compileFileRequest } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot } from '../../helpers/environmentSnapshot';
-import { dbFlowRest, dbFlowSqlnetSingle, levelARestPlaceholders, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
+import { dbFlowSqlnetSingle, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
-// Example cell, level A: Compile current File builds the environment recorded in the snapshot.
+// Example cell, level A: Compile current File builds the environment recorded in the snapshot (REST: restCells.snapshot.test.ts).
 // Level B replays the same snapshots (b/compileFile.replay.test.ts).
 suite('Level A: Compile current File environment snapshots', () => {
 	setup(() => {
@@ -36,13 +36,5 @@ suite('Level A: Compile current File environment snapshots', () => {
 		assertEnvironmentSnapshot('compileFile.SQLNET', task,
 			{ WORKSPACE: root, TNS: levelAValues.tns, APP_PWD: levelAValues.appPwd },
 			{ cell: 'Compile current File / SQLNET', description: 'dbFlow project, SINGLE, package spec in the app schema folder', file: packageSpecPath });
-	});
-
-	test('REST: a package of a dbFlow REST project runs rest_compile.sh', async () => {
-		const { root, task } = await compileTask(dbFlowRest());
-
-		assertEnvironmentSnapshot('compileFile.REST', task,
-			levelARestPlaceholders(root),
-			{ cell: 'Compile current File / REST', description: 'dbFlow project, REST (OAuth), package spec in the app schema folder', file: packageSpecPath });
 	});
 });

@@ -203,7 +203,7 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 		try {
 			const handler = await driver.register(async ctx => registerCompileFileCommand(await getProjectInfos(ctx), ctx, 'dbFlux.compileFile'));
 			await handler();
-			await waitUntil(() => done(root, driver.run), () => `report not handled, errors: ${JSON.stringify(driver.run.errors)}`);
+			await waitUntil(() => done(root, driver.run), () => `report not handled, active: ${vscode.window.activeTextEditor?.document.uri.fsPath}, offered: ${JSON.stringify(offered)}, errors: ${JSON.stringify(driver.run.errors)}, warnings: ${JSON.stringify(driver.run.warnings)}`);
 			return { root, run: driver.run, offered };
 		} finally {
 			driver.dispose();
@@ -237,6 +237,23 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 
 		assert.deepStrictEqual(run.errors, []);
 		assert.deepStrictEqual(run.tasks, []);
+	});
+
+	test('reports it when the upload SQL file cannot be opened', async () => {
+		const window = vscode.window as any;
+		const showTextDocument = window.showTextDocument;
+		window.showTextDocument = async (document: vscode.Uri, ...args: unknown[]) => {
+			if (document.fsPath.endsWith('demo_report.sql')) {
+				throw new Error('cannot open demo_report.sql');
+			}
+			return showTextDocument.call(window, document, ...args);
+		};
+		try {
+			const { run } = await compileReport(withTemplate(), undefined, (_root, r) => r.errors.length >= 1);
+			assert.deepStrictEqual(run.errors, ['dbFlux: cannot open demo_report.sql']);
+		} finally {
+			window.showTextDocument = showTextDocument;
+		}
 	});
 
 	test('without template.sql: reports the missing template once, writes nothing and starts no task', async () => {
