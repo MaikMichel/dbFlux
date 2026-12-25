@@ -4,10 +4,10 @@
 # same cases against the fake. No environment snapshot is replayed: the REST cells do that.
 #
 # The cases work on their own package (demo_contract_pkg) and their own app (APP_ID + 900: the
-# overlay's app with a static file and a plugin added), which are dropped again at the end.
+# overlay's app with a plugin added), which are dropped again at the end.
 
-# contract_app_export <app id> : the overlay's app in one file, as impapp takes it, with the static
-# file and the plugin the export cases ask for
+# contract_app_export <app id> : the overlay's app in one file, as impapp takes it, with the plugin
+# the export cases ask for (the static file they ask for, css/demo.css, is in the overlay)
 contract_app_export() {
   local id=$1 app_dir="${OVERLAY_DIR}/apex/f__APPID__" line
   while IFS= read -r line; do
@@ -25,15 +25,8 @@ wwv_flow_imp.component_begin (
 );
 wwv_flow_imp.g_varchar2_table := wwv_flow_imp.empty_varchar2_table;
 wwv_flow_imp.g_varchar2_table(1) := '2F2A20636F6E7472616374202A2F';
-wwv_flow_imp_shared.create_app_static_file(
- p_id=>wwv_flow_imp.id(__APPID__00901)
-,p_file_name=>'css/demo.css'
-,p_mime_type=>'text/css'
-,p_file_charset=>'utf-8'
-,p_file_content=>wwv_flow_imp.varchar2_to_blob(wwv_flow_imp.g_varchar2_table)
-);
 wwv_flow_imp_shared.create_plugin(
- p_id=>wwv_flow_imp.id(__APPID__00902)
+ p_id=>wwv_flow_imp.id(__APPID__00901)
 ,p_plugin_type=>'DYNAMIC ACTION'
 ,p_name=>'${CONTRACT_PLUGIN}'
 ,p_display_name=>'dbFlux contract'
@@ -45,8 +38,8 @@ wwv_flow_imp_shared.create_plugin(
 ,p_version_identifier=>'1.0'
 );
 wwv_flow_imp_shared.create_plugin_file(
- p_id=>wwv_flow_imp.id(__APPID__00903)
-,p_plugin_id=>wwv_flow_imp.id(__APPID__00902)
+ p_id=>wwv_flow_imp.id(__APPID__00902)
+,p_plugin_id=>wwv_flow_imp.id(__APPID__00901)
 ,p_file_name=>'js/demo.js'
 ,p_mime_type=>'text/javascript'
 ,p_file_charset=>'utf-8'
