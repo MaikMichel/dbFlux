@@ -75,7 +75,6 @@ else
     set trimspool on
     set pagesize 0
     set linesize 5000
-    set long 100000000
     set longchunksize 32767
     set serveroutput on
     whenever sqlerror exit sql.sqlcode rollback
@@ -93,32 +92,5 @@ else
 
 fi
 
-
- if [[ -f "${DBFLOW_EXP_PATH}.zip.base64" ]]; then
-   #if grep -q "ORA-20001:" "${DBFLOW_EXP_PATH}.zip.base64"; then
-   if grep -q "ORA-.*:" "${DBFLOW_EXP_PATH}.zip.base64"; then
-     printf "${CLR_REDBGR}Error detected on export${NC}\n"
-     tput setaf 9
-     cat "${DBFLOW_EXP_PATH}.zip.base64"
-     tput setaf default
-
-     rm "${DBFLOW_EXP_PATH}.zip.base64"
-     exit 1
-   else
-     printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Decoding exported static file ... ${NC}\n"
-     base64 -d -i "${DBFLOW_EXP_PATH}.zip.base64" > "${DBFLOW_EXP_PATH}.zip"
-
-     # remove base64 garbage
-     rm "${DBFLOW_EXP_PATH}.zip.base64"
-   fi
-
-   # unzip file content
-   if [[ -f "${DBFLOW_EXP_PATH}.zip" ]]; then
-     printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported schema file ... ${NC}\n"
-     unzip -o "${DBFLOW_EXP_PATH}.zip" -d "${DBFLOW_EXP_PATH}"
-     rm "${DBFLOW_EXP_PATH}.zip"
-     printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
-   fi
- fi
-
-#############################################################################################################################
+# unpack_export stops the script when the client printed no readable archive
+unpack_export "${DBFLOW_EXP_PATH}" "${DBFLOW_EXP_PATH}" "plugin files" || exit 1

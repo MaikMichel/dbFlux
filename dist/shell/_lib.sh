@@ -181,3 +181,39 @@ function print_rest_status_message() {
     "${label_color}" "${label}:" "${NC}" \
     "${message_color}" "${message}" "${NC}"
 }
+
+# unpack_export <base> <folder> <what>: decodes the ZIP the SQL client printed as base64 into
+# <base>.zip.base64 and unzips it into the folder. When the client printed an ORA- error or anything
+# else that is no archive, its output is shown, the files in the folder stay and the function fails.
+# `what` names the exported files in the output.
+function unpack_export() {
+  local base="$1"
+  local folder="$2"
+  local what="$3"
+
+  if ! grep -q "ORA-.*:" "${base}.zip.base64"; then
+    printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Decoding exported ${what} ... ${NC}\n"
+    if base64 -d -i "${base}.zip.base64" > "${base}.zip" && unzip -tqq "${base}.zip"; then
+      rm "${base}.zip.base64"
+      printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported ${what} ... ${NC}\n"
+      local unzip_rc=0
+      unzip -o "${base}.zip" -d "${folder}" || unzip_rc=$?
+      rm "${base}.zip"
+      # exit code 1 of unzip is only a warning
+      if [[ ${unzip_rc} -gt 1 ]]; then
+        printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
+        return 1
+      fi
+      printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
+      return 0
+    fi
+    rm -f "${base}.zip"
+  fi
+
+  printf "${CLR_REDBGR}Error detected on export${NC}\n"
+  printf "%b" "${CLR_RED}"
+  cat "${base}.zip.base64"
+  printf "%b\n" "${NC}"
+  rm "${base}.zip.base64"
+  return 1
+}

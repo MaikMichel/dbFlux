@@ -29,8 +29,6 @@ ${DBFLOW_SQLCLI} -s -l ${DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS}
     set trimspool on
     set pagesize 0
     set linesize 5000
-    set long 100000000
-    set longchunksize 32767
     set serveroutput on
     whenever sqlerror exit sql.sqlcode rollback
 

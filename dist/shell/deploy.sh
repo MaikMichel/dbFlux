@@ -40,7 +40,8 @@ call_settings+=( "set trimout on" )
 call_settings+=( "set trimspool on" )
 call_settings+=( "set pagesize 0" )
 call_settings+=( "set linesize 5000" )
-call_settings+=( "set long 100000000" )
+# only SQL*Plus prints a clob: SQLcl would write a warning about this LONG setting into the output
+[[ ${DBFLOW_SQLCLI} != "sqlplus" ]] || call_settings+=( "set long 100000000" )
 call_settings+=( "set longchunksize 32767" )
 call_settings+=( "whenever sqlerror exit sql.sqlcode rollback" )
 

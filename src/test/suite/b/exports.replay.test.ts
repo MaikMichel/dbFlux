@@ -350,3 +350,28 @@ exportSuite('removeCurrentStaticFile', 'Remove Static Application File (current)
 		});
 	}
 });
+
+// the exports that print a ZIP as base64: what the client printed is no archive
+for (const { cell, title, file } of [
+	{ cell: 'exportSchema', title: 'Export DB Schema into Folder', file: (p: IExportProject) => p.packageSpec },
+	{ cell: 'exportStaticFiles', title: 'Export Static Application Files', file: (p: IExportProject) => p.staticFile },
+	{ cell: 'exportPluginFiles', title: 'Export Plugin Files', file: (p: IExportProject) => p.pluginFile },
+]) {
+	exportSuite(cell, `${title}, unreadable export`, ctx => {
+		for (const client of clients) {
+			test(`${client}: fails, shows the output of the client and leaves the files alone`, async () => {
+				const { p, project, run } = ctx();
+				const before = fs.readFileSync(path.join(project, file(p)), 'utf8');
+				const result = await run({ client, outputs: { 1: 'Error: no logon possible.\n' } });
+
+				assert.notStrictEqual(result.code, 0, out(result));
+				assert.match(result.plain, /Error detected on export/);
+				assert.match(result.plain, /Error: no logon possible/);
+				assert.doesNotMatch(result.plain, /export done/);
+				assert.strictEqual(fs.readFileSync(path.join(project, file(p)), 'utf8'), before);
+				const left = (fs.readdirSync(project, { recursive: true }) as string[]).filter(f => /\.zip(\.base64)?$/.test(f));
+				assert.deepStrictEqual(left, []);
+			});
+		}
+	});
+}

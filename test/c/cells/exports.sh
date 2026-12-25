@@ -81,46 +81,8 @@ static_files_in_db() {
     from apex_application_static_files where application_id = ${JOB_APP_ID}"
 }
 
-# reset_static_files : the app's static files in the DB are the ones of the fixture, whatever the
-# cells before left: all are removed, then the fixture's are imported as components
-reset_static_files() {
-  sql_as_app <<SQL || return 1
-whenever sqlerror exit failure
-begin
-  for app in (select workspace_id from apex_applications where application_id = ${JOB_APP_ID}) loop
-    apex_util.set_security_group_id(app.workspace_id);
-  end loop;
-  execute immediate 'alter session set current_schema=' || apex_application.g_flow_schema_owner;
-  for f in (select application_file_id id from apex_application_static_files where application_id = ${JOB_APP_ID}) loop
-    wwv_flow_api.remove_app_static_file(p_id => f.id, p_flow_id => ${JOB_APP_ID});
-  end loop;
-  commit;
-end;
-/
-exit
-SQL
-  (cd "${EXPORTS_SAVED}/${EXPORTS_APP}/application" && sql_as_app <<SQL
-whenever sqlerror exit failure
-begin
-  apex_application_install.set_workspace(upper('${JOB_WORKSPACE}'));
-  apex_application_install.set_application_id(${JOB_APP_ID});
-  apex_application_install.set_schema(upper('${JOB_APP}'));
-end;
-/
-@set_environment.sql
-@shared_components/files/js_demo_js.sql
-@shared_components/files/js_demo_min_js.sql
-@shared_components/files/js_demo_js_map.sql
-@shared_components/files/css_demo_css.sql
-@end_environment.sql
-exit
-SQL
-  ) || return 1
-  [[ "$(static_files_in_db)" == "css/demo.css,js/demo.js,js/demo.js.map,js/demo.min.js" ]] || {
-    echo "static files in the DB: $(static_files_in_db)"
-    return 1
-  }
-}
+# reset_app : the APEX app in the DB is the one of the fixture, whatever the cells before left
+reset_app() { install_fixture_app "${EXPORTS_SAVED}/${EXPORTS_APP}"; }
 
 # run_as_app <file> : runs a file as the app schema, fails on the first error (no compile errors)
 run_as_app() {
@@ -184,7 +146,7 @@ SQL
 
 exports_end() {
   local top rc=0
-  reset_static_files || rc=1
+  reset_app || rc=1
   for top in ${EXPORTS_TOPS}; do
     rm -rf "${PROJECT_DIR:?}/${top}" && cp -a "${EXPORTS_SAVED}/${top}" "${PROJECT_DIR}/" || rc=1
   done
@@ -241,6 +203,7 @@ check_exportAPEXPlugin() {
 # Export Plugin Files, Export Plugin File (current)
 
 prepare_plugin_files() {
+  reset_app || return 1
   rm -rf "${PROJECT_DIR:?}/${EXPORTS_PLUGIN}/src"
   exports_stale "${EXPORTS_PLUGIN}/src/js/demo_plugin.js"
 }
@@ -264,7 +227,7 @@ check_exportCurrentPluginFile() {
 # Export Static Application Files, Export Static Application File (current)
 
 prepare_static_files() {
-  reset_static_files || return 1
+  reset_app || return 1
   rm -rf "${PROJECT_DIR:?}/${EXPORTS_STATIC}/src"
   exports_stale "${EXPORTS_STATIC}/src/js/demo.js"
 }
@@ -361,6 +324,8 @@ check_exportObject() {
   local folder="${EXPORTS_DB}/sources/packages" others
   file_has "${folder}/demo_pkg.pks" "create or replace package demo_pkg" "-- the Spec in the DB" || return 1
   file_has "${folder}/demo_pkg.pkb" "create or replace package body demo_pkg" "-- the Body in the DB" || return 1
+  # Oracle leaves an unchanged object alone, so it must be gone to be compiled again
+  echo "drop package demo_pkg;" | sql_as_app || return 1
   run_as_app "${PROJECT_DIR}/${folder}/demo_pkg.pks" || return 1
   run_as_app "${PROJECT_DIR}/${folder}/demo_pkg.pkb" || return 1
   object_valid_since "${JOB_APP}" demo_pkg package || return 1

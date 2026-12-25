@@ -393,12 +393,10 @@ overlay_target() {
   echo "$1" | sed -e "$(overlay_relocate)" -e "s/__APPID__/${JOB_APP_ID}/g"
 }
 
-# b5: the APEX app into the job's workspace and the REST module, both as the app schema
-step_install_app_and_module() {
-  local app_dir module
-  app_dir="${PROJECT_DIR}/$(overlay_target apex/f__APPID__)"
-  echo "--- APEX app ${JOB_APP_ID} into ${JOB_WORKSPACE} (${app_dir#"${PROJECT_DIR}/"})"
-  (cd "${app_dir}" && sql_as_app <<SQL
+# install_fixture_app <app-dir> : installs the overlay's APEX app into the job's workspace as the app
+# schema. An app of that id is replaced, so a cell can bring the app back to the fixture's state.
+install_fixture_app() {
+  (cd "$1" && sql_as_app <<SQL
 whenever sqlerror exit failure
 begin
   apex_application_install.set_workspace(upper('${JOB_WORKSPACE}'));
@@ -419,6 +417,14 @@ SQL
     echo "the APEX app ${JOB_APP_ID} does not hold the fixture's 4 static files and the 2 files of DEMO_PLUGIN"
     return 1
   }
+}
+
+# b5: the APEX app into the job's workspace and the REST module, both as the app schema
+step_install_app_and_module() {
+  local app_dir module
+  app_dir="${PROJECT_DIR}/$(overlay_target apex/f__APPID__)"
+  echo "--- APEX app ${JOB_APP_ID} into ${JOB_WORKSPACE} (${app_dir#"${PROJECT_DIR}/"})"
+  install_fixture_app "${app_dir}" || return 1
 
   module="${PROJECT_DIR}/$(overlay_target rest/modules/demo)/demo.module.sql"
   echo "--- REST module demo (${module#"${PROJECT_DIR}/"})"

@@ -20,7 +20,7 @@ You need Docker with compose and bash; you don't need Oracle clients or Node. Do
 | `test/dbflow.ref` | The dbFlow commit or tag. Its `tests/versions.env` pins the images, and its compose files, nginx proxy, `setup.sh` and rest_compile installer are used as they are. `run.sh` warns when `DBFLOW_HOME` is at another commit. |
 | `test/c/compose.yml` | The override that mounts this checkout read-only into the runner, at the same path as on the host. |
 | `test/c/jobs/<job>.env` | One CI job each: project, mode, connection, clients, workspace, APP_ID. The names must be the ones level A uses (`src/test/helpers/fixtureProjects.ts`), because the snapshots hold them literally. |
-| `test/fixtures/c/` | The overlay added to the project that dbFlow generates. It uses dbFlow's tokens (`__DATA__`, `__LOGIC__`, `__APP__`, `__WS__`, `__APPID__`) and is rendered for each mode by dbFlow's `fixture_replace_tokens`. FLEX moves `apex/`, `static/` and `rest/` below the app schema. |
+| `test/fixtures/c/` | The overlay added to the project that dbFlow generates. It uses dbFlow's tokens (`__DATA__`, `__LOGIC__`, `__APP__`, `__WS__`, `__APPID__`) and is rendered for each mode by dbFlow's `fixture_replace_tokens`. FLEX moves `apex/`, `static/`, `plugin/` and `rest/` below the app schema. |
 
 ## Jobs
 
@@ -40,7 +40,7 @@ This follows dbFlow's `tests/lib/case.sh`:
 2. ORDS-enables the app schema.
 3. REST only: installs rest_compile (`install.sql` or `install_no_oauth.sql`), writes the client token, the OAuth client and `REST_ALLOW_HTTP=TRUE` into `apply.env`, and fetches an OAuth access token.
 4. Renders the overlay.
-5. Installs the APEX app and the REST module of the overlay.
+5. Installs the APEX app and the REST module of the overlay. The app holds four static files (`js/demo.js` with its `.min.js` and `.js.map`, `css/demo.css`) and the plugin `DEMO_PLUGIN` with two files. Their content (`... in the DB`) differs from the files in `static/` and `plugin/`, so an export can be told from the overlay.
 6. Writes `steps/values.json` with the placeholder values: `WORKSPACE`, `TNS`, `APP_PWD`, `ADMIN_PWD`, `APP_ID`, `REST_URL`, `REST_TOKEN_URL`, `REST_BASIC_B64`, `REST_CLIENT_TOKEN`.
 
 ## Cells (`cells/<name>.sh`)
@@ -50,6 +50,7 @@ Each file defines `cells_<name>`. `job.sh` calls it once per job, and `$JOB` nam
 - `run_cell <id> <title> <snapshot> [<check>...]` replays `test/snapshots/<snapshot>.json` in the project (`lib/replay.sh`). A SQLNET cell runs once per client in `SQLCLIS`, with `DBFLOW_SQLCLI` set to that client. The cell passes by dbFlow's rule: exit 0, and no `ORA-`, `PLS-` or `SP2-` in the output or in a `*.log` file written during the cell. Then each check function runs as its own step. A check sees `CELL_STARTED` (the DB time before the replay) and `CELL_LOG`. Helpers: `object_valid_since`, `query_as_app`, `query_as_system`, `sql_as_app`, `sql_as_system`.
 - A REST cell gets `DBFLOW_REST_USES_OAUTH` and `DBFLOW_REST_ALLOW_HTTP` from the project's `apply.env`, because the snapshots are of an OAuth project over https.
 - `run_cell_expecting <id> <title> <snapshot> <ok|fail> <regex> <overrides> [<check>...]` is for a cell whose output must hold an error, which dbFlow's rule can't judge. It checks the exit (`ok`: 0, `fail`: non-zero) and that a line of the output, without colors, matches the regex. `<overrides>` are `KEY=VALUE` pairs on top of the snapshot, e.g. another file or a wrong client token.
+- `CELL_PREPARE=<function>` before `run_cell` runs that function before every replay, as its own step. Use it to put the files and the DB into a state the cell must change (`cells/exports.sh`). Set it back to empty after the cell.
 - `skip_cell <id> <title> <reason>` marks a cell that can't pass yet. The reason must name its open ticket (`#<n>`), because the release gate allows no other skip.
 
 The bash replay and the TypeScript replay are kept in step by `src/test/suite/b/levelCReplay.test.ts`.
