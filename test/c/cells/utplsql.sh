@@ -5,14 +5,14 @@
 # shows it. Only a connection or an export that fails makes the task fail.
 # shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
 
-RESULTS=tests/results
+UTPLSQL_RESULTS=tests/results
 
 # prepare_suite [<expected value>] : demo_pkg and its test package, whose test expects 1 to be that value;
 # no report of an earlier cell
 prepare_suite() {
   local schema
   for schema in $(job_schemas); do
-    remove_project_files "${RESULTS}/${schema}"_test_{console.log,junit.base64,junit.xml,coverage.base64,coverage.html} || return 1
+    remove_project_files "${UTPLSQL_RESULTS}/${schema}"_test_{console.log,junit.base64,junit.xml,coverage.base64,coverage.html} || return 1
   done
   install_app_file sources/packages/demo_pkg.pks sources/packages/demo_pkg.pkb tests/packages/test_demo_pkg.pks || return 1
   sed "s/to_equal(1)/to_equal(${1:-1})/" "${PROJECT_DIR}/$(app_file tests/packages/test_demo_pkg.pkb)" > "${STEPS_DIR}/test_demo_pkg.pkb" || return 1
@@ -31,40 +31,40 @@ prepare_coverage() {
   prepare_suite && install_app_file sources/packages/demo_broken_pkg.pks sources/packages/demo_broken_pkg.pkb
 }
 
-report() {
-  echo "${PROJECT_DIR}/${RESULTS}/$(lower "${JOB_APP}")_test_$1"
+utplsql_report() {
+  echo "${PROJECT_DIR}/${UTPLSQL_RESULTS}/$(lower "${JOB_APP}")_test_$1"
 }
 
 check_console_log_passed() {
-  log_has "$(report console.log)" "demo_pkg.run runs \[" && log_has "$(report console.log)" "^1 tests, 0 failed, 0 errored"
+  log_has "$(utplsql_report console.log)" "demo_pkg.run runs \[" && log_has "$(utplsql_report console.log)" "^1 tests, 0 failed, 0 errored"
 }
 
 check_console_log_failed() {
-  log_has "$(report console.log)" "Actual: 1 \(number\) was expected to equal: 2 \(number\)" \
-    && log_has "$(report console.log)" "^1 tests, 1 failed, 0 errored"
+  log_has "$(utplsql_report console.log)" "Actual: 1 \(number\) was expected to equal: 2 \(number\)" \
+    && log_has "$(utplsql_report console.log)" "^1 tests, 1 failed, 0 errored"
 }
 
 # every picked schema has its own console log, which names its connection
 check_console_log_per_schema() {
   local schema
   for schema in $(job_schemas); do
-    log_has "${PROJECT_DIR}/${RESULTS}/${schema}_test_console.log" "Executing tests on Connection .*${schema}\]?@" || return 1
+    log_has "${PROJECT_DIR}/${UTPLSQL_RESULTS}/${schema}_test_console.log" "Executing tests on Connection .*${schema}\]?@" || return 1
   done
 }
 
 check_junit_passed() {
-  log_has "$(report junit.xml)" '<testsuites tests="1" .*failures="0" .*errors="0"' \
-    && log_has "$(report junit.xml)" '<testcase .*name="demo_pkg.run runs"'
+  log_has "$(utplsql_report junit.xml)" '<testsuites tests="1" .*failures="0" .*errors="0"' \
+    && log_has "$(utplsql_report junit.xml)" '<testcase .*name="demo_pkg.run runs"'
 }
 
 check_junit_failed() {
-  log_has "$(report junit.xml)" '<testsuites tests="1" .*failures="1"' && log_has "$(report junit.xml)" 'was expected to equal: 2'
+  log_has "$(utplsql_report junit.xml)" '<testsuites tests="1" .*failures="1"' && log_has "$(utplsql_report junit.xml)" 'was expected to equal: 2'
 }
 
 # the HTML report of utPLSQL, complete and with the covered package
 check_coverage_html() {
-  log_has "$(report coverage.html)" '<html' && log_has "$(report coverage.html)" '</html>' \
-    && log_has "$(report coverage.html)" "$(upper "${JOB_APP}")\.DEMO_PKG"
+  log_has "$(utplsql_report coverage.html)" '<html' && log_has "$(utplsql_report coverage.html)" '</html>' \
+    && log_has "$(utplsql_report coverage.html)" "$(upper "${JOB_APP}")\.DEMO_PKG"
 }
 
 # the data schema has its own password (dbFlux: Set Schema Password), so it connects without the proxy

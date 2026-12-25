@@ -4,6 +4,8 @@ import { ExtensionContext, Task } from 'vscode';
 
 import { CompileSchemasProvider } from '../../../provider/CompileSchemasProvider';
 import { CompileTaskProvider } from '../../../provider/CompileTaskProvider';
+// the module object itself, to replace its restServerReady
+// eslint-disable-next-line @typescript-eslint/no-require-imports
 import RestApiUtils = require('../../../helper/RestApiUtils');
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { compileFileRequest, compileSchemasRequest } from '../../../stores/TaskRunRequest';

@@ -66,16 +66,30 @@ check_file_not_compiled() {
     and object_name = 'DEMO_PKG' and procedure_name = 'GET_SCRIPT'")" == "1" ]]
 }
 
+# another custom trigger run, after one whose file is missing
+prepare_missing_trigger_file() {
+  prepare_trigger || return 1
+  remove_project_files "$(app_file scripts/missing.sql)"
+  printf "insert into demo_trigger_log (step, value) values ('second run', 'ran');\ncommit;\n" > "${PROJECT_DIR}/$(app_file scripts/second.sql)"
+}
+
+check_second_trigger_ran() {
+  [[ "$(query_as_system "select count(*) from ${JOB_APP}.demo_trigger_log where step = 'second run'")" == "1" ]] || {
+    echo "the custom trigger run after the missing file did not run"
+    return 1
+  }
+}
+
 cleanup_trigger() {
   local scripts
   scripts="$(app_file scripts)"
-  remove_project_files "${scripts}/generated.sql" "${scripts}/generated.sql~" "${scripts}/after_compile.sql" || return 1
+  remove_project_files "${scripts}/second.sql" "${scripts}/generated.sql" "${scripts}/generated.sql~" "${scripts}/after_compile.sql" || return 1
   drop_object "${JOB_APP}" table demo_trigger_log || return 1
   install_app_file sources/packages/demo_pkg.pks sources/packages/demo_pkg.pkb
 }
 
 cells_runTrigger() {
-  local snapshot
+  local snapshot missing connection
   case "${JOB}" in
     sqlnet-single) snapshot=runTrigger.SQLNET ;;
     sqlnet-multi)  snapshot=runTrigger.SQLNET.multi ;;
@@ -86,6 +100,12 @@ cells_runTrigger() {
   CELL_SETUP=prepare_trigger
   run_cell "${snapshot}" "Run trigger for current File / SQLNET, ${JOB_MODE}" "${snapshot}" \
     check_generated_script check_scripts_ran_in_order check_file_not_compiled
+  CELL_SETUP=prepare_missing_trigger_file
+  missing="$(app_file scripts/missing.sql)"
+  connection="$(schema_user "${JOB_APP}")/\"${APP_PWD}\"@${DB_TNS}"
+  run_cell_expecting "${snapshot}.missing-file" "Run trigger for current File / SQLNET, ${JOB_MODE}: a missing trigger file fails, the next one runs" \
+    "${snapshot}" fail "Error when running @${missing}" \
+    "DBFLOW_CONN_RUNS=${connection}°${connection} DBFLOW_FILE_RUNS=@${missing}°@$(app_file scripts/second.sql)" check_second_trigger_ran
   CELL_SETUP=""
   cell_step "${snapshot}.cleanup" "drop the cell's objects" cleanup_trigger
 }

@@ -136,19 +136,9 @@ exit
 SQL
 }
 
-# app_connect : the app schema's connect string, the way dbFlow connects (its ADR 0007):
-# DB_APP_USER itself when it is the app schema (SINGLE), else DB_APP_USER as proxy (MULTI, FLEX)
-app_connect() {
-  if [[ "$(upper "${JOB_APP}")" == "$(upper "${JOB_APP_USER}")" ]]; then
-    echo "${JOB_APP_USER}/${APP_PWD}@${DB_TNS}"
-  else
-    echo "${JOB_APP_USER}[${JOB_APP}]/${APP_PWD}@${DB_TNS}"
-  fi
-}
-
 # sql_as_app : the script on stdin as the app schema
 sql_as_app() {
-  sqlplus -s -L "$(app_connect)"
+  sql_as "${JOB_APP}"
 }
 
 # query_as_app <select ...> : prints the single value, nothing else
@@ -257,10 +247,6 @@ step_generate() {
         "${DBFLOW}/scripts/setup/users/01_schema.sql" > "${PROJECT_DIR}/db/_setup/users/0${n}_create_${schema}.sql" || return 1
       n=$((n + 1))
     done
-    # -g starts a FLEX project with the empty folder db/<project>_app; the overlay's folders are
-    # numbered, and a project has one folder per schema
-    echo "--- FLEX: without the empty folder db/${JOB_APP}"
-    (cd "${PROJECT_DIR:?}/db" && find "./${JOB_APP}" -type d -empty -delete && [[ ! -d "./${JOB_APP}" ]]) || return 1
     echo "--- FLEX: workspace ${JOB_WORKSPACE} on schema ${JOB_APP}"
     mkdir -p "${PROJECT_DIR}/apex/${JOB_APP}" || return 1
     in_project bash .dbFlow/setup.sh --add_workspace "${JOB_WORKSPACE}" || return 1
@@ -414,35 +400,19 @@ end;
 exit
 SQL
   ) || return 1
-  [[ "$(query_as_system "select count(*) from apex_applications where application_id = ${JOB_APP_ID} and workspace = upper('${JOB_WORKSPACE}')")" == "1" ]] || {
-    echo "the APEX app ${JOB_APP_ID} is not in the workspace ${JOB_WORKSPACE}"
-    return 1
-  }
-  [[ "$(query_as_system "select (select count(*) from apex_application_static_files where application_id = ${JOB_APP_ID})
-      || '/' || (select count(*) from apex_appl_plugin_files where application_id = ${JOB_APP_ID} and plugin_name = 'DEMO_PLUGIN') from dual")" == "4/2" ]] || {
-    echo "the APEX app ${JOB_APP_ID} does not hold the fixture's 4 static files and the 2 files of DEMO_PLUGIN"
-    return 1
-  }
+  fixture_app_installed
 }
 
 # b5: the APEX app into the job's workspace and the REST module, both as the app schema
 step_install_app_and_module() {
-  local app_dir module
+  local app_dir module_file
   app_dir="${PROJECT_DIR}/$(overlay_target apex/f__APPID__)"
   echo "--- APEX app ${JOB_APP_ID} into ${JOB_WORKSPACE} (${app_dir#"${PROJECT_DIR}/"})"
   install_fixture_app "${app_dir}" || return 1
 
-  module="${PROJECT_DIR}/$(overlay_target rest/modules/demo)/demo.module.sql"
-  echo "--- REST module demo (${module#"${PROJECT_DIR}/"})"
-  sql_as_app <<SQL || return 1
-whenever sqlerror exit failure
-@${module}
-exit
-SQL
-  [[ "$(query_as_app "select count(*) from user_ords_modules where name = 'demo'")" == "1" ]] || {
-    echo "the REST module demo is not installed"
-    return 1
-  }
+  module_file="$(overlay_target rest/modules/demo)/demo.module.sql"
+  echo "--- REST module demo (${module_file})"
+  install_rest_module "${module_file}" && rest_module_installed
 }
 
 # b6: the values of the snapshots' placeholders for this job (levels B and C fill them in)
@@ -469,6 +439,7 @@ step_values() {
 BOOTSTRAP_OK=NO
 CELLS_RC=0
 CELL_SETUP=""
+CELL_CLIS=""
 
 # cell_replay <snapshot> [KEY=VALUE...] : replays test/snapshots/<snapshot>.json in the project
 cell_replay() {
@@ -509,8 +480,10 @@ rest_overrides() {
 # run_cell <id> <title> <snapshot> [<check>...] : replays the snapshot (SQLNET: once per client of
 # SQLCLIS, DBFLOW_SQLCLI set to it), then runs each check function as its own step. A check sees
 # CELL_STARTED, the DB's sysdate before the replay (YYYYMMDDHH24MISS), and CELL_LOG, the replay's
-# output. CELL_SETUP names a function that runs before every replay, as its own step: what the cell
-# must change is put into another state there, so a script that does nothing fails its checks.
+# output. CELL_SETUP names a function that runs before every replay, as its own step: it prepares what the
+# replay needs (files, objects) and puts what the cell must change into another state, so a script that
+# does nothing fails its checks. CELL_CLIS are the clients to run with instead of SQLCLIS, for a script
+# that ignores DBFLOW_SQLCLI. Both stay set until the cell file empties them.
 run_cell() {
   local id=$1 title=$2 snapshot=$3
   shift 3
@@ -529,7 +502,7 @@ expect_replay() {
     reason="exit 0, but the script must fail"
   elif [[ ${expect} != "ok" && ${expect} != "fail" ]]; then
     reason="unknown expectation '${expect}' (ok or fail)"
-  elif ! sed 's/\x1b\[[0-9;]*m//g' "${CELL_LOG}" | grep -E -- "${regex}" > /dev/null; then
+  elif ! without_colors "${CELL_LOG}" | grep -E -- "${regex}" > /dev/null; then
     reason="exit ${rc} as expected, but no line matches ${regex}"
   fi
   [[ -n "${reason}" ]] || return 0
@@ -551,7 +524,7 @@ run_cell_expecting() {
     return 1
   fi
   clis="-"
-  [[ ${JOB_CONN} != "SQLNET" ]] || clis="${JOB_SQLCLIS}"
+  [[ ${JOB_CONN} != "SQLNET" ]] || clis="${CELL_CLIS:-${JOB_SQLCLIS}}"
   for cli in ${clis}; do
     cell_id="${id}"
     label="${title}"
@@ -594,16 +567,6 @@ run_cell_expecting() {
         "${STEPS_DIR}/cell-${cell_id}.${check}.log" "${check}" || CELLS_RC=1
     done
   done
-}
-
-# check helper: object_valid_since <owner> <name> <type> : the object is VALID and was compiled
-# during the cell (last_ddl_time not before CELL_STARTED)
-object_valid_since() {
-  local status
-  status="$(query_as_system "select status || '/' || case when last_ddl_time >= to_date('${CELL_STARTED}', 'YYYYMMDDHH24MISS') then 'NEW' else 'OLD' end
-    from dba_objects where owner = upper('$1') and object_name = upper('$2') and object_type = upper('$3')")"
-  echo "--- $1.$2 ($3): ${status:-missing}"
-  [[ "${status}" == "VALID/NEW" ]]
 }
 
 #########################################

@@ -66,38 +66,22 @@ contract_prepare() {
   contract_app_export "${CONTRACT_APP_ID}" > "${CONTRACT_APP_FILE}" || return 1
   query_as_app "select listagg(case object_type when 'PACKAGE' then 'pks' else 'pkb' end, ',') within group (order by object_type)
     from user_objects where object_name = 'DEMO_BROKEN_PKG'" > "${CONTRACT_DIR}/broken_files.txt" || return 1
-  sql_as_app <<SQL
-whenever sqlerror exit failure
-drop package if exists demo_broken_pkg;
-drop package body if exists demo_broken_pkg;
-drop package if exists ${CONTRACT_PACKAGE};
-exit
-SQL
+  # a body without its spec is an object of its own
+  drop_object "${JOB_APP}" package demo_broken_pkg \
+    && drop_object "${JOB_APP}" "package body" demo_broken_pkg \
+    && drop_object "${JOB_APP}" package "${CONTRACT_PACKAGE}"
 }
 
 contract_cleanup() {
   local ext
-  sql_as_app <<SQL || return 1
-whenever sqlerror exit failure
-drop package if exists ${CONTRACT_PACKAGE};
-begin
-  apex_util.set_workspace(upper('${JOB_WORKSPACE}'));
-  for a in (select application_id from apex_applications where application_id = ${CONTRACT_APP_ID}) loop
-    apex_application_install.remove_application(a.application_id);
-  end loop;
-  commit;
-end;
-/
-exit
-SQL
+  drop_object "${JOB_APP}" package "${CONTRACT_PACKAGE}" && remove_app "${CONTRACT_APP_ID}" || return 1
   for ext in $(tr ',' ' ' < "${CONTRACT_DIR}/broken_files.txt"); do
-    echo "--- demo_broken_pkg.${ext} again"
-    echo "@${PROJECT_DIR}/db/demo/sources/packages/demo_broken_pkg.${ext}" | sql_as_app || return 1
+    install_app_file "sources/packages/demo_broken_pkg.${ext}" || return 1
   done
 }
 
 cells_restContract() {
-  local id log
+  local id
   case "${JOB}" in
     rest-oauth|rest-token) ;;
     *) return 0 ;;
@@ -118,16 +102,11 @@ cells_restContract() {
   # shellcheck source=test/c/lib/rest_contract.sh
   source "${C_DIR}/lib/rest_contract.sh"
 
-  assert_step restContract.prepare "rest_compile contract: the app export and a schema without errors" ok \
-    "${STEPS_DIR}/cell-restContract.prepare.log" contract_prepare || CELLS_RC=1
+  cell_step restContract.prepare "rest_compile contract: the app export and a schema without errors" contract_prepare
   for id in $(contract_cases "${CONTRACT_AUTH}"); do
-    assert_step "restContract.${id}" "rest_compile contract: ${id} answers like the fake" ok \
-      "${STEPS_DIR}/cell-restContract.${id}.log" contract_case "${id}" || CELLS_RC=1
+    cell_step "restContract.${id}" "rest_compile contract: ${id} answers like the fake" contract_case "${id}"
   done
-  log="${STEPS_DIR}/cell-restContract.fixtures.log"
-  assert_step restContract.fixtures "rest_compile contract: every fixture is compared or named" ok \
-    "${log}" contract_fixture_report "${CONTRACT_AUTH}" || CELLS_RC=1
-  sed -n 's/^NOT COMPARED/       NOT COMPARED/p' "${log}"
-  assert_step restContract.cleanup "rest_compile contract: drop its package and app" ok \
-    "${STEPS_DIR}/cell-restContract.cleanup.log" contract_cleanup || CELLS_RC=1
+  cell_step restContract.fixtures "rest_compile contract: every fixture is compared or named" contract_fixture_report "${CONTRACT_AUTH}"
+  sed -n 's/^NOT COMPARED/       NOT COMPARED/p' "${STEPS_DIR}/cell-restContract.fixtures.log"
+  cell_step restContract.cleanup "rest_compile contract: drop its package and app" contract_cleanup
 }

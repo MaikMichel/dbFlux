@@ -9,7 +9,7 @@
 # cells_exports keeps a copy of the overlay folders and gives them back, with the DB objects, at the
 # end: the cells after it find the project and the DB as they were.
 #
-# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
+# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh), as is CELL_CLIS
 
 EXPORTS_STALE="stale: the export did not write this file"
 EXPORTS_TOPS="apex static plugin rest db"
@@ -84,15 +84,6 @@ static_files_in_db() {
 # reset_app : the APEX app in the DB is the one of the fixture, whatever the cells before left
 reset_app() { install_fixture_app "${EXPORTS_SAVED}/${EXPORTS_APP}"; }
 
-install_rest_module() {
-  sql_as_app <<SQL
-whenever sqlerror exit failure
-set define off
-@${PROJECT_DIR}/${EXPORTS_REST}/demo.module.sql
-exit
-SQL
-}
-
 #########################################
 # the project and the DB around the cells
 
@@ -151,7 +142,7 @@ exports_end() {
   done
   install_app_file sources/packages/demo_pkg.pks sources/packages/demo_pkg.pkb || rc=1
   drop_object "${JOB_APP}" package test_demo_pkg || rc=1
-  install_rest_module || rc=1
+  install_rest_module "${EXPORTS_REST}/demo.module.sql" || rc=1
   sql_as_app <<'SQL' || rc=1
 whenever sqlerror exit failure
 drop synonym demo_export_syn;
@@ -326,8 +317,8 @@ check_exportObject() {
   # Oracle leaves an unchanged object alone, so it must be gone to be compiled again
   drop_object "${JOB_APP}" package demo_pkg || return 1
   install_app_file sources/packages/demo_pkg.pks sources/packages/demo_pkg.pkb || return 1
-  object_valid_since "${JOB_APP}" demo_pkg package || return 1
-  object_valid_since "${JOB_APP}" demo_pkg "package body" || return 1
+  object_is VALID/NEW "${JOB_APP}" demo_pkg package || return 1
+  object_is VALID/NEW "${JOB_APP}" demo_pkg "package body" || return 1
   others="$(find "${PROJECT_DIR}/${EXPORTS_DB}" -name '*demo_export_*')"
   [[ -z "${others}" ]] || { echo "exported more than the current object: ${others}"; return 1; }
   no_leftovers db
@@ -341,19 +332,8 @@ prepare_exportREST() { exports_stale "${EXPORTS_REST}/demo.module.sql"; }
 # the module file installs the module again
 check_exportREST() {
   file_has "${EXPORTS_REST}/demo.module.sql" "/demo/" "ping" "pong" || return 1
-  sql_as_app <<'SQL' || return 1
-whenever sqlerror exit failure
-begin
-  ords.delete_module(p_module_name => 'demo');
-  commit;
-end;
-/
-exit
-SQL
-  install_rest_module || return 1
-  [[ "$(query_as_app "select count(*) from user_ords_modules m join user_ords_templates t on t.module_id = m.id
-      join user_ords_handlers h on h.template_id = t.id where m.name = 'demo' and t.uri_template = 'ping'")" == "1" ]] || {
-    echo "the exported demo.module.sql does not install GET demo/ping:"
+  drop_rest_module && install_rest_module "${EXPORTS_REST}/demo.module.sql" || return 1
+  rest_module_installed || {
     cat "${PROJECT_DIR}/${EXPORTS_REST}/demo.module.sql"
     return 1
   }
@@ -362,7 +342,7 @@ SQL
 
 #########################################
 
-# exports_cell <cell> <title> <prepare> : one cell, with the snapshot of the job's connection and mode
+# exports_cell <cell> <title> <prepare> [<clients>] : one cell, with the snapshot of the job's connection and mode
 exports_cell() {
   local name=$1 title=$2 connection=REST suffix=REST
   if [[ ${JOB_CONN} == "SQLNET" ]]; then
@@ -370,8 +350,10 @@ exports_cell() {
     suffix="SQLNET.${JOB_MODE}"
   fi
   CELL_SETUP=$3
+  CELL_CLIS="${4:-}"
   run_cell "${name}.${suffix}" "${title} / ${connection}" "${name}.${suffix}" "check_${name}"
   CELL_SETUP=""
+  CELL_CLIS=""
 }
 
 cells_exports() {
@@ -379,8 +361,9 @@ cells_exports() {
   # after a failed bootstrap the cells below still report themselves as skipped
   cell_step exports.begin "save the project, create the objects to export" exports_begin \
     || [[ ${BOOTSTRAP_OK} != "YES" ]] || return 1
-  exports_cell exportAPEX "Export APEX Application" prepare_exportAPEX
-  exports_cell exportAPEXPlugin "Export APEX Plugin" prepare_exportAPEXPlugin
+  # export_app.sh, export_plug.sh and export_rest.sh always call SQLcl, whatever DBFLOW_SQLCLI says
+  exports_cell exportAPEX "Export APEX Application" prepare_exportAPEX sql
+  exports_cell exportAPEXPlugin "Export APEX Plugin" prepare_exportAPEXPlugin sql
   exports_cell exportPluginFiles "Export Plugin Files" prepare_plugin_files
   exports_cell exportCurrentPluginFile "Export Plugin File (current)" prepare_plugin_files
   exports_cell exportStaticFiles "Export Static Application Files" prepare_static_files
@@ -388,6 +371,6 @@ cells_exports() {
   exports_cell removeCurrentStaticFile "Remove Static Application File (current)" prepare_static_files
   exports_cell exportSchema "Export DB Schema into Folder" prepare_schema_objects
   exports_cell exportObject "Export DB Object (current)" prepare_schema_objects
-  exports_cell exportREST "Export REST Module" prepare_exportREST
+  exports_cell exportREST "Export REST Module" prepare_exportREST sql
   cell_step exports.end "the project and the DB are as before the export cells" exports_end
 }

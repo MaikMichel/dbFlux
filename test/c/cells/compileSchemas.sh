@@ -23,7 +23,7 @@ SQL
 check_every_schema_compiled() {
   local schema
   for schema in $(job_schemas); do
-    object_valid_since "${schema}" demo_caller_prc procedure || return 1
+    object_is VALID/NEW "${schema}" demo_caller_prc procedure || return 1
     [[ ${JOB_CONN} == "REST" ]] || log_has "${CELL_LOG}" "^DB-User: +$(upper "${schema}")$" || return 1
   done
 }
@@ -56,7 +56,7 @@ SQL
 }
 
 check_test_package_problem() {
-  log_has "${CELL_LOG}" "^ERROR PLS-00103 $(app_file tests/packages/test_demo_pkg.pkb):5:[0-9]+ .*\"END\""
+  log_has "${CELL_LOG}" "$(syntax_error_line "$(app_file tests/packages/test_demo_pkg.pkb)")"
 }
 
 cleanup_compile_objects() {
@@ -80,7 +80,7 @@ cells_compileSchemas() {
   run_cell "${snapshot}" "${title}: the invalid objects of every schema" "${snapshot}" check_every_schema_compiled check_no_errors_reported
   CELL_SETUP=prepare_broken_objects
   run_cell_expecting "${snapshot}.problems" "${title}: a broken package shows its problem line" "${snapshot}" \
-    ok "^ERROR PLS-00103 $(app_file sources/packages/demo_broken_pkg.pkb):5:[0-9]+ .*\"END\"" "" check_test_package_problem
+    ok "$(syntax_error_line "$(app_file sources/packages/demo_broken_pkg.pkb)")" "" check_test_package_problem
   CELL_SETUP=""
   cell_step "${snapshot}.cleanup" "drop the cell's objects" cleanup_compile_objects
 }
