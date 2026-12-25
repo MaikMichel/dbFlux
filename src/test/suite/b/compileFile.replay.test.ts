@@ -62,6 +62,7 @@ suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () 
 
 suite('Level B: Compile current File / REST (rest_compile.sh, fake rest_compile)', () => {
 	const basicB64 = Buffer.from('fake-client:fake-secret').toString('base64');
+	const clientToken = 'fake-client-token';
 	let snapshot: IEnvironmentSnapshot;
 	let project: string;
 	let server: IFakeRestCompile | undefined;
@@ -79,16 +80,13 @@ suite('Level B: Compile current File / REST (rest_compile.sh, fake rest_compile)
 	});
 
 	const run = (fake: IFakeRestCompile) => runSnapshotScript(snapshot,
-		{ WORKSPACE: project, REST_URL: fake.sqlUrl, REST_TOKEN_URL: fake.tokenUrl, REST_BASIC_B64: basicB64 },
-		{ cwd: project });
+		{ WORKSPACE: project, REST_URL: fake.sqlUrl, REST_TOKEN_URL: fake.tokenUrl, REST_BASIC_B64: basicB64, REST_CLIENT_TOKEN: clientToken },
+		// the fake speaks http
+		{ cwd: project, env: { DBFLOW_REST_CLIENT_TOKEN: clientToken, DBFLOW_REST_ALLOW_HTTP: 'TRUE' } });
 
-	// Asserts only what rest_compile.sh already does right. Contract gaps the fake can check once #30 lands:
-	// - GET compile before the first other request, stop below api_level 4   -> startFakeRestCompile({ apiLevel: 3 })
-	// - x-dbflow-token: <REST_CLIENT_TOKEN> on every request, token-only mode -> { clientToken: '...' }, { oauth: false }
-	// - hyphen header names (file-name instead of file_name)                  -> { dropUnderscoreHeaders: true }
-	// - credentials on curl's stdin (--config -), https only unless REST_ALLOW_HTTP
+	// the rest of the Client contract, for every REST script and both credential modes: restScripts.test.ts
 	test('gets a token with the Basic credential and posts the file as a ZIP with the Bearer token', async () => {
-		server = await startFakeRestCompile({ basicB64 });
+		server = await startFakeRestCompile({ clientToken, basicB64 });
 		const result = await run(server);
 
 		assert.strictEqual(result.code, 0, result.stdout + result.stderr);
@@ -107,15 +105,16 @@ suite('Level B: Compile current File / REST (rest_compile.sh, fake rest_compile)
 	});
 
 	test('renders the user_errors of a failed compile as problem lines', async () => {
-		server = await startFakeRestCompile({ basicB64, responses: { 'POST compile': { fixture: 'post-compile-error.json' } } });
+		server = await startFakeRestCompile({ clientToken, basicB64, responses: { 'POST compile': { fixture: 'post-compile-error.json' } } });
 		const result = await run(server);
 
+		assert.notStrictEqual(result.code, 0);
 		assert.match(result.plain, /^ERROR PLS-00103 db\/demo\/sources\/packages\/demo_pkg\.pks:3:5 Encountered the symbol "END"/m);
 		assert.doesNotMatch(result.plain, /Successful/);
 	});
 
 	test('fails when the token request is refused', async () => {
-		server = await startFakeRestCompile({ basicB64: 'b3RoZXI6Y2xpZW50' });
+		server = await startFakeRestCompile({ clientToken, basicB64: 'b3RoZXI6Y2xpZW50' });
 		const result = await run(server);
 
 		assert.notStrictEqual(result.code, 0);

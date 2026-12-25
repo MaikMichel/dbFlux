@@ -4,52 +4,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { IFakeResponse, startFakeRestCompile } from '../../helpers/fakeRestCompile';
 import { shellDir } from '../../helpers/paths';
 
-// moved from reviewFixes.test.ts: the shell parts of those fixes
-
-function runRestPostJson(url: string) {
-	return new Promise<{ code: number, stdout: string }>(resolve => {
-		execFile('bash', ['-c',
-			'source "$1/_lib.sh"; source "$1/_rest_lib.sh"; ensure_rest_access_token() { REST_ACCESS_TOKEN=token; }; ' +
-			'REST_SQL_URL="$2"; REST_CONNECT_TIMEOUT=5; REST_COMPILE_MAX_TIME=10; rest_post_json compileschema; ' +
-			'rc=$?; echo "rc=$rc errors=$REST_ERRORS_FOUND body=$REST_LAST_RESPONSE"; exit $rc',
-			'test', shellDir, url], (error, stdout) => {
-			resolve({ code: error ? (error as any).code ?? 1 : 0, stdout: stdout.toString() });
-		});
-	});
-}
-
-// fake rest_compile whose compileschema answers like a proxy page or a JSON body
-async function postCompileSchema(answer: IFakeResponse) {
-	const server = await startFakeRestCompile({ responses: { 'POST compileschema': answer } });
-	try {
-		return await runRestPostJson(server.sqlUrl);
-	} finally {
-		await server.close();
-	}
-}
-
-suite('REST HTTP status handling', () => {
-	test('rest_post_json fails on a non-JSON error page', async () => {
-		const result = await postCompileSchema({ status: 502, contentType: 'text/html', body: '<html>Bad Gateway</html>' });
-		assert.notStrictEqual(result.code, 0);
-		assert.match(result.stdout, /errors=1/);
-	});
-
-	test('rest_post_json keeps a JSON error body for the caller', async () => {
-		const result = await postCompileSchema({ status: 400, contentType: 'application/json', body: '{"success":false}' });
-		assert.strictEqual(result.code, 0);
-		assert.match(result.stdout, /body=\{"success":false\}/);
-	});
-
-	test('rest_post_json succeeds on a 200 JSON response and strips the status line', async () => {
-		const result = await postCompileSchema({ status: 200, contentType: 'application/json', body: '{"success":true}' });
-		assert.strictEqual(result.code, 0);
-		assert.match(result.stdout, /errors=0 body=\{"success":true\}$/m);
-	});
-});
+// moved from reviewFixes.test.ts: the shell parts of those fixes. The answers of rest_compile: restScripts.test.ts
 
 suite('dbFlow ^NAME expansion order', () => {
 	test('replaces the longer variable name first when one name is a prefix of another', async () => {

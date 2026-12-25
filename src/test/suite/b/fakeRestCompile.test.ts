@@ -4,7 +4,6 @@ import fetch from 'node-fetch';
 import { IFakeRestCompile, IFakeRestCompileOptions, startFakeRestCompile } from '../../helpers/fakeRestCompile';
 
 // The fake rest_compile answers like the Client contract says (api_level 4), so the level B cases can rely on it.
-// These checks are the ones dbFlux's REST scripts will meet once #30 lands.
 suite('Fake rest_compile follows the Client contract', () => {
 	let server: IFakeRestCompile | undefined;
 

@@ -51,9 +51,8 @@ function export_module() {
       tmpzip="$(mktemp "${TMPDIR:-/tmp}/dbflux-rest-exprest.XXXXXX")"
       tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/dbflux-rest-exprest.XXXXXX")"
 
-      rest_post_download "exprest" "${tmpzip}" "module_name:${DBFLOW_MODULE_NAME}"
-      if [[ $? -eq 0 ]]; then
-        unzip -o -q "${tmpzip}" -d "${tmpdir}"
+      rest_post_download "exprest" "${tmpzip}" "module-name:${DBFLOW_MODULE_NAME}"
+      if [[ $? -eq 0 ]] && rest_unzip "${tmpzip}" "${tmpdir}" -q; then
         # the zip contains exactly one <module>.module.sql file
         local exported_file
         exported_file=$(find "${tmpdir}" -name "*.module.sql" -type f | head -1)
@@ -72,7 +71,7 @@ function export_module() {
         fi
 
         cd "${basepath}"
-        exit 0
+        exit 1
       else
 
         # remove backup
@@ -85,6 +84,7 @@ function export_module() {
     cd "${basepath}"
   else
     printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> REST Module folder ${DBFLOW_MODULEFOLDER} does not exist ${NC}\n"
+    exit 1
   fi
 }
 

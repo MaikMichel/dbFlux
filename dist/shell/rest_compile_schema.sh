@@ -25,27 +25,20 @@ print_rest_status_message "info" "Schema" "${REST_APP_SCHEMA}"
 print_rest_status_message "info" "Compile All" "${compile_all}"
 print_rest_status_message "info" "OS-Time" "${MDATE}"
 
-rest_post_json "compileschema" \
-  "compile_all:${compile_all}" \
-  "db_folder:${DBFLOW_DB_FOLDER:-db}" \
-  "enable_warnings:${DBFLOW_ENABLE_WARNINGS}" \
-  "warning_string:${DBFLOW_SQL_WARNING_STRING:-NIX}" \
-  "warning_excludes:${DBFLOW_SQL_WARNING_EXCLUDE:--1}"
+# the server refuses enable-warnings unless it is a bare dbms_warning value, the provider builds it
+rest_post_json "compileschema" "" \
+  "compile-all:${compile_all}" \
+  "db-folder:${DBFLOW_DB_FOLDER:-db}" \
+  "enable-warnings:${DBFLOW_ENABLE_WARNINGS}" \
+  "warning-string:${DBFLOW_SQL_WARNING_STRING:-NIX}" \
+  "warning-excludes:${DBFLOW_SQL_WARNING_EXCLUDE:--1}"
+REST_RC=$?
 
-if [[ $? -ne 0 ]]; then
-  exit 1
+if [[ ${REST_ERRORS_FOUND} -ne 0 ]]; then
+  echo "------------------------------------------------------------------------------------"
+  printf "${CLR_DGRAY}due to a bug (${NC}#170898${CLR_DGRAY}) in VSCode there are no multiline error messages at the moment${NC}\n"
+elif [[ ${REST_RC} -eq 0 ]]; then
+  print_rest_success_message
 fi
 
-echo
-if command -v jq >/dev/null 2>&1 && jq -e '(.success // false) == true' >/dev/null 2>&1 <<< "${REST_LAST_RESPONSE}"; then
-  print_rest_errors_array_as_problem_lines "${REST_LAST_RESPONSE}"
-
-  if [[ ${REST_ERRORS_FOUND} -eq 0 ]]; then
-    print_rest_success_message
-  else
-    echo "------------------------------------------------------------------------------------"
-    printf "${CLR_DGRAY}due to a bug (${NC}#170898${CLR_DGRAY}) in VSCode there are no multiline error messages at the moment${NC}\n"
-  fi
-else
-  print_rest_response_as_problem_lines "${REST_LAST_RESPONSE}"
-fi
+exit ${REST_RC}

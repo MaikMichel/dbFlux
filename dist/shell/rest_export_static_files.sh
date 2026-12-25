@@ -23,19 +23,24 @@ printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Files from ${DBFLO
 
 tmpzip="$(mktemp "${TMPDIR:-/tmp}/dbflux-rest-expstatics.XXXXXX")"
 
-headers=( "app_id:${DBFLOW_EXP_APP_ID}" )
+headers=( "app-id:${DBFLOW_EXP_APP_ID}" )
 if [[ -n "${DBFLOW_EXP_FNAME}" ]]; then
-  headers+=( "file_name:${DBFLOW_EXP_FNAME}" )
+  headers+=( "file-name:${DBFLOW_EXP_FNAME}" )
 fi
 
 rest_post_download "expstatics" "${tmpzip}" "${headers[@]}"
-if [[ $? -eq 0 ]]; then
-  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported static files ... ${NC}\n"
-  mkdir -p "${DBFLOW_EXP_PATH}"
-  unzip -o "${tmpzip}" -d "${DBFLOW_EXP_PATH}"
-  rm -f "${tmpzip}"
-  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
-else
+if [[ $? -ne 0 ]]; then
   rm -f "${tmpzip}"
   printf "${CLR_REDBGR}Error detected on export${NC}\n"
+  exit 1
 fi
+
+printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported static files ... ${NC}\n"
+mkdir -p "${DBFLOW_EXP_PATH}"
+if ! rest_unzip "${tmpzip}" "${DBFLOW_EXP_PATH}"; then
+  rm -f "${tmpzip}"
+  printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
+  exit 1
+fi
+rm -f "${tmpzip}"
+printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"

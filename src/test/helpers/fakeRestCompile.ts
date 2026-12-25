@@ -46,7 +46,7 @@ export interface IFakeRestCompileOptions {
 	oauth?: boolean;           // default true: token endpoint, and every request needs the Bearer token
 	basicB64?: string;         // expected REST_OAUTH_BASIC_B64 of the token request; undefined accepts any
 	// the client token every request must send in x-dbflow-token. A real installation always checks it;
-	// undefined turns the check off, because dbFlux doesn't send one yet (#30)
+	// undefined turns the check off
 	clientToken?: string;
 	schema?: string;           // owner of rest_compile, default "DEMO" (impapp target check)
 	workspace?: string;        // its APEX workspace, default "DEMO" (the workspace dbFlow creates for project demo)

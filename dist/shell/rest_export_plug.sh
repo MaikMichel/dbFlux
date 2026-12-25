@@ -36,7 +36,7 @@ function export_plug() {
     cd "${APP_PATH}"
 
     for d in ${APP_ID} ; do
-      cd "${d}/${PLUG_ID}"
+      cd "${d}/${PLUG_ID}" || exit 1
 
       # what ist the actual ID
       DBFLOW_DIR_APPID="${d/f}"
@@ -56,15 +56,14 @@ function export_plug() {
 
       printf "${CLR_LVIOLETE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting via REST: app_id ${DBFLOW_DIR_APPID}, plugin ${PLUG_ID} ${NC}\n"
       rest_post_download "expplugin" "${tmpzip}" \
-        "app_id:${DBFLOW_DIR_APPID}" \
-        "plugin_name:${PLUG_ID}"
+        "app-id:${DBFLOW_DIR_APPID}" \
+        "plugin-name:${PLUG_ID}"
 
-      if [[ $? -eq 0 ]]; then
-        unzip -o -q "${tmpzip}" -d .
-        rm -f "${tmpzip}"
-      else
-        rm -f "${tmpzip}"
+      if [[ $? -eq 0 ]] && ! rest_unzip "${tmpzip}" . -q; then
+        # a partly unzipped plugin is no export
+        rm -f "f${DBFLOW_DIR_APPID}.sql"
       fi
+      rm -f "${tmpzip}"
 
       if [[ ! -f "f${DBFLOW_DIR_APPID}.sql" ]]; then
         printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> failure during export of Plugin ${target_path}${NC}\n"
@@ -75,7 +74,7 @@ function export_plug() {
         fi
 
         cd "${basepath}"
-        exit 0
+        exit 1
       else
 
         # rename the exported file to the plugin file name
@@ -90,6 +89,7 @@ function export_plug() {
     cd "${basepath}"
   else
     printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> application folder ${DBFLOW_APPFOLDER} does not exist ${NC}\n"
+    exit 1
   fi
 }
 
@@ -104,6 +104,7 @@ echo
 
 if [[ "${DBFLOW_APPID}" == "*" ]]; then
   printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> multiple exports not implemented yet ${NC}\n"
+  exit 1
 else
   export_plug "plugin" "${DBFLOW_APPID}" "${DBFLOW_PLGID}"
 fi

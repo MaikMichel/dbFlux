@@ -47,15 +47,14 @@ function export_app() {
 
       printf "${CLR_LVIOLETE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting via REST with options: ${NC}${CLR_ORANGE}${DBFLOW_EXPORT_OPTION}${NC}\n"
       rest_post_download "expapp" "${tmpzip}" \
-        "app_id:${DBFLOW_DIR_APPID}" \
-        "export_options:${DBFLOW_EXPORT_OPTION}"
+        "app-id:${DBFLOW_DIR_APPID}" \
+        "export-options:${DBFLOW_EXPORT_OPTION}"
 
-      if [[ $? -eq 0 ]]; then
-        unzip -o -q "${tmpzip}" -d .
-        rm -f "${tmpzip}"
-      else
-        rm -f "${tmpzip}"
+      if [[ $? -eq 0 ]] && ! rest_unzip "${tmpzip}" . -q; then
+        # a partly unzipped application is no export
+        rm -rf "f${DBFLOW_DIR_APPID}"
       fi
+      rm -f "${tmpzip}"
 
       if [[ ! -d "f${DBFLOW_DIR_APPID}" ]]; then
         printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> failure during export of Application ${DBFLOW_DIR_APPID}${NC}\n"
@@ -66,7 +65,7 @@ function export_app() {
         fi
 
         cd "${basepath}"
-        exit 0
+        exit 1
       else
 
         # remove backup
@@ -78,6 +77,7 @@ function export_app() {
     cd "${basepath}"
   else
     printf "${CLR_REDBGR}$(date '+%d.%m.%Y %H:%M:%S') >> application folder ${DBFLOW_APPFOLDER} does not exist ${NC}\n"
+    exit 1
   fi
 }
 
