@@ -452,11 +452,9 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 
 		test('Compile Schemas shows the errors of the schema without failing the task', async () => {
-			const result = await run(compileSchema, true, {}, answering(compileSchema, { body: { success: true, errors: [
-				{ attribute: 'ERROR', typeid: 'PLS-00201', fileinfo: 'db/demo/sources/packages/a.pkb:3:5', errtext: 'identifier must be declared' },
-			] } }));
+			const result = await run(compileSchema, true, {}, answering(compileSchema, { fixture: 'post-compileschema-problems.json' }));
 			assert.strictEqual(result.code, 0, output(result));
-			assert.match(result.plain, /^ERROR PLS-00201 db\/demo\/sources\/packages\/a\.pkb:3:5 identifier must be declared$/m);
+			assert.match(result.plain, /^ERROR PLS-00103 db\/demo\/sources\/packages\/demo_pkg\.pks:3:1 Encountered the symbol "END" when expecting/m);
 			assert.doesNotMatch(result.plain, /Successful/);
 		});
 
