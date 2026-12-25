@@ -41,8 +41,13 @@
 - Fix: Wrap log commands no longer fail without an active editor
 - Fix: utPLSQL code coverage and the HTML Report had no content with SQLcl
 - Fix: Custom trigger calls with SQLcl: the generated file keeps its line breaks and long lines
-- Fix: A custom trigger run or call that fails now fails the task, and the error text of a failed call is no longer run as a script
+- Fix: A custom trigger run or call that fails, or whose file is missing, now fails the task (the other triggers still run), and the error text of a failed call is no longer run as a script
 - Fix: Uploading a static or plugin file that fails (e.g. the app or the plugin does not exist) now fails the task and leaves the upload file in place
+- Fix: FLEX - Compile current File on a plugin file failed (`plugin/<schema>/<workspace>/f<id>/...` was not understood)
+- Fix: Uploading a static or plugin file: the plugin folder is matched case-insensitively, like Export Plugin Files does (Export APEX Plugin too), a subfolder may have the name of the plugin, and the upload file goes to `dist/` of the project also when the project itself lies below a folder named `src`
+- Fix: FLEX - numbered schema folders (`02_app`) in `apex/` and `rest/`: exporting all applications or REST modules connects to the schema without the number, and the scripts of Add Workspace name it that way
+- Fix: REST - Compile current File on a static or plugin file sent the source file to be run as SQL. It now sends the upload script, moves it to `dist/` and prints the reference, like SQLNET
+- Fix: REST - Compile current File on `install.sql` of an application imports the application into the target application ID (`impapp`); before, it sent only the list of its files. It no longer needs a workspace in the project configuration: the server imports into its own
 - Fix: Compile Schemas: once a schema held a utPLSQL suite, the problems of every package pointed to `tests/packages`. In FLEX projects with numbered schema folders (`02_app`) the problems now open the file
 - Fix: Execute utPLSQL tests on several schemas: the console log of each schema in `tests/results` starts with its own connection, not with that of the next schema
 - Fix: "Reload dbFlux" failed when dbLock was enabled (commands already registered); reload errors are now reported (#42)
