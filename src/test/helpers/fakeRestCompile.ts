@@ -5,6 +5,7 @@ import * as path from 'path';
 import * as zlib from 'zlib';
 
 import { fakesDir } from './paths';
+import { storedZip } from './zip';
 
 // Level B: a stand-in for rest_compile (Node HTTP server, one per test), written from the
 // "Client contract" section of dbFlow's scripts/setup/rest_compile/readme.md (api_level 4).
@@ -24,10 +25,15 @@ const jsonEndpoints: Record<string, string> = {
 	compileschema: 'post-compileschema-success.json',
 	rmstaticfile:  'post-rmstaticfile-success.json',
 };
-const zipEndpoints = ['expapp', 'expplugin', 'expstatics', 'exppluginfiles', 'expschema', 'exprest'];
-
-// an empty but valid ZIP archive (end of central directory record only)
-export const emptyZip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x05, 0x06]), Buffer.alloc(18)]);
+// the file an export's ZIP holds; rest_compile answers an export without any file with export-error.json instead
+const zipEndpoints: Record<string, (appId: string) => string> = {
+	expapp:         appId => `f${appId}/install.sql`,
+	expplugin:      appId => `f${appId}.sql`,
+	expstatics:     () => 'css/demo.css',
+	exppluginfiles: () => 'js/demo.js',
+	expschema:      () => 'sources/packages/demo_pkg.pks',
+	exprest:        () => 'demo.module.sql',
+};
 
 // enable-warnings must be, as a whole, a comma-separated list of dbms_warning settings (readme: "Header names")
 const warningEntry = '(ENABLE|DISABLE|ERROR):(ALL|SEVERE|PERFORMANCE|INFORMATIONAL|\\d+|\\(\\d+(,\\d+)*\\))';
@@ -126,7 +132,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 			return { fixture: 'token.json' };
 		}
 
-		if (!endpoint || !(endpoint in jsonEndpoints || zipEndpoints.includes(endpoint)) || (method === 'GET' && endpoint !== 'compile')) {
+		if (!endpoint || !(endpoint in jsonEndpoints || endpoint in zipEndpoints) || (method === 'GET' && endpoint !== 'compile')) {
 			return { status: 404, fixture: 'ords-404.json' };
 		}
 
@@ -161,16 +167,16 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 		if (endpoint === 'impapp') {
 			const targetSchema = param('target-schema');
 			if (targetSchema !== undefined && targetSchema.toUpperCase() !== schema.toUpperCase()) {
-				return rejected(400, `target-schema must be ${schema}`);
+				return rejected(400, `target_schema ${targetSchema} is not allowed: rest_compile imports only into its own schema ${schema}`);
 			}
 			const targetWorkspace = param('target-workspace');
 			if (targetWorkspace !== undefined && targetWorkspace.toUpperCase() !== workspace.toUpperCase()) {
-				return rejected(400, `target-workspace must be ${workspace}`);
+				return rejected(400, `target_workspace ${targetWorkspace} is not allowed: rest_compile imports only into its own workspace ${workspace}`);
 			}
 		}
 
-		if (zipEndpoints.includes(endpoint)) {
-			return { contentType: 'application/zip', body: emptyZip };
+		if (endpoint in zipEndpoints) {
+			return { contentType: 'application/zip', body: storedZip({ [zipEndpoints[endpoint](param('app-id') ?? '')]: 'exported' }) };
 		}
 		return { fixture: jsonEndpoints[endpoint] };
 	};
