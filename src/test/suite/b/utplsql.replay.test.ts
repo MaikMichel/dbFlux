@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { IEnvironmentSnapshot, IScriptResult, loadEnvironmentSnapshot, resolveSnapshotArgs, runSnapshotScript, snapshotPath } from '../../helpers/environmentSnapshot';
+import { IEnvironmentSnapshot, IScriptResult, loadEnvironmentSnapshot, resolveSnapshotArgs, runSnapshotScript, snapshotPath, stripAnsi } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient, IFakeSqlClient, SqlClientScenario } from '../../helpers/fakeSqlClient';
 import { testAssetsDir } from '../../helpers/paths';
 import { levelBClients, levelBPlaceholders, levelBValues } from '../../helpers/fixtureProjects';
@@ -59,6 +59,10 @@ function cellRun(name: string): ICellRun {
 
 const junitXml = '<?xml version="1.0"?><testsuites tests="1" failures="0" errors="0"><testsuite name="test_demo_pkg" tests="1"/></testsuites>';
 const coverageHtml = '<html><body>coverage of demo_pkg</body></html>';
+// SQLcl has no bind variable: the block fills v_content and prints it
+const contentTarget = (cli: string) => cli === 'sqlplus' ? ':contents' : 'v_content';
+// SQLcl answers "set long" of the size a clob needs in sqlplus with a warning, which would end up in the report
+const assertNoWarningInReport = (cli: string, stdin: string) => assert.strictEqual(/^\s*set long /m.test(stdin), cli === 'sqlplus');
 const base64Output = (content: string) => Buffer.from(content).toString('base64') + '\n';
 
 suite('Level B: Execute utPLSQL tests / SQLNET (test.sh, fake SQL client)', () => {
@@ -87,7 +91,8 @@ suite('Level B: Execute utPLSQL tests / SQLNET (test.sh, fake SQL client)', () =
 				assert.strictEqual(calls.length, 1, result.stdout);
 				assert.strictEqual(calls[0].name, cli);
 				assert.deepStrictEqual(calls[0].argv, ['-s', '-l', logon('demo')]);
-				assert.match(calls[0].stdin, /:contents := to_base64\(clob_to_blob\(get_junit_full_xml\(\)\)\);/);
+				assert.ok(calls[0].stdin.includes(`${contentTarget(cli)} := to_base64(clob_to_blob(get_junit_full_xml()));`), calls[0].stdin);
+				assertNoWarningInReport(cli, calls[0].stdin);
 				assert.strictEqual(fs.readFileSync(path.join(cell.project, 'tests/results/demo_test_junit.xml'), 'utf8'), junitXml);
 			});
 
@@ -117,11 +122,22 @@ suite('Level B: Execute utPLSQL tests / SQLNET (test.sh, fake SQL client)', () =
 				const result = await cell.run(cli);
 
 				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				assert.match(result.plain, /^Schemas: +demo_multi_depl\[demo_multi_data\] demo_multi_depl\[demo_multi_logic\] demo_multi_depl\[demo_multi_app\]$/m);
 				assert.deepStrictEqual(cell.sqlcli.calls().map(call => call.argv), [
 					['-s', '-l', logon('demo_multi_depl[demo_multi_data]')],
 					['-s', '-l', logon('demo_multi_depl[demo_multi_logic]')],
 					['-s', '-l', logon('demo_multi_depl[demo_multi_app]')],
 				]);
+			});
+
+			test(`${cli}: the console log of each schema names its own connection`, async () => {
+				const result = await cell.run(cli);
+
+				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				for (const schema of ['data', 'logic', 'app']) {
+					const log = stripAnsi(fs.readFileSync(path.join(cell.project, `tests/results/demo_multi_${schema}_test_console.log`), 'utf8'));
+					assert.deepStrictEqual(log.match(/Executing tests on Connection \S+/g), [`Executing tests on Connection demo_multi_depl[demo_multi_${schema}]@${tns}`]);
+				}
 			});
 
 			test(`${cli}: the password list keeps an empty field and a password with a space in their place`, async () => {
@@ -226,7 +242,8 @@ suite('Level B: Execute utPLSQL test with current Package / SQLNET (test.sh, fak
 				const calls = cell.sqlcli.calls();
 				assert.strictEqual(calls.length, 1, result.stdout);
 				assert.strictEqual(calls[0].name, cli);
-				assert.match(calls[0].stdin, /get_junit_part_xml\('test_demo_pkg'\)/);
+				assert.ok(calls[0].stdin.includes(`${contentTarget(cli)} := to_base64(clob_to_blob(get_junit_part_xml('test_demo_pkg')));`), calls[0].stdin);
+				assertNoWarningInReport(cli, calls[0].stdin);
 				assert.strictEqual(fs.readFileSync(path.join(cell.project, 'tests/results/demo_test_junit.xml'), 'utf8'), junitXml);
 			});
 
@@ -285,7 +302,8 @@ suite('Level B: Execute utPLSQL code coverage for current Package / SQLNET (test
 				assert.strictEqual(calls.length, 1, result.stdout);
 				assert.strictEqual(calls[0].name, cli);
 				assert.deepStrictEqual(calls[0].argv, ['-s', '-l', logon('demo')]);
-				assert.match(calls[0].stdin, /get_coverage_part_html\('test_demo_pkg', 'demo_pkg\|demo_broken_pkg'\)/);
+				assert.ok(calls[0].stdin.includes(`${contentTarget(cli)} := to_base64(clob_to_blob(get_coverage_part_html('test_demo_pkg', 'demo_pkg|demo_broken_pkg')));`), calls[0].stdin);
+				assertNoWarningInReport(cli, calls[0].stdin);
 				assert.strictEqual(fs.readFileSync(path.join(cell.project, 'tests/results/demo_test_coverage.html'), 'utf8'), coverageHtml);
 			});
 

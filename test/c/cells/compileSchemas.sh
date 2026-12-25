@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Level C cells of "Compile selected Schemas" (sourced by test/c/lib/job.sh, see its cell API). The
 # snapshots pick every schema of the job and compile the invalid objects only.
-# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
+# shellcheck disable=SC2034 # CELL_PREPARE is read by run_cell (lib/job.sh)
 
 # an INVALID procedure in every schema, which compiles because what it calls exists by now
-setup_invalid_objects() {
+prepare_invalid_objects() {
   local schema
   for schema in $(job_schemas); do
     drop_object "${schema}" procedure demo_callee_prc || return 1
@@ -37,7 +37,7 @@ check_no_errors_reported() {
 }
 
 # the broken package next to a utPLSQL suite whose body is broken too: each error has its own file
-setup_broken_objects() {
+prepare_broken_objects() {
   install_app_file sources/packages/demo_broken_pkg.pks sources/packages/demo_broken_pkg.pkb \
     tests/packages/test_demo_pkg.pks || return 1
   sql_as "${JOB_APP}" <<'SQL' || return 1
@@ -56,7 +56,7 @@ SQL
 }
 
 check_test_package_problem() {
-  log_has "${CELL_LOG}" "^ERROR PLS-00103 $(app_file tests/packages/test_demo_pkg.pkb):5:[0-9]+ +Encountered the symbol"
+  log_has "${CELL_LOG}" "^ERROR PLS-00103 $(app_file tests/packages/test_demo_pkg.pkb):5:[0-9]+ .*\"END\""
 }
 
 cleanup_compile_objects() {
@@ -76,11 +76,11 @@ cells_compileSchemas() {
     rest-*)        snapshot=compileSchemas.REST ;;
     *) return 0 ;;
   esac
-  CELL_SETUP=setup_invalid_objects
+  CELL_PREPARE=prepare_invalid_objects
   run_cell "${snapshot}" "${title}: the invalid objects of every schema" "${snapshot}" check_every_schema_compiled check_no_errors_reported
-  CELL_SETUP=setup_broken_objects
+  CELL_PREPARE=prepare_broken_objects
   run_cell_expecting "${snapshot}.problems" "${title}: a broken package shows its problem line" "${snapshot}" \
-    ok "^ERROR PLS-00103 $(app_file sources/packages/demo_broken_pkg.pkb):5:[0-9]+ +Encountered the symbol" "" check_test_package_problem
-  CELL_SETUP=""
+    ok "^ERROR PLS-00103 $(app_file sources/packages/demo_broken_pkg.pkb):5:[0-9]+ .*\"END\"" "" check_test_package_problem
+  CELL_PREPARE=""
   cell_step "${snapshot}.cleanup" "drop the cell's objects" cleanup_compile_objects
 }

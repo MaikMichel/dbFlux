@@ -84,5 +84,6 @@ begin
 exception
   when others then
     dbms_output.put_line(gc_red||sqlerrm || gc_reset);
+    raise;
 end;
 /

@@ -17,7 +17,7 @@ export const setupFilePath = 'db/_setup/users/01_create_demo.sql';
 export const staticJsPath = `static/f${appId}/src/js/demo.js`;
 export const staticCssPath = `static/f${appId}/src/css/demo.css`;
 export const staticImagePath = `static/f${appId}/src/img/logo.svg`;
-export const pluginImagePath = `plugin/f${appId}/demo_plugin/src/demo_plugin.png`;
+export const pluginImagePath = `plugin/f${appId}/DEMO_PLUGIN/src/demo_plugin.png`;
 export const reportSqlPath = 'reports/exports/demo_multi_data_export.sql';
 
 export const staticJsSource = 'function demoGreeting(name) {\n  var greeting = "Hello " + name;\n  return greeting;\n}\n';

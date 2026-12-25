@@ -12,6 +12,7 @@
 #   cell_step <id> <title> <function> [<arg>...]
 #                                    a step of a cell file outside run_cell, e.g. its cleanup
 #   log_has <file> <regex>           a line of the file, without colors, matches; prints the file if not
+#                                    (not the line: a PLS- in it would fail the step by dbFlow's rule)
 
 # folders of the data, logic and app parts are 0-2 of the layout, their schemas 3-5
 app_file() {
@@ -87,7 +88,7 @@ cell_step() {
 
 log_has() {
   [[ -f "$1" ]] || { echo "no file $1"; return 1; }
-  sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -E -- "$2" && return 0
+  sed 's/\x1b\[[0-9;]*m//g' "$1" | grep -E -- "$2" > /dev/null && { echo "--- $(basename "$1") has: $2" | sed 's/PLS-/PLS /g'; return 0; }
   echo "no line of $1 matches: $2"
   echo "--- its first lines:"
   head -c 3000 "$1"

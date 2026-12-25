@@ -43,6 +43,12 @@
 - Fix: Custom trigger runs and calls fail when the password contains a space (sqlplus and SQLcl printed their usage text instead of connecting)
 - Fix: The VSIX is built from a fresh `tsc` run and no longer ships dev files, README recordings or the unused esbuild bundle (23.6 MB → 3.6 MB); the changelog prompt after an update now uses VS Code's global state and opens the packaged changelog on case-sensitive file systems
 - Fix: Compile current File on a report file shows an error when the created SQL file can't be opened
+- Fix: utPLSQL code coverage and the HTML Report wrote a broken file with SQLcl
+- Fix: Custom trigger calls with SQLcl: the generated file keeps its line breaks and long lines, and no longer starts with a warning of SQLcl
+- Fix: A custom trigger run or call that fails now fails the task, and the error text of a failed call is no longer run as a script
+- Fix: Uploading a static or plugin file that fails (e.g. the app or the plugin does not exist) now fails the task and leaves the upload file in place
+- Fix: Compile Schemas: once a schema held a utPLSQL suite, the problems of every package pointed to `tests/packages`. In FLEX projects with numbered schema folders (`02_app`) the problems now open the file
+- Fix: Execute utPLSQL tests on several schemas: the console log of each schema in `tests/results` starts with its own connection, not with that of the next schema
 - Chg: Minimum required VS Code version is now 1.120.0
 - Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), esbuild, `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
 - Chg: **Breaking** - #30 REST mode follows the rest_compile client contract of dbFlow 4.0.0. To keep using it:

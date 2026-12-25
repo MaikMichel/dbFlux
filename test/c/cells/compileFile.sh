@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Level C cells of "Compile current File" (sourced by test/c/lib/job.sh, see its cell API): every
 # sub-path of the command, each with the snapshot of its fixture project.
-# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
+# shellcheck disable=SC2034 # CELL_PREPARE is read by run_cell (lib/job.sh)
 
 check_demo_pkg_valid() {
   object_valid_since "${JOB_APP}" demo_pkg package
@@ -36,7 +36,7 @@ SQL
 }
 
 # the path is the snapshot's; the project may have its own file there, which would recreate the schema
-setup_setup_file() {
+prepare_setup_file() {
   local file="${PROJECT_DIR}/${SETUP_FILE}"
   [[ ! -f "${file}" || -f "${STEPS_DIR}/setup-file.orig" ]] || cp "${file}" "${STEPS_DIR}/setup-file.orig" || return 1
   mkdir -p "$(dirname "${file}")" && echo "create role ${SETUP_ROLE};" > "${file}" && drop_setup_role
@@ -61,7 +61,7 @@ cleanup_setup_file() {
 
 REPORT_FILE=reports/exports/demo_multi_data_export.sql
 
-setup_report_file() {
+prepare_report_file() {
   mkdir -p "${PROJECT_DIR}/$(dirname "${REPORT_FILE}")" || return 1
   echo "create table demo_report_probe as select user as run_as from dual;" > "${PROJECT_DIR}/${REPORT_FILE}" || return 1
   drop_object "${JOB_DATA}" table demo_report_probe
@@ -85,7 +85,7 @@ cleanup_report_file() {
 STATIC_JS=static/f18001/src/js/demo.js.sql
 STATIC_CSS=static/f18001/src/css/demo.css.sql
 STATIC_IMAGE=static/f18001/src/img/logo.svg.sql
-PLUGIN_IMAGE=plugin/f18001/demo_plugin/src/demo_plugin.png.sql
+PLUGIN_IMAGE=plugin/f18001/DEMO_PLUGIN/src/demo_plugin.png.sql
 MISSING_APP_IMAGE=static/f18001/src/img/no_app.svg.sql
 
 # as_apex <PL/SQL block> : runs the block as the app schema in the job's workspace, with the names of
@@ -146,9 +146,9 @@ old_static_file() {
   end;"
 }
 
-setup_static_js()    { put_upload compileFile.SQLNET.static-js "${STATIC_JS}" && old_static_file js/demo.js; }
-setup_static_css()   { put_upload compileFile.SQLNET.static-css "${STATIC_CSS}" && old_static_file css/demo.min.css; }
-setup_static_image() { put_upload compileFile.SQLNET.static-file "${STATIC_IMAGE}" && old_static_file img/logo.svg; }
+prepare_static_js()    { put_upload compileFile.SQLNET.static-js "${STATIC_JS}" && old_static_file js/demo.js; }
+prepare_static_css()   { put_upload compileFile.SQLNET.static-css "${STATIC_CSS}" && old_static_file css/demo.min.css; }
+prepare_static_image() { put_upload compileFile.SQLNET.static-file "${STATIC_IMAGE}" && old_static_file img/logo.svg; }
 
 # the contents are those level A uploads (src/test/helpers/compileCells.ts) and their minified versions
 check_static_js_uploaded() {
@@ -170,18 +170,18 @@ check_static_image_uploaded() {
 
 # the plugin the file belongs to; the app of the overlay may already have it
 install_demo_plugin() {
-  [[ "$(query_as_app "select count(*) from apex_appl_plugins where application_id = ${JOB_APP_ID} and name = 'demo_plugin'")" != "1" ]] || return 0
+  [[ "$(query_as_app "select count(*) from apex_appl_plugins where application_id = ${JOB_APP_ID} and name = 'DEMO_PLUGIN'")" != "1" ]] || return 0
   as_apex "begin
     wwv_flow_imp.import_begin(p_version_yyyy_mm_dd => '2024.11.30', p_release => '24.2.1',
       p_default_workspace_id => apex_util.find_security_group_id('$(upper "${JOB_WORKSPACE}")'),
       p_default_application_id => :app, p_default_id_offset => 0, p_default_owner => '$(upper "${JOB_APP}")');
     wwv_flow_imp_shared.create_plugin(p_id => wwv_flow_imp.id(${JOB_APP_ID}0000000471), p_plugin_type => 'DYNAMIC ACTION',
-      p_name => 'demo_plugin', p_display_name => 'Demo Plugin', p_substitute_attributes => true);
+      p_name => 'DEMO_PLUGIN', p_display_name => 'Demo Plugin', p_substitute_attributes => true);
     wwv_flow_imp.import_end;
   end;"
 }
 
-setup_plugin_image() {
+prepare_plugin_image() {
   put_upload compileFile.SQLNET.plugin-file "${PLUGIN_IMAGE}" || return 1
   install_demo_plugin || return 1
   as_apex "declare
@@ -189,7 +189,7 @@ setup_plugin_image() {
   begin
     for p in (select plugin_id, (select plugin_file_id from apex_appl_plugin_files f
                                   where f.plugin_id = p.plugin_id and f.file_name = 'demo_plugin.png') file_id
-                from apex_appl_plugins p where application_id = l_app and name = 'demo_plugin') loop
+                from apex_appl_plugins p where application_id = l_app and name = 'DEMO_PLUGIN') loop
       wwv_flow_imp_shared.create_plugin_file(p_id => p.file_id, p_flow_id => l_app, p_plugin_id => p.plugin_id,
         p_file_name => 'demo_plugin.png', p_mime_type => 'image/png', p_file_charset => 'utf-8',
         p_file_content => utl_raw.cast_to_raw('old content'));
@@ -199,12 +199,12 @@ setup_plugin_image() {
 
 check_plugin_image_uploaded() {
   blob_is demo_plugin.png PNGDATA \
-    "apex_appl_plugin_files where application_id = ${JOB_APP_ID} and plugin_name = 'demo_plugin' and file_name = 'demo_plugin.png'" \
+    "apex_appl_plugin_files where application_id = ${JOB_APP_ID} and plugin_name = 'DEMO_PLUGIN' and file_name = 'demo_plugin.png'" \
     && moved_to_dist "${PLUGIN_IMAGE}"
 }
 
 # an upload for an app that is not there: the command fails and the upload SQL file stays in src/
-setup_missing_app_upload() {
+prepare_missing_app_upload() {
   put_upload compileFile.SQLNET.static-file "${MISSING_APP_IMAGE}" || return 1
   sed -i "s/'18001'/'18999'/g" "${PROJECT_DIR}/${MISSING_APP_IMAGE}"
 }
@@ -224,11 +224,11 @@ cleanup_uploads() {
 
 #########################################
 
-setup_drop_demo_pkg() {
+prepare_drop_demo_pkg() {
   drop_object "${JOB_APP}" package demo_pkg
 }
 
-setup_broken_spec() {
+prepare_broken_spec() {
   drop_object "${JOB_APP}" package demo_broken_pkg && install_app_file sources/packages/demo_broken_pkg.pks
 }
 
@@ -236,36 +236,36 @@ setup_broken_spec() {
 cell_problem_line() {
   local id=$1 title=$2 snapshot=$3 broken
   broken="$(app_file sources/packages/demo_broken_pkg.pkb)"
-  CELL_SETUP=setup_broken_spec
+  CELL_PREPARE=prepare_broken_spec
   run_cell_expecting "${id}" "${title}: demo_broken_pkg.pkb shows its problem line" \
-    "${snapshot}" ok "^ERROR PLS-00103 ${broken}:5:[0-9]+ +Encountered the symbol" \
+    "${snapshot}" ok "^ERROR PLS-00103 ${broken}:5:[0-9]+ .*\"END\"" \
     "DBFLOW_FILE=${PROJECT_DIR}/${broken} DBFLOW_WSPACE=${broken}" check_demo_broken_pkg_invalid
-  CELL_SETUP=""
+  CELL_PREPARE=""
   cell_step "${id}.cleanup" "drop demo_broken_pkg" drop_object "${JOB_APP}" package demo_broken_pkg
 }
 
 cells_compileFile() {
   local sqlnet="Compile current File / SQLNET" rest="Compile current File / REST"
-  CELL_SETUP=setup_drop_demo_pkg
+  CELL_PREPARE=prepare_drop_demo_pkg
   case "${JOB}" in
     sqlnet-single)
       run_cell compileFile.SQLNET "${sqlnet}: demo_pkg.pks" compileFile.SQLNET check_demo_pkg_valid
       run_cell compileFile.SQLNET.dbFlux-single "${sqlnet}: demo_pkg.pks of a dbFlux project" compileFile.SQLNET.dbFlux-single check_demo_pkg_valid
       cell_problem_line compileFile.SQLNET.problems "${sqlnet}" compileFile.SQLNET
 
-      CELL_SETUP=setup_setup_file
+      CELL_PREPARE=prepare_setup_file
       run_cell compileFile.SQLNET.setup "${sqlnet}: a file in db/_setup" compileFile.SQLNET.setup check_role_created_by_sys
       cell_step compileFile.SQLNET.setup.cleanup "restore db/_setup" cleanup_setup_file
 
-      CELL_SETUP=setup_static_js
+      CELL_PREPARE=prepare_static_js
       run_cell compileFile.SQLNET.static-js "${sqlnet}: static JavaScript" compileFile.SQLNET.static-js check_static_js_uploaded
-      CELL_SETUP=setup_static_css
+      CELL_PREPARE=prepare_static_css
       run_cell compileFile.SQLNET.static-css "${sqlnet}: static CSS" compileFile.SQLNET.static-css check_static_css_uploaded
-      CELL_SETUP=setup_static_image
+      CELL_PREPARE=prepare_static_image
       run_cell compileFile.SQLNET.static-file "${sqlnet}: static image" compileFile.SQLNET.static-file check_static_image_uploaded
-      CELL_SETUP=setup_plugin_image
+      CELL_PREPARE=prepare_plugin_image
       run_cell compileFile.SQLNET.plugin-file "${sqlnet}: plugin file" compileFile.SQLNET.plugin-file check_plugin_image_uploaded
-      CELL_SETUP=setup_missing_app_upload
+      CELL_PREPARE=prepare_missing_app_upload
       run_cell_expecting compileFile.SQLNET.missing-app "${sqlnet}: an upload for a missing app fails" \
         compileFile.SQLNET.static-file fail "ORA-01403" \
         "DBFLOW_FILE=${PROJECT_DIR}/${MISSING_APP_IMAGE} DBFLOW_WSPACE=${MISSING_APP_IMAGE%.sql}" check_failed_upload_stays
@@ -273,7 +273,7 @@ cells_compileFile() {
     sqlnet-multi)
       run_cell compileFile.SQLNET.multi "${sqlnet}, MULTI: demo_pkg.pks" compileFile.SQLNET.multi check_demo_pkg_valid
       cell_problem_line compileFile.SQLNET.multi.problems "${sqlnet}, MULTI" compileFile.SQLNET.multi
-      CELL_SETUP=setup_report_file
+      CELL_PREPARE=prepare_report_file
       run_cell compileFile.SQLNET.report "${sqlnet}: a SQL file in reports/" compileFile.SQLNET.report check_report_ran_as_data
       cell_step compileFile.SQLNET.report.cleanup "drop the report's table" cleanup_report_file ;;
     sqlnet-flex)
@@ -286,5 +286,5 @@ cells_compileFile() {
         compileFile.REST fail "^ERROR HTTP-401 .*Invalid or missing x-dbflow-token header" \
         "DBFLOW_REST_CLIENT_TOKEN=wrong-client-token" ;;
   esac
-  CELL_SETUP=""
+  CELL_PREPARE=""
 }

@@ -3,7 +3,7 @@
 # snapshots hold one custom trigger call (demo_pkg.get_script, its result is written to
 # scripts/generated.sql and run) and one custom trigger run (scripts/after_compile.sql with two
 # parameters, one with a blank). Each script leaves a row in demo_trigger_log.
-# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
+# shellcheck disable=SC2034 # CELL_PREPARE is read by run_cell (lib/job.sh)
 
 # what demo_pkg.get_script returns: two statements on lines of their own, one line longer than the
 # 128 characters a client could split it at
@@ -11,7 +11,7 @@ trigger_script() {
   printf "insert into demo_trigger_log (step, value) values ('generated', '%s');\ncommit;\n" "$(printf 'x%.0s' {1..200})"
 }
 
-setup_trigger() {
+prepare_trigger() {
   local scripts
   scripts="$(app_file scripts)"
   mkdir -p "${PROJECT_DIR}/${scripts}" || return 1
@@ -83,9 +83,9 @@ cells_runTrigger() {
     # a SQLNET-only command
     *) return 0 ;;
   esac
-  CELL_SETUP=setup_trigger
+  CELL_PREPARE=prepare_trigger
   run_cell "${snapshot}" "Run trigger for current File / SQLNET, ${JOB_MODE}" "${snapshot}" \
     check_generated_script check_scripts_ran_in_order check_file_not_compiled
-  CELL_SETUP=""
+  CELL_PREPARE=""
   cell_step "${snapshot}.cleanup" "drop the cell's objects" cleanup_trigger
 }

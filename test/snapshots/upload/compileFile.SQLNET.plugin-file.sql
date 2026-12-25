@@ -33,7 +33,7 @@ begin
   select apex_applications.application_id, apex_applications.workspace_id, apex_appl_plugins.plugin_id
     into l_application_id, l_workspace_id, l_plugin_id
     from apex_applications join apex_appl_plugins on apex_applications.application_id = apex_appl_plugins.application_id
-                                                 and apex_appl_plugins.name = 'demo_plugin'
+                                                 and apex_appl_plugins.name = 'DEMO_PLUGIN'
    where to_char(apex_applications.application_id) = '18001'
       or upper(apex_applications.alias) = upper('18001');
 
@@ -80,5 +80,6 @@ begin
 exception
   when others then
     dbms_output.put_line(gc_red||sqlerrm || gc_reset);
+    raise;
 end;
 /
