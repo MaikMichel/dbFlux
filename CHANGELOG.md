@@ -39,11 +39,17 @@
 - Fix: Connection config is validated in dbFlux project mode
 - Fix: #15 Button does not run the command when the file is not underneath db or static
 - Fix: Wrap log commands no longer fail without an active editor
+- Fix: utPLSQL code coverage and the HTML Report had no content with SQLcl
+- Fix: Custom trigger calls with SQLcl: the generated file keeps its line breaks and long lines
+- Fix: A custom trigger run or call that fails now fails the task, and the error text of a failed call is no longer run as a script
+- Fix: Uploading a static or plugin file that fails (e.g. the app or the plugin does not exist) now fails the task and leaves the upload file in place
+- Fix: Compile Schemas: once a schema held a utPLSQL suite, the problems of every package pointed to `tests/packages`. In FLEX projects with numbered schema folders (`02_app`) the problems now open the file
+- Fix: Execute utPLSQL tests on several schemas: the console log of each schema in `tests/results` starts with its own connection, not with that of the next schema
 - Fix: "Reload dbFlux" failed when dbLock was enabled (commands already registered); reload errors are now reported (#42)
 - Fix: Custom trigger runs and calls fail when the password contains a space (sqlplus and SQLcl printed their usage text instead of connecting)
 - Fix: The VSIX is built from a fresh `tsc` run and no longer ships dev files, README recordings or the unused esbuild bundle (23.6 MB → 3.6 MB); the changelog prompt after an update now uses VS Code's global state and opens the packaged changelog on case-sensitive file systems
 - Fix: Compile current File on a report file shows an error when the created SQL file can't be opened
-- Fix: With SQLcl, exporting static files and plugin files, the utPLSQL HTML report, code coverage and custom trigger calls wrote SQLcl's warning about the LONG setting into the result, so no file was exported or the result was unreadable
+- Fix: Export Static Files and Plugin Files exported no file with SQLcl
 - Fix: Export Static Files, Plugin Files, DB Schema and DB Object fail and show the output of the SQL client when it is no readable export, instead of reporting "export done"
 - Chg: Minimum required VS Code version is now 1.120.0
 - Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), esbuild, `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved

@@ -11,13 +11,25 @@
     return l_bas64;
   end;
 
+  -- prints the lines of the clob as they are; only a line longer than c_max_length is split
   procedure print_clob_to_output (p_clob IN clob) is
+   c_max_length constant pls_integer := 8000;
+   l_length     pls_integer := nvl(dbms_lob.getlength(p_clob), 0);
    l_offset     pls_integer := 1;
-   l_length     pls_integer := 128;
+   l_line_end   pls_integer;
   begin
-    loop
-      exit when l_offset > dbms_lob.getlength(p_clob);
-      dbms_output.put_line( replace(replace(dbms_lob.substr( p_clob, l_length, l_offset), chr(10)), chr(13)));
-      l_offset := l_offset + l_length;
+    while l_offset <= l_length loop
+      l_line_end := dbms_lob.instr(p_clob, chr(10), l_offset);
+      if l_line_end = 0 then
+        l_line_end := l_length + 1;
+      end if;
+      if l_line_end - l_offset > c_max_length then
+        dbms_output.put_line(dbms_lob.substr(p_clob, c_max_length, l_offset));
+        l_offset := l_offset + c_max_length;
+      else
+        -- without a line, substr gets the length 0 and returns null: an empty line
+        dbms_output.put_line(rtrim(dbms_lob.substr(p_clob, l_line_end - l_offset, l_offset), chr(13)));
+        l_offset := l_line_end + 1;
+      end if;
     end loop;
- end print_clob_to_output;
+  end print_clob_to_output;

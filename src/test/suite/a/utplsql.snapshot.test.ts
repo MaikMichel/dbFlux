@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as path from 'path';
-import { ExtensionContext } from 'vscode';
+import { ConfigurationTarget, ExtensionContext, workspace } from 'vscode';
 
 import { getDBUserFromPath, getProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import { TestTaskProvider } from '../../../provider/TestTaskProvider';
@@ -55,7 +55,27 @@ suite('Level A: utPLSQL environment snapshots', () => {
 		return testTask(mode, context);
 	}
 
+	// dbFlux.test.Output.Format = HTML Report while fn runs
+	async function withHtmlReport<T>(fn: () => Promise<T>): Promise<T> {
+		const config = () => workspace.getConfiguration('dbFlux');
+		await config().update('test.Output.Format', 'HTML Report', ConfigurationTarget.Global);
+		try {
+			return await fn();
+		} finally {
+			await config().update('test.Output.Format', undefined, ConfigurationTarget.Global);
+		}
+	}
+
 	// Execute utPLSQL tests
+
+	test('executeTests: the output format HTML Report', async () => {
+		const root = testWorkspaceRoot();
+		writeProjectFiles(root, dbFlowUtplsqlProject('SINGLE'));
+		const task = await withHtmlReport(() => executeTests(fixtureProjects.SINGLE));
+
+		assertEnvironmentSnapshot('executeTests.SQLNET.html-report', task, levelAPlaceholders(root),
+			{ cell: 'Execute utPLSQL tests / SQLNET', description: 'dbFlow project, SINGLE, output format HTML Report' });
+	});
 
 	test('executeTests: dbFlow SINGLE connects as DB_APP_USER', async () => {
 		const root = testWorkspaceRoot();
@@ -95,6 +115,15 @@ suite('Level A: utPLSQL environment snapshots', () => {
 	});
 
 	// Execute utPLSQL test with current Package
+
+	test('executeTestPackage: the output format HTML Report', async () => {
+		const root = testWorkspaceRoot();
+		writeProjectFiles(root, dbFlowUtplsqlProject('SINGLE'));
+		const task = await withHtmlReport(() => executePackage('executeTestPackage', fixtureProjects.SINGLE));
+
+		assertEnvironmentSnapshot('executeTestPackage.SQLNET.html-report', task, levelAPlaceholders(root),
+			{ cell: 'Execute utPLSQL test with current Package / SQLNET', description: 'dbFlow project, SINGLE, test package spec, output format HTML Report', file: testPackageSpecPath(fixtureProjects.SINGLE) });
+	});
 
 	test('executeTestPackage: dbFlow SINGLE runs the current test package', async () => {
 		const root = testWorkspaceRoot();

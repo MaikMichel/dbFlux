@@ -1,7 +1,7 @@
 {
   "cell": "Compile current File / SQLNET",
   "description": "dbFlow project, SINGLE, plugin file of app 18001 (SimpleUploader)",
-  "file": "plugin/f18001/demo_plugin/src/demo_plugin.png.sql",
+  "file": "plugin/f18001/DEMO_PLUGIN/src/demo_plugin.png.sql",
   "script": "deploy.sh",
   "env": {
     "DBFLOW_ADDITIONAL_OUTPUT": "Reference file by using: #PLUGIN_FILES#demo_plugin.png",
@@ -12,7 +12,7 @@
     "DBFLOW_DBTNS": "{{TNS}}",
     "DBFLOW_DBUSER": "demo",
     "DBFLOW_ENABLE_WARNINGS": "",
-    "DBFLOW_FILE": "{{WORKSPACE}}/plugin/f18001/demo_plugin/src/demo_plugin.png.sql",
+    "DBFLOW_FILE": "{{WORKSPACE}}/plugin/f18001/DEMO_PLUGIN/src/demo_plugin.png.sql",
     "DBFLOW_FILE_RUNS": "",
     "DBFLOW_METHOD_CALLS": "",
     "DBFLOW_METHOD_TFILES": "",
@@ -31,6 +31,6 @@
     "DBFLOW_TRIGGER_ONLY": "NO",
     "DBFLOW_USE_SLOG": "NO",
     "DBFLOW_VAR_LIST": "",
-    "DBFLOW_WSPACE": "plugin/f18001/demo_plugin/src/demo_plugin.png"
+    "DBFLOW_WSPACE": "plugin/f18001/DEMO_PLUGIN/src/demo_plugin.png"
   }
 }

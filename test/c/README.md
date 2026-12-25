@@ -20,6 +20,7 @@ You need Docker with compose and bash; you don't need Oracle clients or Node. Do
 | `test/dbflow.ref` | The dbFlow commit or tag. Its `tests/versions.env` pins the images, and its compose files, nginx proxy, `setup.sh` and rest_compile installer are used as they are. `run.sh` warns when `DBFLOW_HOME` is at another commit. |
 | `test/c/compose.yml` | The override that mounts this checkout read-only into the runner, at the same path as on the host. |
 | `test/c/jobs/<job>.env` | One CI job each: project, mode, connection, clients, workspace, APP_ID. The names must be the ones level A uses (`src/test/helpers/fixtureProjects.ts`), because the snapshots hold them literally. |
+| `test/snapshots/upload/` | The upload SQL files of static and plugin files, recorded by level A. |
 | `test/fixtures/c/` | The overlay added to the project that dbFlow generates. It uses dbFlow's tokens (`__DATA__`, `__LOGIC__`, `__APP__`, `__WS__`, `__APPID__`) and is rendered for each mode by dbFlow's `fixture_replace_tokens`. FLEX moves `apex/`, `static/`, `plugin/` and `rest/` below the app schema. |
 
 ## Jobs
@@ -50,10 +51,21 @@ Each file defines `cells_<name>`. `job.sh` calls it once per job, and `$JOB` nam
 - `run_cell <id> <title> <snapshot> [<check>...]` replays `test/snapshots/<snapshot>.json` in the project (`lib/replay.sh`). A SQLNET cell runs once per client in `SQLCLIS`, with `DBFLOW_SQLCLI` set to that client. The cell passes by dbFlow's rule: exit 0, and no `ORA-`, `PLS-` or `SP2-` in the output or in a `*.log` file written during the cell. Then each check function runs as its own step. A check sees `CELL_STARTED` (the DB time before the replay) and `CELL_LOG`. Helpers: `object_valid_since`, `query_as_app`, `query_as_system`, `sql_as_app`, `sql_as_system`.
 - A REST cell gets `DBFLOW_REST_USES_OAUTH` and `DBFLOW_REST_ALLOW_HTTP` from the project's `apply.env`, because the snapshots are of an OAuth project over https.
 - `run_cell_expecting <id> <title> <snapshot> <ok|fail> <regex> <overrides> [<check>...]` is for a cell whose output must hold an error, which dbFlow's rule can't judge. It checks the exit (`ok`: 0, `fail`: non-zero) and that a line of the output, without colors, matches the regex. `<overrides>` are `KEY=VALUE` pairs on top of the snapshot, e.g. another file or a wrong client token.
-- `CELL_PREPARE=<function>` before `run_cell` runs that function before every replay, as its own step. Use it to put the files and the DB into a state the cell must change (`cells/exports.sh`). Set it back to empty after the cell.
+- `CELL_SETUP=<function>` before `run_cell` runs that function before every replay, as its own step. Use it to put the files and the DB into a state the cell must change (`cells/exports.sh`). Set it back to empty after the cell.
 - `skip_cell <id> <title> <reason>` marks a cell that can't pass yet. The reason must name its open ticket (`#<n>`), because the release gate allows no other skip.
+- `cell_step <id> <title> <function>` runs a cleanup after the cells of a file: the cells of a job share one DB, so each file removes what it added. This and other helpers for objects, project files and reports are in `lib/cell_helpers.sh`.
 
-The bash replay and the TypeScript replay are kept in step by `src/test/suite/b/levelCReplay.test.ts`. `src/test/suite/b/levelCCells.test.ts` runs the cells without a database and fails for a snapshot that no cell replays in a job of its mode; its list `missingCells` names the exceptions.
+Static and plugin files are uploaded by an SQL file that dbFlux writes before the task starts (minifiers and template are TypeScript). Level A records these files in `test/snapshots/upload/<snapshot>.sql` (`assertUploadSnapshot`), and the cell puts the recorded file at the snapshot's path.
+
+| File | Cells |
+|---|---|
+| `compileFile.sh` | Compile current File: packages in every mode, `db/_setup`, reports, static and plugin files, a compile error as a problem line, an upload that fails, a wrong client token |
+| `compileSchemas.sh` | Compile selected Schemas: SQLNET in every mode and REST, invalid objects and problem lines |
+| `exports.sh` | The export commands and Remove Static Application File: SQLNET in every mode and REST |
+| `runTrigger.sh` | Run trigger for current File: SQLNET in every mode |
+| `utplsql.sh` | The three utPLSQL commands: SQLNET in every mode, console log, HTML Report, coverage, a failing test |
+
+The bash replay and the TypeScript replay are kept in step by `src/test/suite/b/levelCReplay.test.ts`. `src/test/suite/b/levelCCells.test.ts` runs the cells without a database and fails for a snapshot that no cell replays in a job of its mode.
 
 ## The contract of the fake rest_compile (`lib/rest_contract.sh`)
 

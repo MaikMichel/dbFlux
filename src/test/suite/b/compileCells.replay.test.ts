@@ -31,7 +31,7 @@ const compileCases: ICompileCase[] = [
 	{ snapshot: 'compileFile.SQLNET.static-js', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/js/demo.js.sql', reference: '#APP_FILES#js/demo#MIN#.js' },
 	{ snapshot: 'compileFile.SQLNET.static-css', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/css/demo.css.sql', reference: '#APP_FILES#css/demo#MIN#.css' },
 	{ snapshot: 'compileFile.SQLNET.static-file', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/img/logo.svg.sql', reference: '#APP_FILES#img/logo.svg' },
-	{ snapshot: 'compileFile.SQLNET.plugin-file', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'plugin/f18001/demo_plugin/dist/demo_plugin.png.sql', reference: '#PLUGIN_FILES#demo_plugin.png' },
+	{ snapshot: 'compileFile.SQLNET.plugin-file', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'plugin/f18001/DEMO_PLUGIN/dist/demo_plugin.png.sql', reference: '#PLUGIN_FILES#demo_plugin.png' },
 	{ snapshot: 'compileFile.SQLNET.report', logon: [`demo_multi_depl[demo_multi_data]/"${appPwd}"@${tns}`] },
 ];
 
@@ -127,6 +127,8 @@ for (const [t, cli] of triggerCases.flatMap(c => clients.map(client => [c, clien
 			assert.deepStrictEqual(calls.map(call => [call.name, call.argv]), [[cli, ['-s', '-l', logon]], [cli, ['-s', '-l', logon]], [cli, ['-s', '-l', logon]]]);
 
 			// 1: the method result is written to the target file, the way the client prints a clob
+			// SQLcl answers "set long" of that size with a warning, which would end up in the file
+			assert.strictEqual(/^\s*set long /m.test(calls[0].stdin), cli === 'sqlplus');
 			assert.ok(calls[0].stdin.includes(cli === 'sqlplus' ? ':contents := demo_pkg.get_script;' : 'print_clob_to_output(demo_pkg.get_script);'), calls[0].stdin);
 			assert.strictEqual(fs.readFileSync(path.join(project, `db/${t.folder}/scripts/generated.sql`), 'utf8'), sqlcli.cannedOutput('success'));
 			// 2: the target file runs, 3: the custom trigger run with its quoted parameters
@@ -134,6 +136,27 @@ for (const [t, cli] of triggerCases.flatMap(c => clients.map(client => [c, clien
 			assert.ok(calls[2].stdin.includes(`@db/${t.folder}/scripts/after_compile.sql "first value" "second"`), calls[2].stdin);
 			assert.ok(!calls.some(call => call.stdin.includes(`@"${path.join(project, snapshot.file!)}"`)), 'the file itself is not compiled');
 		});
+
+		const runWith = (perCall: Record<number, SqlClientScenario>) => runSnapshotScript(snapshot, levelBPlaceholders(project),
+			{ cwd: project, env: { ...sqlcli.env('success', perCall), DBFLOW_SQLCLI: cli } });
+
+		test('a failing method call fails, shows the error and does not run the written file', async () => {
+			const result = await runWith({ 1: 'ora' });
+
+			assert.notStrictEqual(result.code, 0, result.plain);
+			assert.match(result.plain, /ORA-00942/);
+			assert.ok(!sqlcli.calls().some(call => call.stdin.includes(`@db/${t.folder}/scripts/generated.sql`)), 'the error text is not run as a script');
+			assert.strictEqual(sqlcli.calls().length, 2, 'the custom trigger run still runs');
+		});
+
+		for (const [call, what] of [[2, 'written file'], [3, 'custom trigger run']] as const) {
+			test(`a failing ${what} fails`, async () => {
+				const result = await runWith({ [call]: 'ora' });
+
+				assert.notStrictEqual(result.code, 0, result.plain);
+				assert.strictEqual(sqlcli.calls().length, 3);
+			});
+		}
 	});
 }
 
@@ -209,6 +232,23 @@ for (const cli of clients) {
 			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
 			assert.deepStrictEqual(sqlcli.calls().map(call => call.argv), ['data', 'app'].map(schema =>
 				['-s', '-l', `demo_flex_depl[demo_flex_${schema}]/"${appPwd}"@${tns}`]));
+		});
+
+		test('FLEX: the problem lines name the numbered schema folder', async () => {
+			fs.mkdirSync(path.join(project, 'db/01_demo_flex_data'), { recursive: true });
+			fs.mkdirSync(path.join(project, 'db/02_demo_flex_app'), { recursive: true });
+			const result = await run('compileSchemas.SQLNET.flex', 'success');
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			const folders = sqlcli.calls().map(call => [...new Set(call.stdin.match(/'db\/[^/]*\//g))]);
+			assert.deepStrictEqual(folders, [["'db/01_demo_flex_data/"], ["'db/02_demo_flex_app/"]]);
+		});
+
+		test('without a folder of the schema, the problem lines name the schema', async () => {
+			const result = await run('compileSchemas.SQLNET.flex', 'success');
+
+			assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+			assert.deepStrictEqual(sqlcli.calls().map(call => [...new Set(call.stdin.match(/'db\/[^/]*\//g))]), [["'db/demo_flex_data/"], ["'db/demo_flex_app/"]]);
 		});
 
 		test('compile errors reach the problem matcher', async () => {

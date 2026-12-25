@@ -9,7 +9,7 @@ import { CompileTaskProvider, registerCompileFileCommand, registerRunSQLcli } fr
 import { getProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { compileFileRequest, compileSchemasRequest } from '../../../stores/TaskRunRequest';
-import { assertEnvironmentSnapshot } from '../../helpers/environmentSnapshot';
+import { assertEnvironmentSnapshot, assertUploadSnapshot } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient } from '../../helpers/fakeSqlClient';
 import { CommandDriver, ICommandRun } from '../../helpers/commandDriver';
 import { dbFlowSqlnetSingle, fixtureProjects, levelAPlaceholders, levelAValues, packageSpecPath, projectModes } from '../../helpers/fixtureProjects';
@@ -114,6 +114,7 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 		assert.strictEqual(uploads['js/demo.min.js'], 'function demoGreeting(e){return"Hello "+e}');
 		assert.strictEqual(JSON.parse(uploads['js/demo.js.map']).version, 3);
 
+		assertUploadSnapshot('compileFile.SQLNET.static-js', path.join(root, `${staticJsPath}.sql`));
 		assertEnvironmentSnapshot('compileFile.SQLNET.static-js', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, static JavaScript of app ${appId} (Terserer)`, file: `${staticJsPath}.sql` });
 	});
@@ -139,6 +140,7 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 			'css/demo.min.css': '.demo-region{color:red;margin:0}',
 		});
 
+		assertUploadSnapshot('compileFile.SQLNET.static-css', path.join(root, `${staticCssPath}.sql`));
 		assertEnvironmentSnapshot('compileFile.SQLNET.static-css', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, static CSS of app ${appId} (Uglifyer)`, file: `${staticCssPath}.sql` });
 	});
@@ -148,6 +150,7 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 
 		assert.deepStrictEqual(uploadedFiles(path.join(root, `${staticImagePath}.sql`)), { 'img/logo.svg': staticImageSource });
 
+		assertUploadSnapshot('compileFile.SQLNET.static-file', path.join(root, `${staticImagePath}.sql`));
 		assertEnvironmentSnapshot('compileFile.SQLNET.static-file', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, other static file of app ${appId} (SimpleUploader)`, file: `${staticImagePath}.sql` });
 	});
@@ -159,6 +162,7 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 		assert.deepStrictEqual(uploadedFiles(path.join(root, `${pluginImagePath}.sql`)), { 'demo_plugin.png': pluginImageSource });
 		assert.match(sql, /demo_plugin/);
 
+		assertUploadSnapshot('compileFile.SQLNET.plugin-file', path.join(root, `${pluginImagePath}.sql`));
 		assertEnvironmentSnapshot('compileFile.SQLNET.plugin-file', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, plugin file of app ${appId} (SimpleUploader)`, file: `${pluginImagePath}.sql` });
 	});

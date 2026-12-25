@@ -245,6 +245,8 @@ else
     mv "${DBFLOW_FILE}" "${target}"
   fi
 
+  failed_triggers=0
+
   # the lists are separated by °; it is replaced by the unit separator before splitting, because
   # IFS='°' splits at each of its two bytes when bash runs in the C locale
   if [[ -n ${DBFLOW_CONN_CALLS} ]]; then
@@ -290,6 +292,13 @@ else
       )
 
 EOF
+      if [[ $? -ne 0 ]]; then
+        # the file holds the error message, not a script
+        cat "${tfiles[$i]}"
+        printf "${CLR_REDBGR}Error when calling ${methods[$i]}${NC}\n"
+        failed_triggers=$((failed_triggers + 1))
+        continue
+      fi
 
       # remove first line when empty (happening on sqlcl)
       sed -i~ -e '2,$b' -e '/^$/d;' ${tfiles[$i]}
@@ -308,6 +317,10 @@ EOF
       )
 
 EOF
+      if [[ $? -ne 0 ]]; then
+        printf "${CLR_REDBGR}Error when running ${tfiles[$i]}${NC}\n"
+        failed_triggers=$((failed_triggers + 1))
+      fi
       done
 
     echo
@@ -334,6 +347,10 @@ EOF
       )
 
 EOF
+      if [[ $? -ne 0 ]]; then
+        printf "${CLR_REDBGR}Error when running ${files[$i]}${NC}\n"
+        failed_triggers=$((failed_triggers + 1))
+      fi
 
     done
 
@@ -344,4 +361,7 @@ EOF
     printf "${CLR_LBLUE}${DBFLOW_ADDITIONAL_OUTPUT}${NC}\n"
   fi
   echo
+
+  # every trigger has run, a failed one fails the task
+  [[ ${failed_triggers} -eq 0 ]] || exit 1
 fi

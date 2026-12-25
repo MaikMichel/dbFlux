@@ -10,38 +10,6 @@ import { snapshotDir, testAssetsDir } from '../../helpers/paths';
 // Every environment snapshot is replayed by a level C cell, in each job its mode belongs to. The cells of
 // test/c/cells run here with the functions of test/c/lib/job.sh, but a replay only writes down its snapshot.
 
-// Snapshots no cell replays yet, as "<job>: <snapshot>". Empty it when their cells exist (#47): an entry
-// that a cell replays fails too.
-const missingCells: string[] = [
-	'sqlnet-single: compileFile.SQLNET.dbFlux-single',
-	'sqlnet-single: compileFile.SQLNET.plugin-file',
-	'sqlnet-single: compileFile.SQLNET.setup',
-	'sqlnet-single: compileFile.SQLNET.static-css',
-	'sqlnet-single: compileFile.SQLNET.static-file',
-	'sqlnet-single: compileFile.SQLNET.static-js',
-	'sqlnet-single: compileSchemas.SQLNET',
-	'sqlnet-single: executeTestPackage.SQLNET.SINGLE',
-	'sqlnet-single: executeTestPackageWithCodeCoverage.SQLNET.SINGLE',
-	'sqlnet-single: executeTests.SQLNET.SINGLE',
-	'sqlnet-single: runTrigger.SQLNET',
-	'sqlnet-multi: compileFile.SQLNET.multi',
-	'sqlnet-multi: compileFile.SQLNET.report',
-	'sqlnet-multi: compileSchemas.SQLNET.multi',
-	'sqlnet-multi: executeTestPackage.SQLNET.MULTI',
-	'sqlnet-multi: executeTestPackageWithCodeCoverage.SQLNET.MULTI',
-	'sqlnet-multi: executeTests.SQLNET.MULTI',
-	'sqlnet-multi: executeTests.SQLNET.dbFlux-MULTI',
-	'sqlnet-multi: runTrigger.SQLNET.multi',
-	'sqlnet-flex: compileFile.SQLNET.flex',
-	'sqlnet-flex: compileSchemas.SQLNET.flex',
-	'sqlnet-flex: executeTestPackage.SQLNET.FLEX',
-	'sqlnet-flex: executeTestPackageWithCodeCoverage.SQLNET.FLEX',
-	'sqlnet-flex: executeTests.SQLNET.FLEX',
-	'sqlnet-flex: runTrigger.SQLNET.flex',
-	'rest-oauth: compileSchemas.REST',
-	'rest-token: compileSchemas.REST',
-];
-
 const jobsOfMode: Record<string, string[]> = {
 	SINGLE: ['sqlnet-single'],
 	MULTI:  ['sqlnet-multi'],
@@ -131,7 +99,6 @@ suite('Level B: the level C cells replay every environment snapshot', () => {
 			missing.push(...snapshots.filter(name => jobsOf(name).includes(job) && !replays.includes(name)).map(name => `${job}: ${name}`));
 		}
 
-		assert.deepStrictEqual(missing.filter(entry => !missingCells.includes(entry)), [], 'no cell in test/c/cells replays these snapshots');
-		assert.deepStrictEqual(missingCells.filter(entry => !missing.includes(entry)), [], 'a cell replays these now: remove them from missingCells');
+		assert.deepStrictEqual(missing, [], 'no cell in test/c/cells replays these snapshots');
 	});
 });

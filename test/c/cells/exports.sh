@@ -2,14 +2,14 @@
 # Level C cells of the export commands and "Remove Static Application File" (sourced by
 # test/c/lib/job.sh, see its cell API): the snapshots <cell>.SQLNET.<MODE> and <cell>.REST.
 #
-# Each cell has a prepare_<cell> (CELL_PREPARE), which runs before every client and replaces the
+# Each cell has a prepare_<cell> (CELL_SETUP), which runs before every client and replaces the
 # files the command writes with stale ones, and a check_<cell>. What the DB holds differs from the
 # project's own files ("... in the DB"), so only a real export passes.
 #
 # cells_exports keeps a copy of the overlay folders and gives them back, with the DB objects, at the
 # end: the cells after it find the project and the DB as they were.
 #
-# shellcheck disable=SC2034 # CELL_PREPARE and CELLS_RC are read by job.sh
+# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
 
 EXPORTS_STALE="stale: the export did not write this file"
 EXPORTS_TOPS="apex static plugin rest db"
@@ -84,12 +84,11 @@ static_files_in_db() {
 # reset_app : the APEX app in the DB is the one of the fixture, whatever the cells before left
 reset_app() { install_fixture_app "${EXPORTS_SAVED}/${EXPORTS_APP}"; }
 
-# run_as_app <file> : runs a file as the app schema, fails on the first error (no compile errors)
-run_as_app() {
+install_rest_module() {
   sql_as_app <<SQL
 whenever sqlerror exit failure
 set define off
-@$1
+@${PROJECT_DIR}/${EXPORTS_REST}/demo.module.sql
 exit
 SQL
 }
@@ -105,7 +104,7 @@ exports_begin() {
   for top in ${EXPORTS_TOPS}; do
     cp -a "${PROJECT_DIR}/${top}" "${EXPORTS_SAVED}/" || return 1
   done
-  run_as_app "${EXPORTS_SAVED}/${EXPORTS_DB}/tests/packages/test_demo_pkg.pks" || return 1
+  install_app_file tests/packages/test_demo_pkg.pks || return 1
   sql_as_app <<'SQL'
 whenever sqlerror exit failure
 create table demo_export_item (
@@ -150,9 +149,9 @@ exports_end() {
   for top in ${EXPORTS_TOPS}; do
     rm -rf "${PROJECT_DIR:?}/${top}" && cp -a "${EXPORTS_SAVED}/${top}" "${PROJECT_DIR}/" || rc=1
   done
-  run_as_app "${PROJECT_DIR}/${EXPORTS_DB}/sources/packages/demo_pkg.pks" || rc=1
-  run_as_app "${PROJECT_DIR}/${EXPORTS_DB}/sources/packages/demo_pkg.pkb" || rc=1
-  run_as_app "${PROJECT_DIR}/${EXPORTS_REST}/demo.module.sql" || rc=1
+  install_app_file sources/packages/demo_pkg.pks sources/packages/demo_pkg.pkb || rc=1
+  drop_object "${JOB_APP}" package test_demo_pkg || rc=1
+  install_rest_module || rc=1
   sql_as_app <<'SQL' || rc=1
 whenever sqlerror exit failure
 drop synonym demo_export_syn;
@@ -325,9 +324,8 @@ check_exportObject() {
   file_has "${folder}/demo_pkg.pks" "create or replace package demo_pkg" "-- the Spec in the DB" || return 1
   file_has "${folder}/demo_pkg.pkb" "create or replace package body demo_pkg" "-- the Body in the DB" || return 1
   # Oracle leaves an unchanged object alone, so it must be gone to be compiled again
-  echo "drop package demo_pkg;" | sql_as_app || return 1
-  run_as_app "${PROJECT_DIR}/${folder}/demo_pkg.pks" || return 1
-  run_as_app "${PROJECT_DIR}/${folder}/demo_pkg.pkb" || return 1
+  drop_object "${JOB_APP}" package demo_pkg || return 1
+  install_app_file sources/packages/demo_pkg.pks sources/packages/demo_pkg.pkb || return 1
   object_valid_since "${JOB_APP}" demo_pkg package || return 1
   object_valid_since "${JOB_APP}" demo_pkg "package body" || return 1
   others="$(find "${PROJECT_DIR}/${EXPORTS_DB}" -name '*demo_export_*')"
@@ -352,7 +350,7 @@ end;
 /
 exit
 SQL
-  run_as_app "${PROJECT_DIR}/${EXPORTS_REST}/demo.module.sql" || return 1
+  install_rest_module || return 1
   [[ "$(query_as_app "select count(*) from user_ords_modules m join user_ords_templates t on t.module_id = m.id
       join user_ords_handlers h on h.template_id = t.id where m.name = 'demo' and t.uri_template = 'ping'")" == "1" ]] || {
     echo "the exported demo.module.sql does not install GET demo/ping:"
@@ -371,17 +369,16 @@ exports_cell() {
     connection="SQLNET ${JOB_MODE}"
     suffix="SQLNET.${JOB_MODE}"
   fi
-  CELL_PREPARE=$3
+  CELL_SETUP=$3
   run_cell "${name}.${suffix}" "${title} / ${connection}" "${name}.${suffix}" "check_${name}"
-  CELL_PREPARE=""
+  CELL_SETUP=""
 }
 
 cells_exports() {
   exports_paths
-  if [[ ${BOOTSTRAP_OK} == "YES" ]]; then
-    assert_step exports.begin "save the project, create the objects to export" ok \
-      "${STEPS_DIR}/exports-begin.log" exports_begin || { CELLS_RC=1; return 1; }
-  fi
+  # after a failed bootstrap the cells below still report themselves as skipped
+  cell_step exports.begin "save the project, create the objects to export" exports_begin \
+    || [[ ${BOOTSTRAP_OK} != "YES" ]] || return 1
   exports_cell exportAPEX "Export APEX Application" prepare_exportAPEX
   exports_cell exportAPEXPlugin "Export APEX Plugin" prepare_exportAPEXPlugin
   exports_cell exportPluginFiles "Export Plugin Files" prepare_plugin_files
@@ -392,8 +389,5 @@ cells_exports() {
   exports_cell exportSchema "Export DB Schema into Folder" prepare_schema_objects
   exports_cell exportObject "Export DB Object (current)" prepare_schema_objects
   exports_cell exportREST "Export REST Module" prepare_exportREST
-  if [[ ${BOOTSTRAP_OK} == "YES" ]]; then
-    assert_step exports.end "the project and the DB are as before the export cells" ok \
-      "${STEPS_DIR}/exports-end.log" exports_end || CELLS_RC=1
-  fi
+  cell_step exports.end "the project and the DB are as before the export cells" exports_end
 }
