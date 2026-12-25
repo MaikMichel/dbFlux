@@ -77,14 +77,14 @@ function export_plug() {
 
       CONN_DBFLOW_DBUSER=${DBFLOW_DBUSER}
       if [[ ${DBFLOW_MODE} == "FLEX" ]]; then
-        appschema=$(basename $(dirname "${APP_PATH}"))
+        appschema=$(strip_numeric_prefix "$(basename "$(dirname "${APP_PATH}")")")
         CONN_DBFLOW_DBUSER=${DBFLOW_DBUSER/\*/$appschema}
       fi
 
       printf "${CLR_LVIOLETE}$(date '+%d.%m.%Y %H:%M:%S') >> get PLUGIN_ID from ${target_path} ${NC}\n"
 
       # ask the id
-      plugin_id=$(get_db_value "select to_char(plugin_id) from apex_appl_plugins where application_id = ''${DBFLOW_DIR_APPID}'' and name = ''${PLUG_ID}''" "NDF")
+      plugin_id=$(get_db_value "select to_char(plugin_id) from apex_appl_plugins where application_id = ''${DBFLOW_DIR_APPID}'' and name = upper(''${PLUG_ID}'')" "NDF")
       plugin_id=$(tr -d '\n[:space:]' <<< "$plugin_id")
 
       printf "${CLR_LVIOLETE}$(date '+%d.%m.%Y %H:%M:%S') >> PLUGIN_ID found ${plugin_id} ${NC}\n"

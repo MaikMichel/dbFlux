@@ -10,6 +10,9 @@
 #   FAKE_SQLCLI_EXIT       exit code of every call (default 0)
 #   FAKE_SQLCLI_OUTPUT_<n> / FAKE_SQLCLI_EXIT_<n> override them for call number n (1-based)
 #
+# A script file on stdin (@file, @"file") that doesn't exist: SP2-0310, and the client goes on unless
+# "whenever oserror exit" came before it, like the real clients.
+#
 # As SQLcl it prints the warning the real one prints to stdout for a LONG setting of 9999999 or more.
 #
 # Call n writes <n>.name, <n>.argv (arguments separated by NUL), <n>.stdin and <n>.cwd (working directory).
@@ -43,5 +46,18 @@ fi
 if [[ -n "${output}" ]]; then
   cat "${output}"
 fi
+
+oserror=""
+while IFS= read -r line || [[ -n "${line}" ]]; do
+  if [[ "${line}" =~ ^[[:space:]]*[Ww][Hh][Ee][Nn][Ee][Vv][Ee][Rr][[:space:]]+[Oo][Ss][Ee][Rr][Rr][Oo][Rr][[:space:]]+[Ee][Xx][Ii][Tt] ]]; then
+    oserror="exit"
+  elif [[ "${line}" =~ ^[[:space:]]*@(\"[^\"]+\"|[^[:space:]@]+) ]]; then
+    file="${BASH_REMATCH[1]//\"/}"
+    if [[ ! -e "${file}" ]]; then
+      printf 'SP2-0310: unable to open file "%s"\n' "${file}"
+      [[ -z "${oserror}" ]] || exit 1
+    fi
+  fi
+done < "${dir}/${n}.stdin"
 
 exit "${code}"

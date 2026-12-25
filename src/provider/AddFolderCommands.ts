@@ -5,6 +5,7 @@ import { appendFileSync, existsSync, mkdirSync, PathLike, readdirSync, readFileS
 import * as jsonc from 'jsonc-parser';
 import * as path from "path";
 import { ConfigurationManager } from '../helper/ConfigurationManager';
+import { stripNumericPrefix } from "../helper/SchemaFolder";
 import { LoggingService } from '../helper/LoggingService';
 import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress, stripSuffix } from '../helper/utilities';
 import { ExportTaskStore } from '../stores/ExportTaskStore';
@@ -608,8 +609,9 @@ export function addWorkspaceFolder(workspaceName: string, schema: string) {
       }
     });
 
-    const createWSFile = writeCreateWorkspaceScript(workspaceName, schema);
-    const createWSAdminFile = writeCreateWorkspaceAdminScript(workspaceName, "wsadmin", schema);
+    // the folder may be numbered (02_app), the schema in the database is not
+    const createWSFile = writeCreateWorkspaceScript(workspaceName, stripNumericPrefix(schema));
+    const createWSAdminFile = writeCreateWorkspaceAdminScript(workspaceName, "wsadmin", stripNumericPrefix(schema));
 
     rewriteInstall();
 

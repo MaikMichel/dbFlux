@@ -33,7 +33,7 @@ begin
   select apex_applications.application_id, apex_applications.workspace_id, apex_appl_plugins.plugin_id
     into l_application_id, l_workspace_id, l_plugin_id
     from apex_applications join apex_appl_plugins on apex_applications.application_id = apex_appl_plugins.application_id
-                                                 and apex_appl_plugins.name = '{{pluginID}}'
+                                                 and apex_appl_plugins.name = upper('{{pluginID}}')
    where to_char(apex_applications.application_id) = '{{inAppID}}'
       or upper(apex_applications.alias) = upper('{{inAppID}}');
 
@@ -57,7 +57,7 @@ begin
       into l_plugin_file_id
       from apex_appl_plugin_files
     where plugin_id = l_plugin_id
-      and plugin_name = '{{pluginID}}'
+      and plugin_name = upper('{{../pluginID}}')
       and file_name = '{{inFileName}}';
   exception
     when no_data_found then

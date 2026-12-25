@@ -6,7 +6,7 @@ import { IEnvironmentSnapshot, loadEnvironmentSnapshot, runSnapshotScript } from
 import { createFakeSqlClient, IFakeSqlClient, SqlClientScenario } from '../../helpers/fakeSqlClient';
 import { problemMatcherRegexp } from '../../helpers/commandDriver';
 import { levelBClients, levelBPlaceholders, levelBValues } from '../../helpers/fixtureProjects';
-import { createScriptProject } from '../../helpers/testProject';
+import { createScriptProject, writeProjectFiles } from '../../helpers/testProject';
 
 // Level B of the SQLNET cells of a/compileCells.snapshot.test.ts: the scripts run with the
 // snapshots against the fake SQL client, once with sqlplus and once with SQLcl behaviour.
@@ -149,6 +149,18 @@ for (const [t, cli] of triggerCases.flatMap(c => clients.map(client => [c, clien
 			assert.strictEqual(sqlcli.calls().length, 2, 'the custom trigger run still runs');
 		});
 
+		test('a missing trigger file fails, the other custom trigger runs still run', async () => {
+			const [missing, present] = [`@db/${t.folder}/scripts/missing.sql "first value"`, `@db/${t.folder}/scripts/after_compile.sql`];
+			const conn = `${t.user}/"${appPwd}"@${tns}`;
+			const result = await runSnapshotScript(snapshot, levelBPlaceholders(project),
+				{ cwd: project, env: { ...sqlcli.env('success'), DBFLOW_SQLCLI: cli, DBFLOW_CONN_RUNS: `${conn}°${conn}`, DBFLOW_FILE_RUNS: `${missing}°${present}` } });
+
+			assert.notStrictEqual(result.code, 0, result.plain);
+			assert.ok(result.plain.includes(`Error when running ${missing}`), result.plain);
+			assert.ok(sqlcli.calls()[3].stdin.includes(present), 'the second custom trigger run');
+			assert.ok(!result.plain.includes(`Error when running ${present}`), result.plain);
+		});
+
 		for (const [call, what] of [[2, 'written file'], [3, 'custom trigger run']] as const) {
 			test(`a failing ${what} fails`, async () => {
 				const result = await runWith({ [call]: 'ora' });
@@ -243,6 +255,21 @@ for (const cli of clients) {
 			const folders = sqlcli.calls().map(call => [...new Set(call.stdin.match(/'db\/[^/]*\//g))]);
 			assert.deepStrictEqual(folders, [["'db/01_demo_flex_data/"], ["'db/02_demo_flex_app/"]]);
 		});
+
+		// dbFlow's project generator (-g) leaves an empty db/<schema> next to the numbered folder
+		for (const [title, files, folder] of [
+			['an empty folder of the schema: the numbered one with the sources is named', { 'db/demo_flex_app/sources/packages/.gitkeep': '', 'db/02_demo_flex_app/sources/packages/demo_pkg.pks': '' }, '02_demo_flex_app'],
+			['an empty numbered folder: the one of the schema with the sources is named', { 'db/02_demo_flex_app/.gitkeep': '', 'db/demo_flex_app/sources/packages/demo_pkg.pks': '' }, 'demo_flex_app'],
+			['two numbered folders, the first is empty: the one with the sources is named', { 'db/02_demo_flex_app/.gitkeep': '', 'db/10_demo_flex_app/sources/packages/demo_pkg.pks': '' }, '10_demo_flex_app'],
+		] as [string, Record<string, string>, string][]) {
+			test(`FLEX, ${title} by the problem lines`, async () => {
+				writeProjectFiles(project, files);
+				const result = await run('compileSchemas.SQLNET.flex', 'success');
+
+				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
+				assert.deepStrictEqual([...new Set(sqlcli.calls()[1].stdin.match(/'db\/[^/]*\//g))], [`'db/${folder}/`]);
+			});
+		}
 
 		test('without a folder of the schema, the problem lines name the schema', async () => {
 			const result = await run('compileSchemas.SQLNET.flex', 'success');

@@ -120,7 +120,7 @@ exportSuite('exportAPEXPlugin', 'Export APEX Plugin (export_plug.sh)', ctx => {
 		assert.strictEqual(c.length, 2, out(result));
 		assert.deepStrictEqual(c.map(call => call.name), ['sql', 'sql']);
 		assert.deepStrictEqual(c[0].argv, ['-S', '-L', logon]);
-		assert.match(c[0].stdin, new RegExp(`application_id = ''${p.appId}'' and name = ''${pluginName}''`));
+		assert.match(c[0].stdin, new RegExp(`application_id = ''${p.appId}'' and name = upper\\(''${pluginName}''\\)`));
 		assert.deepStrictEqual(c[1].argv, ['-s', '-l', logon]);
 		assert.match(c[1].stdin, new RegExp(`apex export -applicationid ${p.appId} -expcomponents PLUGIN:4711`));
 		assert.match(result.plain, /done exporting Plugin/);
@@ -359,6 +359,17 @@ for (const { cell, title, file } of [
 ]) {
 	exportSuite(cell, `${title}, unreadable export`, ctx => {
 		for (const client of clients) {
+			test(`${client}: a readable export without files is no error and says that nothing was found`, async () => {
+				const { p, project, run } = ctx();
+				const before = fs.readFileSync(path.join(project, file(p)), 'utf8');
+				const result = await run({ client, outputs: { 1: base64Zip({}) } });
+
+				assert.strictEqual(result.code, 0, out(result));
+				assert.match(result.plain, /Nothing found to export/);
+				assert.doesNotMatch(out(result), /Error detected|UEsF|zipfile is empty|export done/);
+				assert.strictEqual(fs.readFileSync(path.join(project, file(p)), 'utf8'), before);
+			});
+
 			test(`${client}: fails, shows the output of the client and leaves the files alone`, async () => {
 				const { p, project, run } = ctx();
 				const before = fs.readFileSync(path.join(project, file(p)), 'utf8');
@@ -373,5 +384,35 @@ for (const { cell, title, file } of [
 				assert.deepStrictEqual(left, []);
 			});
 		}
+	});
+}
+
+// the snapshot is the one of a picked application or module; "all" has * in its place (asserted in a/exports.snapshot.test.ts)
+for (const { cell, folder, env } of [
+	{ cell: 'exportAPEX', folder: 'apex/02_demo_flex_app/demo_flex_ws/f18003', env: { DBFLOW_APPID: '*', DBFLOW_APPFOLDER: 'apex' } },
+	{ cell: 'exportREST', folder: 'rest/02_demo_flex_app/modules/demo', env: { DBFLOW_RESTMODULE: '*', DBFLOW_MODULEFOLDER: 'rest/*/modules' } },
+]) {
+	suite(`Level B: ${cell}, all of a FLEX project with a numbered schema folder (fake SQL client)`, () => {
+		let project: string;
+		let sqlcli: IFakeSqlClient;
+
+		setup(() => {
+			project = createScriptProject({ [`${folder}/.gitkeep`]: '' });
+			sqlcli = createFakeSqlClient();
+		});
+
+		teardown(() => {
+			sqlcli.dispose();
+			fs.rmSync(project, { recursive: true, force: true });
+		});
+
+		test('connects as proxy[schema] without the number and exports into the numbered folder', async () => {
+			await runSnapshotScript(loadEnvironmentSnapshot(`${cell}.SQLNET.FLEX`), levelBPlaceholders(project, { APP_ID: '18003' }),
+				{ cwd: project, env: { ...sqlcli.env('success'), ...env, DBFLOW_DBUSER: 'demo_flex_depl[*]' } });
+
+			const calls = sqlcli.calls();
+			assert.deepStrictEqual(calls.map(call => call.argv), [['-s', '-l', `demo_flex_depl[demo_flex_app]/"${password}"@${tns}`]]);
+			assert.strictEqual(calls[0].cwd, path.join(project, path.dirname(folder)));
+		});
 	});
 }

@@ -190,6 +190,18 @@ suite('Scaffolding commands', function () {
 			assert.deepStrictEqual(inputs!.run.shown[0].items, [flex.schemas.app]);
 		});
 
+		test('FLEX: Add Workspace below a numbered schema folder: the scripts name the schema without the number', async () => {
+			writeProjectFiles(testWorkspaceRoot(), { ...dbFlowEnvFiles('FLEX'), 'apex/02_demo_flex_app/.gitkeep': '' });
+			await runCommand(registerAddWorkspaceCommand, { inputBox: ['second_ws'] });
+
+			const setup = 'db/_setup/workspaces/second_ws';
+			await waitUntil(() => exists(`${setup}/create_01_user_wsadmin.sql`), () => 'no workspace scripts');
+			assert.ok(exists('apex/02_demo_flex_app/second_ws'));
+			assert.ok(exists('static/02_demo_flex_app/second_ws'));
+			assert.match(read(`${setup}/create_00_workspace.sql`), /p_primary_schema => upper\('demo_flex_app'\)/);
+			assert.match(read(`${setup}/create_01_user_wsadmin.sql`), /p_default_schema +=> upper\('demo_flex_app'\)/);
+		});
+
 		test('FLEX: Add Workspace without an apex/ schema folder asks for a schema first', async () => {
 			writeProjectFiles(testWorkspaceRoot(), { ...dbFlowEnvFiles('FLEX'), 'apex/.gitkeep': '' });
 			await runCommand(registerAddWorkspaceCommand);

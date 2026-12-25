@@ -182,10 +182,46 @@ function print_rest_status_message() {
     "${message_color}" "${message}" "${NC}"
 }
 
+# the schema of a numbered schema folder: 02_demo_app -> demo_app (like stripNumericPrefix in SchemaFolder.ts)
+function strip_numeric_prefix() {
+  if [[ "$1" =~ ^[0-9]+_(.+)$ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+# unzip, but its exit code 1 is only a warning (an archive without entries is one)
+function unzip_tolerant() {
+  unzip "$@"
+  [[ $? -le 1 ]]
+}
+
+# unzip_export <zip> <folder> <what>: unzips an export into the folder. An export without files is
+# no error. `what` names the exported files in the output.
+function unzip_export() {
+  local zip_file="$1"
+  local folder="$2"
+  local what="$3"
+
+  # an archive without entries consists of its end record only
+  if [[ "$(head -c 4 "${zip_file}")" == $'PK\x05\x06' ]]; then
+    printf "${CLR_ORANGE}$(date '+%d.%m.%Y %H:%M:%S') >> Nothing found to export, no ${what} written${NC}\n"
+    return 0
+  fi
+
+  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported ${what} ... ${NC}\n"
+  if ! unzip_tolerant -o "${zip_file}" -d "${folder}"; then
+    printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
+    return 1
+  fi
+  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
+}
+
 # unpack_export <base> <folder> <what>: decodes the ZIP the SQL client printed as base64 into
-# <base>.zip.base64 and unzips it into the folder. When the client printed an ORA- error or anything
-# else that is no archive, its output is shown, the files in the folder stay and the function fails.
-# `what` names the exported files in the output.
+# <base>.zip.base64 and unzips it into the folder (unzip_export). When the client printed an ORA- error
+# or anything else that is no archive, its output is shown, the files in the folder stay and the
+# function fails.
 function unpack_export() {
   local base="$1"
   local folder="$2"
@@ -193,19 +229,12 @@ function unpack_export() {
 
   if ! grep -q "ORA-.*:" "${base}.zip.base64"; then
     printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Decoding exported ${what} ... ${NC}\n"
-    if base64 -d -i "${base}.zip.base64" > "${base}.zip" && unzip -tqq "${base}.zip"; then
+    if base64 -d -i "${base}.zip.base64" > "${base}.zip" && unzip_tolerant -tqq "${base}.zip" > /dev/null 2>&1; then
       rm "${base}.zip.base64"
-      printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported ${what} ... ${NC}\n"
-      local unzip_rc=0
-      unzip -o "${base}.zip" -d "${folder}" || unzip_rc=$?
+      local export_rc=0
+      unzip_export "${base}.zip" "${folder}" "${what}" || export_rc=$?
       rm "${base}.zip"
-      # exit code 1 of unzip is only a warning
-      if [[ ${unzip_rc} -gt 1 ]]; then
-        printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
-        return 1
-      fi
-      printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
-      return 0
+      return ${export_rc}
     fi
     rm -f "${base}.zip"
   fi

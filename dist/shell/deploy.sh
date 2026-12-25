@@ -30,6 +30,9 @@ settings+=( "    set pagesize 9999" )
 settings+=( "    set trim on" )
 settings+=( "    set sqlblanklines on" )
 
+# a trigger file that can't be opened (SP2-0310) is no SQL error: without this the client goes on and exits 0
+trigger_settings=( "whenever oserror exit failure" "${settings[@]}" )
+
 # define setting for writing output to file
 call_settings=()
 call_settings+=( "set verify off" )
@@ -247,6 +250,12 @@ else
 
   failed_triggers=0
 
+  # trigger_failed <what>: reports a failed trigger, the others still run
+  trigger_failed() {
+    printf "${CLR_REDBGR}Error when $1${NC}\n"
+    failed_triggers=$((failed_triggers + 1))
+  }
+
   # the lists are separated by °; it is replaced by the unit separator before splitting, because
   # IFS='°' splits at each of its two bytes when bash runs in the C locale
   if [[ -n ${DBFLOW_CONN_CALLS} ]]; then
@@ -295,8 +304,7 @@ EOF
       if [[ $? -ne 0 ]]; then
         # the file holds the error message, not a script
         cat "${tfiles[$i]}"
-        printf "${CLR_REDBGR}Error when calling ${methods[$i]}${NC}\n"
-        failed_triggers=$((failed_triggers + 1))
+        trigger_failed "calling ${methods[$i]}"
         continue
       fi
 
@@ -307,7 +315,7 @@ EOF
       printf "${CLR_LBLUE}Running File: ${tfiles[$i]}${NC}\n"
       ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
-        for element in "${settings[@]}"
+        for element in "${trigger_settings[@]}"
         do
           echo "$element"
         done
@@ -318,8 +326,7 @@ EOF
 
 EOF
       if [[ $? -ne 0 ]]; then
-        printf "${CLR_REDBGR}Error when running ${tfiles[$i]}${NC}\n"
-        failed_triggers=$((failed_triggers + 1))
+        trigger_failed "running ${tfiles[$i]}"
       fi
       done
 
@@ -337,7 +344,7 @@ EOF
       # echo "Conn $i: ${connection[$i]}}"
       ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
-        for element in "${settings[@]}"
+        for element in "${trigger_settings[@]}"
         do
           echo "$element"
         done
@@ -348,8 +355,7 @@ EOF
 
 EOF
       if [[ $? -ne 0 ]]; then
-        printf "${CLR_REDBGR}Error when running ${files[$i]}${NC}\n"
-        failed_triggers=$((failed_triggers + 1))
+        trigger_failed "running ${files[$i]}"
       fi
 
     done

@@ -541,6 +541,14 @@ suite('Level B: REST scripts follow the Client contract', () => {
 
 		// the export scripts that unzip into a folder of the project
 		for (const cell of restCells.filter(c => ['expschema', 'expstatics', 'exppluginfiles'].includes(c.endpoint))) {
+			test(`${cell.name}: a readable archive without files is no error and says that nothing was found`, async () => {
+				const result = await run(cell, false, {}, answering(cell, { contentType: 'application/zip', body: storedZip({}) }));
+				assert.strictEqual(result.code, 0, output(result));
+				assert.match(result.plain, /Nothing found to export/);
+				assert.doesNotMatch(output(result), /Error detected|zipfile is empty|export done/);
+				assertProjectFiles(cell.files!);
+			});
+
 			test(`${cell.name}: a broken archive or a refused export is no success and leaves the files alone`, async () => {
 				for (const [answer, message] of [
 					[{ contentType: 'application/zip', body: 'no zip' }, 'Error detected on unzipping the export'],

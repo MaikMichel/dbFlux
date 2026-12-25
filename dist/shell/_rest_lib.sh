@@ -534,8 +534,7 @@ function rest_unzip() {
   local target_dir="$2"
   shift 2
 
-  unzip -o "$@" "${zip_file}" -d "${target_dir}"
-  [[ $? -le 1 ]]
+  unzip_tolerant -o "$@" "${zip_file}" -d "${target_dir}"
 }
 
 # Downloads an export as ZIP and unzips it into a folder of the project, which
@@ -556,13 +555,9 @@ function rest_export_to_folder() {
     return 1
   fi
 
-  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported ${what} ... ${NC}\n"
   mkdir -p "${target_dir}"
-  if ! rest_unzip "${tmpzip}" "${target_dir}"; then
-    rm -f "${tmpzip}"
-    printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
-    return 1
-  fi
+  local export_rc=0
+  unzip_export "${tmpzip}" "${target_dir}" "${what}" || export_rc=$?
   rm -f "${tmpzip}"
-  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
+  return ${export_rc}
 }

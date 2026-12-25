@@ -44,7 +44,7 @@ function export_module() {
 
       CONN_DBFLOW_DBUSER=${DBFLOW_DBUSER}
       if [[ ${DBFLOW_MODE} == "FLEX" ]]; then
-        appschema=$(basename $(dirname "${MODULE_PATH}"))
+        appschema=$(strip_numeric_prefix "$(basename "$(dirname "${MODULE_PATH}")")")
         CONN_DBFLOW_DBUSER=${DBFLOW_DBUSER/\*/$appschema}
       fi
 

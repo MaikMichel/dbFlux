@@ -26,24 +26,27 @@ done
 failed_connections=0
 
 # the folder of a connection's schema (demo, or demo_app of proxy[demo_app]) below the db folder, which
-# the problem lines name. A folder may be numbered (02_demo_app); without a folder it is the schema
+# the problem lines name. A folder may be numbered (02_demo_app). With several, the first one that holds
+# files counts (dbFlow's project generator adds an empty one); without any it is the schema
 schema_folder() {
-  local schema=$1 path name
+  local schema=$1 path name folder=""
   if [[ ${schema} == *"["* ]]; then
     schema="${schema#*[}"
     schema="${schema%]}"
   fi
   schema="$(printf '%s' "${schema}" | tr '[:upper:]' '[:lower:]')"
-  if [[ ! -d "${DBFLOW_DB_FOLDER}/${schema}" ]]; then
-    for path in "${DBFLOW_DB_FOLDER}"/*/; do
-      name="$(basename "${path}")"
-      if [[ "${name}" =~ ^[0-9]+_(.+)$ && "$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:upper:]' '[:lower:]')" == "${schema}" ]]; then
-        printf '%s' "${name}"
-        return
-      fi
-    done
-  fi
-  printf '%s' "${schema}"
+  for path in "${DBFLOW_DB_FOLDER}/${schema}" "${DBFLOW_DB_FOLDER}"/[0-9]*_*; do
+    [[ -d "${path}" ]] || continue
+    name="$(basename "${path}")"
+    [[ "${name}" == "${schema}" || "$(strip_numeric_prefix "${name}" | tr '[:upper:]' '[:lower:]')" == "${schema}" ]] || continue
+    folder="${folder:-${name}}"
+    # a hidden file only keeps the folder (.gitkeep)
+    if [[ -n "$(find "${path}" -type f ! -name '.*' | head -n 1)" ]]; then
+      folder="${name}"
+      break
+    fi
+  done
+  printf '%s' "${folder:-${schema}}"
 }
 
 for index in "${!CONN_ARRY[@]}"; do
