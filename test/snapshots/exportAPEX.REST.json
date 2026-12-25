@@ -1,0 +1,27 @@
+{
+  "cell": "Export APEX Application / REST",
+  "description": "dbFlow project, REST (OAuth)",
+  "file": "apex/f18001",
+  "script": "rest_export_app.sh",
+  "env": {
+    "DBFLOW_APPFOLDER": "apex",
+    "DBFLOW_APPID": "{{APP_ID}}",
+    "DBFLOW_DBPASS": "{{REST_BASIC_B64}}",
+    "DBFLOW_DBTNS": null,
+    "DBFLOW_DBUSER": "",
+    "DBFLOW_EXPORT_OPTION": "",
+    "DBFLOW_MODE": "SINGLE",
+    "DBFLOW_REST_ALLOW_HTTP": "FALSE",
+    "DBFLOW_REST_APP_SCHEMA": "DEMO",
+    "DBFLOW_REST_CLIENT_TOKEN": "{{REST_CLIENT_TOKEN}}",
+    "DBFLOW_REST_COMPILE_MAX_TIME": "120",
+    "DBFLOW_REST_CONNECT_TIMEOUT": "10",
+    "DBFLOW_REST_EXPORT_MAX_TIME": "600",
+    "DBFLOW_REST_OAUTH_TOKEN_URL": "{{REST_TOKEN_URL}}",
+    "DBFLOW_REST_PROXY": "",
+    "DBFLOW_REST_SQL_URL": "{{REST_URL}}",
+    "DBFLOW_REST_TOKEN_MAX_TIME": "30",
+    "DBFLOW_REST_USES_OAUTH": "TRUE",
+    "DBFLOW_REST_WORKSPACE": "DEMO"
+  }
+}

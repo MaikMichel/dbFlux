@@ -6,104 +6,117 @@ import { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 
-import { IScriptResult, runSnapshotScript } from '../../helpers/environmentSnapshot';
+import { IScriptResult, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
 import { IFakeResponse, IFakeRestCompile, IFakeRestCompileOptions, startFakeRestCompile } from '../../helpers/fakeRestCompile';
-import { packageSpecPath, packageSpecSource } from '../../helpers/fixtureProjects';
-import { shellDir } from '../../helpers/paths';
+import { exportProjects, pluginName, staticFileSource } from '../../helpers/exportProjects';
+import { packageSpecPath, packageSpecSource, tokenOnlyEnv } from '../../helpers/fixtureProjects';
+import { shellDir, snapshotDir } from '../../helpers/paths';
 import { createScriptProject } from '../../helpers/testProject';
 import { storedZip } from '../../helpers/zip';
 
-// Level B: every REST script against the fake rest_compile, in OAuth and in token-only mode.
+// Level B: every REST cell runs with its environment snapshot of level A (a/restCells.snapshot.test.ts)
+// against the fake rest_compile, in OAuth and in token-only mode.
 // The rules come from the "Client contract" section of dbFlow's scripts/setup/rest_compile/readme.md.
 
 // characters a curl config file would interpret, if the scripts didn't escape them
 const clientToken = 'client "token" \\n $HOME';
 const basicB64 = Buffer.from('fake-client:fake-secret').toString('base64');
 
-interface IRestScript {
+// the project level A built the snapshots in
+const { appId, staticFile, pluginFile, pluginFolder, packageSpec, restModule, apexFolder } = exportProjects.SINGLE;
+const staticFolder = path.posix.dirname(path.posix.dirname(staticFile));
+const pluginSource = `${pluginFolder}/src`;
+
+interface IRestCell {
+	name: string;                          // the command: its snapshot is <name>.REST
 	script: string;
 	endpoint: string;
-	env: Record<string, string>;
 	files?: Record<string, string>;
-	params: Record<string, string>;        // the parameter headers the endpoint must get
+	params: Record<string, string>;        // exactly the parameter headers the endpoint must get
 	zip?: Record<string, string>;          // export: the content of the answer ...
 	exported?: Record<string, string>;     // ... and the files the project holds afterwards
 }
 
-const pluginPath = 'plugin/f100/DEMO.REGION';
-
-const restScripts: IRestScript[] = [
+// "old" shows that a failed export changes nothing.
+const restCells: IRestCell[] = [
 	{
-		script: 'rest_compile.sh', endpoint: 'compile',
-		env: { DBFLOW_FILE: packageSpecPath, DBFLOW_WSPACE: packageSpecPath },
+		name: 'compileFile', script: 'rest_compile.sh', endpoint: 'compile',
 		files: { [packageSpecPath]: packageSpecSource },
 		params: { 'file-name': packageSpecPath },
 	},
 	{
-		script: 'rest_compile_schema.sh', endpoint: 'compileschema',
-		env: {
-			DBFLOW_SQL_COMPILE_OPTION: 'true', DBFLOW_DB_FOLDER: 'db', DBFLOW_ENABLE_WARNINGS: 'ENABLE:ALL,DISABLE:(5050,6009)',
-			DBFLOW_SQL_WARNING_STRING: 'WARNING', DBFLOW_SQL_WARNING_EXCLUDE: '5050,6009',
-		},
-		params: {
-			'compile-all': 'TRUE', 'db-folder': 'db', 'enable-warnings': 'ENABLE:ALL,DISABLE:(5050,6009)',
-			'warning-string': 'WARNING', 'warning-excludes': '5050,6009',
-		},
+		name: 'compileSchemas', script: 'rest_compile_schema.sh', endpoint: 'compileschema',
+		params: { 'compile-all': 'FALSE', 'db-folder': 'db', 'warning-string': 'NIX', 'warning-excludes': '-1' },
 	},
 	{
-		script: 'rest_export_app.sh', endpoint: 'expapp',
-		env: { DBFLOW_APPID: '100', DBFLOW_APPFOLDER: 'apex', DBFLOW_EXPORT_OPTION: '-split -skipExportDate' },
-		files: { 'apex/f100/install.sql': 'old' },
-		params: { 'app-id': '100', 'export-options': '-split -skipExportDate' },
-		zip: { 'f100/install.sql': 'new' }, exported: { 'apex/f100/install.sql': 'new' },
+		name: 'exportAPEX', script: 'rest_export_app.sh', endpoint: 'expapp',
+		files: { [`${apexFolder}/install.sql`]: 'old' },
+		params: { 'app-id': appId },
+		zip: { [`f${appId}/install.sql`]: 'new' }, exported: { [`${apexFolder}/install.sql`]: 'new' },
 	},
 	{
-		script: 'rest_export_plug.sh', endpoint: 'expplugin',
-		env: { DBFLOW_APPID: 'f100', DBFLOW_PLGFOLDER: 'plugin', DBFLOW_PLGID: 'DEMO.REGION' },
-		files: { [`${pluginPath}/demo_region.sql`]: 'old' },
-		params: { 'app-id': '100', 'plugin-name': 'DEMO.REGION' },
-		zip: { 'f100.sql': 'new' }, exported: { [`${pluginPath}/demo_region.sql`]: 'new' },
+		name: 'exportAPEXPlugin', script: 'rest_export_plug.sh', endpoint: 'expplugin',
+		files: { [`${pluginFolder}/${pluginName}.sql`]: 'old' },
+		params: { 'app-id': appId, 'plugin-name': pluginName },
+		zip: { [`f${appId}.sql`]: 'new' }, exported: { [`${pluginFolder}/${pluginName}.sql`]: 'new' },
 	},
 	{
-		script: 'rest_export_plugin_files.sh', endpoint: 'exppluginfiles',
-		env: { DBFLOW_EXP_APP_ID: '100', DBFLOW_EXP_PLG_ID: 'DEMO.REGION', DBFLOW_EXP_FNAME: 'js/region.js', DBFLOW_EXP_PATH: `${pluginPath}/src` },
-		files: { [`${pluginPath}/src/js/region.js`]: 'old' },
-		params: { 'app-id': '100', 'plugin-name': 'DEMO.REGION', 'file-name': 'js/region.js' },
-		zip: { 'js/region.js': 'new' }, exported: { [`${pluginPath}/src/js/region.js`]: 'new' },
+		name: 'exportPluginFiles', script: 'rest_export_plugin_files.sh', endpoint: 'exppluginfiles',
+		files: { [pluginFile]: 'old' },
+		params: { 'app-id': appId, 'plugin-name': pluginName },
+		zip: { [`js/${pluginName}.js`]: 'new', 'css/more.css': 'more' }, exported: { [pluginFile]: 'new', [`${pluginSource}/css/more.css`]: 'more' },
 	},
 	{
-		script: 'rest_export_static_files.sh', endpoint: 'expstatics',
-		env: { DBFLOW_EXP_APP_ID: '100', DBFLOW_EXP_FNAME: 'css/app.css', DBFLOW_EXP_PATH: 'static/f100/src' },
-		files: { 'static/f100/src/css/app.css': 'old' },
-		params: { 'app-id': '100', 'file-name': 'css/app.css' },
-		zip: { 'css/app.css': 'new' }, exported: { 'static/f100/src/css/app.css': 'new' },
+		name: 'exportCurrentPluginFile', script: 'rest_export_plugin_files.sh', endpoint: 'exppluginfiles',
+		files: { [pluginFile]: 'old' },
+		params: { 'app-id': appId, 'plugin-name': pluginName, 'file-name': `js/${pluginName}.js` },
+		zip: { [`js/${pluginName}.js`]: 'new' }, exported: { [pluginFile]: 'new' },
 	},
 	{
-		script: 'rest_export_schema.sh', endpoint: 'expschema',
-		env: {
-			DBFLOW_SCHEMA: 'demo', DBFLOW_SCHEMA_NEW: 'demo', DBFLOW_EXP_FOLDER: 'tables', DBFLOW_EXP_FNAME: 'emp.sql',
-			DBFLOW_EXP_GRANTS_W_OBJ: 'true',
-		},
-		files: { 'db/demo/tables/emp.sql': 'old' },
-		params: { 'grants-with-object': 'true', folder: 'tables', 'file-name': 'emp.sql' },
-		zip: { 'tables/emp.sql': 'new' }, exported: { 'db/demo/tables/emp.sql': 'new' },
+		name: 'exportStaticFiles', script: 'rest_export_static_files.sh', endpoint: 'expstatics',
+		files: { [staticFile]: 'old' },
+		params: { 'app-id': appId },
+		zip: { 'js/demo.js': 'new', 'css/more.css': 'more' }, exported: { [staticFile]: 'new', [`${staticFolder}/css/more.css`]: 'more' },
 	},
 	{
-		script: 'rest_export_rest.sh', endpoint: 'exprest',
-		env: { DBFLOW_RESTMODULE: 'demo', DBFLOW_MODULEFOLDER: 'rest/modules' },
-		files: { 'rest/modules/demo/demo.module.sql': 'old' },
+		name: 'exportCurrentStaticFile', script: 'rest_export_static_files.sh', endpoint: 'expstatics',
+		files: { [staticFile]: 'old' },
+		params: { 'app-id': appId, 'file-name': 'js/demo.js' },
+		zip: { 'js/demo.js': 'new' }, exported: { [staticFile]: 'new' },
+	},
+	{
+		// exports into a new folder, the schema folder stays as it is
+		name: 'exportSchema', script: 'rest_export_schema.sh', endpoint: 'expschema',
+		files: { [packageSpec]: 'old' },
+		params: { 'grants-with-object': 'false' },
+		zip: { 'sources/packages/demo_pkg.pks': 'new' }, exported: { [packageSpec]: 'old', 'db/demo_new/sources/packages/demo_pkg.pks': 'new' },
+	},
+	{
+		name: 'exportObject', script: 'rest_export_schema.sh', endpoint: 'expschema',
+		files: { [packageSpec]: 'old' },
+		params: { 'grants-with-object': 'false', folder: 'sources/packages', 'file-name': 'demo_pkg.pks' },
+		zip: { 'sources/packages/demo_pkg.pks': 'new' }, exported: { [packageSpec]: 'new' },
+	},
+	{
+		name: 'exportREST', script: 'rest_export_rest.sh', endpoint: 'exprest',
+		files: { [`${restModule}/demo.module.sql`]: 'old' },
 		params: { 'module-name': 'demo' },
-		zip: { 'demo.module.sql': 'new' }, exported: { 'rest/modules/demo/demo.module.sql': 'new' },
+		zip: { 'demo.module.sql': 'new' }, exported: { [`${restModule}/demo.module.sql`]: 'new' },
 	},
 	{
-		script: 'rest_remove_static_file.sh', endpoint: 'rmstaticfile',
-		env: { DBFLOW_EXP_APP_ID: '100', DBFLOW_EXP_FNAME: 'css/app.css', DBFLOW_EXP_FEXT: 'css' },
-		params: { 'app-id': '100', 'file-name': 'css/app.css', 'file-ext': 'css' },
+		name: 'removeCurrentStaticFile', script: 'rest_remove_static_file.sh', endpoint: 'rmstaticfile',
+		files: { [staticFile]: staticFileSource },
+		params: { 'app-id': appId, 'file-name': 'js/demo.js', 'file-ext': 'js' },
 	},
 ];
-const compileFile = restScripts[0];
-const compileSchema = restScripts[1];
-const exportApp = restScripts[2];
+const cellNamed = (name: string) => restCells.find(cell => cell.name === name)!;
+const compileFile = cellNamed('compileFile');
+const compileSchema = cellNamed('compileSchemas');
+const exportApp = cellNamed('exportAPEX');
+
+// every parameter header of the rest_compile endpoints (readme: "Request headers")
+const parameterHeaders = ['app-id', 'file-name', 'export-options', 'plugin-name', 'file-ext', 'folder', 'grants-with-object', 'module-name',
+	'compile-all', 'db-folder', 'enable-warnings', 'warning-string', 'warning-excludes', 'target-app-id', 'target-schema', 'target-workspace'];
 
 const authModes = [{ auth: 'OAuth', oauth: true }, { auth: 'token-only', oauth: false }];
 
@@ -154,7 +167,7 @@ suite('Level B: REST scripts follow the Client contract', () => {
 
 	const curlArgv = () => fs.existsSync(path.join(curlDir, 'argv')) ? fs.readFileSync(path.join(curlDir, 'argv'), 'utf8') : '';
 
-	async function run(cell: IRestScript, oauth: boolean, env: Record<string, string> = {}, options: IFakeRestCompileOptions = {}): Promise<IScriptResult> {
+	async function run(cell: IRestCell, oauth: boolean, env: Record<string, string> = {}, options: IFakeRestCompileOptions = {}): Promise<IScriptResult> {
 		await disposeRun();
 		const route = `POST ${cell.endpoint}`;
 		server = await startFakeRestCompile({
@@ -162,27 +175,20 @@ suite('Level B: REST scripts follow the Client contract', () => {
 			responses: { ...(cell.zip ? { [route]: { contentType: 'application/zip', body: storedZip(cell.zip) } } : {}), ...options.responses },
 		});
 		project = createScriptProject(cell.files ?? {});
-		return runSnapshotScript({ cell: cell.script, script: cell.script, env: {} }, {}, {
+		return runSnapshotScript(loadEnvironmentSnapshot(`${cell.name}.REST`), {
+			WORKSPACE: project, APP_ID: appId, REST_URL: server.sqlUrl, REST_TOKEN_URL: server.tokenUrl, REST_BASIC_B64: basicB64, REST_CLIENT_TOKEN: clientToken,
+		}, {
 			cwd: project,
 			env: {
 				PATH: `${curlDir}:${process.env.PATH}`,
-				DBFLOW_COLOR_ON: 'true',
-				DBFLOW_REST_SQL_URL: server.sqlUrl,
-				DBFLOW_REST_APP_SCHEMA: 'DEMO',
-				// token-only: neither a token URL nor a Basic credential
-				DBFLOW_REST_OAUTH_TOKEN_URL: oauth ? server.tokenUrl : '',
-				DBFLOW_DBPASS: oauth ? basicB64 : '',
-				DBFLOW_REST_USES_OAUTH: oauth ? 'TRUE' : 'FALSE',
-				DBFLOW_REST_CLIENT_TOKEN: clientToken,
-				DBFLOW_REST_ALLOW_HTTP: 'TRUE',
-				DBFLOW_REST_PROXY: '',
-				...cell.env,
+				DBFLOW_REST_ALLOW_HTTP: 'TRUE',   // the fake speaks http
+				...(oauth ? {} : tokenOnlyEnv),
 				...env,
 			},
 		});
 	}
 
-	const answering = (cell: IRestScript, answer: IFakeResponse): IFakeRestCompileOptions => ({ responses: { [`POST ${cell.endpoint}`]: answer } });
+	const answering = (cell: IRestCell, answer: IFakeResponse): IFakeRestCompileOptions => ({ responses: { [`POST ${cell.endpoint}`]: answer } });
 	const output = (result: IScriptResult) => `exit ${result.code}\n${result.stdout}\n${result.stderr}`;
 
 	const assertProjectFiles = (files: Record<string, string>) => {
@@ -191,14 +197,19 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		}
 	};
 
-	test('every rest_*.sh script has a case here', () => {
-		assert.deepStrictEqual(restScripts.map(cell => cell.script).sort(),
+	test('every REST snapshot and every rest_*.sh script has a case here', () => {
+		assert.deepStrictEqual(restCells.map(cell => `${cell.name}.REST.json`).sort(),
+			fs.readdirSync(snapshotDir).filter(file => file.split('.')[1] === 'REST').sort());
+		assert.deepStrictEqual([...new Set(restCells.map(cell => cell.script))].sort(),
 			fs.readdirSync(shellDir).filter(file => /^rest_.*\.sh$/.test(file)).sort());
+		for (const cell of restCells) {
+			assert.strictEqual(loadEnvironmentSnapshot(`${cell.name}.REST`).script, cell.script, cell.name);
+		}
 	});
 
-	for (const cell of restScripts) {
+	for (const cell of restCells) {
 		for (const { auth, oauth } of authModes) {
-			suite(`${cell.script} / ${auth}`, () => {
+			suite(`${cell.name} (${cell.script}) / ${auth}`, () => {
 				test('sends the credentials of the mode and every parameter under its hyphen name', async () => {
 					const result = await run(cell, oauth);
 
@@ -210,9 +221,8 @@ suite('Level B: REST scripts follow the Client contract', () => {
 					const headers = server.requestsTo(`POST ${cell.endpoint}`)[0].headers;
 					assert.strictEqual(headers['x-dbflow-token'], clientToken);
 					assert.strictEqual(headers.authorization, oauth ? `Bearer ${server.accessToken}` : undefined);
-					for (const [name, value] of Object.entries(cell.params)) {
-						assert.strictEqual(headers[name], value, name);
-					}
+					const params = Object.fromEntries(parameterHeaders.filter(name => headers[name]).map(name => [name, headers[name]]));
+					assert.deepStrictEqual(params, Object.fromEntries(parameterHeaders.filter(name => name in cell.params).map(name => [name, cell.params[name]])));
 					assertProjectFiles(cell.exported ?? {});
 				});
 
@@ -372,7 +382,7 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 
 		test('stops when the token request is refused, and shows the answer', async () => {
-			for (const cell of restScripts) {
+			for (const cell of restCells) {
 				const result = await run(cell, true, {}, { basicB64: 'b3RoZXI6Y2xpZW50' });
 				assert.notStrictEqual(result.code, 0, output(result));
 				assert.match(result.plain, /invalid_client/);
@@ -434,7 +444,7 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 
 		test('a 200 answer that is not JSON is no success', async () => {
-			for (const cell of restScripts) {
+			for (const cell of restCells) {
 				const result = await run(cell, true, {}, answering(cell, { contentType: 'text/html', body: '<html>Login</html>' }));
 				assert.notStrictEqual(result.code, 0, output(result));
 				assert.match(result.plain, /^Login$/m);
@@ -450,10 +460,21 @@ suite('Level B: REST scripts follow the Client contract', () => {
 			assert.doesNotMatch(result.plain, /Successful/);
 		});
 
-		test('Compile Schemas forwards the warning setting, and none when warnings are off', async () => {
-			const result = await run(compileSchema, true, { DBFLOW_ENABLE_WARNINGS: '' });
+		test('Compile Schemas sends all objects and the warning setting when they are chosen', async () => {
+			const result = await run(compileSchema, true, {
+				DBFLOW_SQL_COMPILE_OPTION: 'true', DBFLOW_ENABLE_WARNINGS: 'ENABLE:ALL,DISABLE:(5050,6009)',
+				DBFLOW_SQL_WARNING_STRING: 'WARNING', DBFLOW_SQL_WARNING_EXCLUDE: '5050,6009',
+			});
 			assert.strictEqual(result.code, 0, output(result));
-			assert.ok(!server.requestsTo('POST compileschema')[0].headers['enable-warnings']);
+			const headers = server.requestsTo('POST compileschema')[0].headers;
+			assert.deepStrictEqual(['compile-all', 'enable-warnings', 'warning-string', 'warning-excludes'].map(name => headers[name]),
+				['TRUE', 'ENABLE:ALL,DISABLE:(5050,6009)', 'WARNING', '5050,6009']);
+		});
+
+		test('Export APEX Application sends the export options', async () => {
+			const result = await run(exportApp, false, { DBFLOW_EXPORT_OPTION: '-split -skipExportDate' });
+			assert.strictEqual(result.code, 0, output(result));
+			assert.strictEqual(server.requestsTo('POST expapp')[0].headers['export-options'], '-split -skipExportDate');
 		});
 	});
 
@@ -474,9 +495,9 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 		suiteTeardown(() => fs.rmSync(bin, { recursive: true, force: true }));
 
-		const runWithoutJq = (cell: IRestScript, options: IFakeRestCompileOptions = {}) => run(cell, false, { PATH: `${curlDir}:${bin}` }, options);
+		const runWithoutJq = (cell: IRestCell, options: IFakeRestCompileOptions = {}) => run(cell, false, { PATH: `${curlDir}:${bin}` }, options);
 
-		const problems: [string, IRestScript, object][] = [
+		const problems: [string, IRestCell, object][] = [
 			['user_errors', compileFile, { success: true, log_results: [{ status: 'WARNING', user_errors: [{ attribute: 'ERROR', typeid: 'PLS-00103', errtext: 'Encountered' }] }] }],
 			['a WARNING entry without user_errors', compileFile, { success: true, log_results: [{ statement_type: 'INCOMPLETE', status: 'WARNING', error_message: 'not terminated', user_errors: [] }] }],
 			['errors of Compile Schemas', compileSchema, { success: true, errors: [{ attribute: 'ERROR', typeid: 'PLS-00201', errtext: 'must be declared' }] }],
@@ -521,8 +542,8 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 
 		// the export scripts that unzip into a folder of the project
-		for (const cell of restScripts.filter(c => ['expschema', 'expstatics', 'exppluginfiles'].includes(c.endpoint))) {
-			test(`${cell.script}: a broken archive or a refused export is no success and leaves the files alone`, async () => {
+		for (const cell of restCells.filter(c => ['expschema', 'expstatics', 'exppluginfiles'].includes(c.endpoint))) {
+			test(`${cell.name}: a broken archive or a refused export is no success and leaves the files alone`, async () => {
 				for (const [answer, message] of [
 					[{ contentType: 'application/zip', body: 'no zip' }, 'Error detected on unzipping the export'],
 					[{ status: 400, fixture: 'rejected-401.json' }, 'Error detected on export'],

@@ -163,3 +163,7 @@ export function dbFluxRestSecrets(root: string): Record<string, string> {
 		[`${root}|dbFlux_REST_CLIENT_TOKEN`]: levelAValues.restClientToken,
 	};
 }
+
+// what token-only mode (REST_USES_OAUTH=FALSE) changes in the environment of an OAuth project. Level A proves
+// it for every REST command, so level B replays the OAuth snapshots with it instead of a second set.
+export const tokenOnlyEnv = { DBFLOW_REST_USES_OAUTH: 'FALSE', DBFLOW_REST_OAUTH_TOKEN_URL: '', DBFLOW_DBPASS: '' };

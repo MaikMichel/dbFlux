@@ -94,7 +94,10 @@ export class CompileSchemasProvider extends AbstractBashTaskProvider implements 
       if (apexUri !== undefined) {
         const projectInfos = await getProjectInfos(this.context);
         await this.setInitialCompileInfo(projectInfos.dbConnMode === "REST" ? "rest_compile_schema.sh" : "compile.sh", apexUri, runner);
-        if (CompileTaskStore.getInstance().selectedSchemas) {
+        // the logons of compile.sh; rest_compile_schema.sh compiles the schema of the endpoint
+        runner.connectionArray  = [];
+        runner.connectionPasses = [];
+        if (projectInfos.dbConnMode !== "REST" && CompileTaskStore.getInstance().selectedSchemas) {
           runner.connectionArray = CompileTaskStore.getInstance().selectedSchemas!.map((element) =>{
             return '"' + this.buildConnectionUser(projectInfos, element) + '"';
           });

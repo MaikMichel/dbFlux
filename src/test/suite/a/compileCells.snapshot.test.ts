@@ -203,7 +203,7 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 		try {
 			const handler = await driver.register(async ctx => registerCompileFileCommand(await getProjectInfos(ctx), ctx, 'dbFlux.compileFile'));
 			await handler();
-			await waitUntil(() => done(root, driver.run), () => `report not handled, errors: ${JSON.stringify(driver.run.errors)}`);
+			await waitUntil(() => done(root, driver.run), () => `report not handled, active: ${vscode.window.activeTextEditor?.document.uri.fsPath}, offered: ${JSON.stringify(offered)}, errors: ${JSON.stringify(driver.run.errors)}, warnings: ${JSON.stringify(driver.run.warnings)}`);
 			return { root, run: driver.run, offered };
 		} finally {
 			driver.dispose();
