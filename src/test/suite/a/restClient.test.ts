@@ -1,7 +1,7 @@
 import * as assert from 'assert';
 import * as http from 'http';
 import { AddressInfo } from 'net';
-import * as tls from 'tls';
+import tls from 'tls';
 import * as zlib from 'zlib';
 
 import { getRestServerInfo, requireRestServer } from '../../../helper/RestApiUtils';
@@ -374,7 +374,6 @@ suite('Level A: REST client (#30)', function () {
 		let certificate: ITestCertificate;
 		let targetPort: number;
 		const original = tls.getCACertificates;
-		const tlsModule = require('tls');
 
 		suiteSetup(() => { certificate = createTestCertificate(); });
 		setup(async () => {
@@ -382,10 +381,10 @@ suite('Level A: REST client (#30)', function () {
 			open.push(target);
 			targetPort = target.port;
 		});
-		teardown(() => { tlsModule.getCACertificates = original; });
+		teardown(() => { tls.getCACertificates = original; });
 
 		const systemTrustsTestCa = () => {
-			tlsModule.getCACertificates = (type?: 'default' | 'system') => type === 'system' ? [certificate.cert] : original(type);
+			tls.getCACertificates = (type?: Parameters<typeof original>[0]) => type === 'system' ? [certificate.cert] : original(type);
 		};
 		const requestThrough = (proxy: string) => restRequest('https://rest.example/', { method: 'GET', headers: {}, proxy, timeoutMs: 5000, label: 'Request' });
 
@@ -425,7 +424,7 @@ suite('Level A: REST client (#30)', function () {
 		});
 
 		test('without tls.getCACertificates the certificates of Node.js still apply', async () => {
-			tlsModule.getCACertificates = undefined;
+			(tls as any).getCACertificates = undefined;
 			await assert.rejects(requestThrough(await proxies[2][1]()), /self.signed certificate|unable to verify/i);
 		});
 
