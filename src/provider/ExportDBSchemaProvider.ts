@@ -2,7 +2,7 @@
 import * as path from "path";
 
 import { AbstractBashTaskProvider, getDBFlowMode, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
-import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { CompileTaskStore, setAppPassword } from "../stores/CompileTaskStore";
 import { exportObjectRequest, exportSchemaRequest, IExportSchemaRunRequest } from "../stores/TaskRunRequest";
@@ -102,12 +102,12 @@ export class ExportDBSchemaProvider extends AbstractBashTaskProvider implements 
 }
 
 
-export function registerExportDBSchemaCommand(projectInfos: IProjectInfos) {
+export function registerExportDBSchemaCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.exportSchema", async () => {
 
     if (projectInfos.isValid) {
       if (await setAppPassword(projectInfos)) {
-        if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export Schema"))) {
+        if (!(await restServerReady(context, "Export Schema"))) {
           return;
         }
 
@@ -230,7 +230,7 @@ export function registerExportDBObjectCommand(projectInfos: IProjectInfos, conte
       if (projectInfos.isValid) {
         if (await setAppPassword(projectInfos)) {
 
-          if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export Object"))) {
+          if (!(await restServerReady(context, "Export Object"))) {
             return;
           }
 

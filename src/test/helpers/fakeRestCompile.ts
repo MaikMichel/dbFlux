@@ -38,6 +38,7 @@ export interface IFakeResponse {
 	contentType?: string;
 	fixture?: string;          // file name in test/fakes/rest_compile/
 	body?: string | Buffer | object;
+	headers?: Record<string, string>;
 }
 
 export interface IFakeRestCompileOptions {
@@ -95,7 +96,7 @@ export async function startFakeRestCompile(options: IFakeRestCompileOptions = {}
 			body = JSON.stringify(answer.body ?? {});
 			contentType = contentType ?? 'application/json';
 		}
-		res.writeHead(answer.status ?? 200, { 'Content-Type': contentType ?? 'text/plain' });
+		res.writeHead(answer.status ?? 200, { 'Content-Type': contentType ?? 'text/plain', ...answer.headers });
 		res.end(body);
 	};
 

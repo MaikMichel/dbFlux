@@ -16,7 +16,8 @@ import fetch from "node-fetch";
 import { compileFileRequest, compileSchemasRequest } from "../stores/TaskRunRequest";
 import { homedir } from "os";
 import { LoggingService } from "../helper/LoggingService";
-import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { restServerReady } from "../helper/RestApiUtils";
+import { enableWarningsSetting } from "../helper/PlsqlWarnings";
 import { singleProxyCheck } from "../helper/SingleProxyCheck";
 import { refuseInRestMode } from "../helper/ModeGuard";
 
@@ -140,12 +141,7 @@ export class CompileTaskProvider extends AbstractBashTaskProvider implements Tas
       runner.moveYesNo              = "NO";
 
 
-      if (ConfigurationManager.getShowWarningMessages()) {
-        const excluding = ConfigurationManager.getWarningsToExclude().join(", ");
-        runner.enableWarnings = `ALTER SESSION SET PLSQL_WARNINGS = 'ENABLE:ALL', 'DISABLE:(${excluding})';`;
-      } else {
-        runner.enableWarnings = "";
-      }
+      runner.enableWarnings         = enableWarningsSetting(pInfo);
 
       // if we are on static and a file with runner.activeFile.sql exists then we are uploading to
       // apex and hopefully build the sql file ...
@@ -253,7 +249,7 @@ export function registerCompileSchemasCommand(projectInfos: IProjectInfos, conte
 
           if (compileOption !== undefined) {
 
-            if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Compile Schemas"))) {
+            if (!(await restServerReady(context, "Compile Schemas"))) {
               return;
             }
 
@@ -384,6 +380,13 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
                 "insideAPEX"      : insideAPEX
               }
             );
+
+            // before the target app prompt and the generated upload files. Only a report file (merged into its
+            // template) and an unsupported file start no task.
+            const isSqlFile = extensionAllowed.map(ext => ext.toLowerCase()).includes(fileExtension.toLowerCase());
+            if ((isSqlFile || insideStatics || insidePlugins) && !(await restServerReady(context, "Compile current File"))) {
+              return;
+            }
 
             // Reset target props
             CompileTaskStore.getInstance().targetApplicationID = undefined;

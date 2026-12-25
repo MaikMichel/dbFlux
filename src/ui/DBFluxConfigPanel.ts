@@ -4,7 +4,7 @@ import * as path from "path";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window } from "vscode";
 import { applyRestSettings, getDBFlowMode, getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
 import { refuseCommand } from "../helper/ModeGuard";
-import { getRestServerInfo } from "../helper/RestApiUtils";
+import { requireRestServer } from "../helper/RestApiUtils";
 import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
 import { LoggingService } from "../helper/LoggingService";
 import { getWorkspaceRootPath } from "../helper/utilities";
@@ -216,12 +216,12 @@ export class DBFluxConfigPanel {
     const rest = this.restSettingsOf(msg, context);
     applyRestSettings(tempInfos, { ...rest, clientToken: rest.clientToken ?? await context.secrets.get(prefix + "dbFlux_REST_CLIENT_TOKEN") });
     try {
-      const info = await getRestServerInfo(tempInfos);
-      const text = `REST API reachable — version: ${info.version ?? "pre 1.1.0"}, api_level: ${info.apiLevel}`;
+      const info = await requireRestServer(tempInfos);
+      const text = `REST API reachable — version: ${info.version ?? "unknown"}, api_level: ${info.apiLevel}`;
       LoggingService.logInfo(text);
       this.panel.webview.postMessage({ type: "connectionResult", success: true, message: text });
     } catch (err: any) {
-      const text = `REST API not reachable: ${err.message ?? err}`;
+      const text = `REST API check failed: ${err.message ?? err}`;
       LoggingService.logError(text, err);
       this.panel.webview.postMessage({ type: "connectionResult", success: false, message: text });
     }

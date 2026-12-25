@@ -1,147 +1,295 @@
-import fetch from "node-fetch";
-import { commands, window } from "vscode";
-import { IProjectInfos } from "../provider/AbstractBashTaskProvider";
+import { createHash } from "crypto";
+import { commands, ExtensionContext, window } from "vscode";
+import { getProjectInfos, IProjectInfos } from "../provider/AbstractBashTaskProvider";
 import { ConfigurationManager } from "./ConfigurationManager";
-import { CompileTaskStore } from "../stores/CompileTaskStore";
+import { CompileTaskStore, setAppPassword } from "../stores/CompileTaskStore";
 import { LoggingService } from "./LoggingService";
+import { MIN_REST_API_LEVEL } from "./RestApiLevel";
+import { parseProxyUrl, restRequest } from "./RestHttp";
+import { isTokenOnly } from "./RestSettings";
 import { rtrim } from "./utilities";
+
+// dbFlux's own requests to rest_compile and the check before every REST command, after the "Client contract"
+// of dbFlow's scripts/setup/rest_compile/readme.md.
 
 export interface IRestServerInfo {
   apiLevel: number;
   version: string | undefined;
 }
 
-interface ICachedServerInfo extends IRestServerInfo {
-  fetchedAt: number;
+// Why rest_compile can't be used. Neither the message nor the detail holds a secret.
+export class RestServerError extends Error {
+  constructor(
+    message: string,
+    readonly detail?: string,                      // the whole answer of the server, for the log
+    readonly offersInstallGuide: boolean = false,  // the installation has to be upgraded
+  ) {
+    super(message);
+  }
 }
 
-// short TTL so a server upgrade is picked up without reloading the extension
+// short TTL so a replaced server is noticed without reloading the extension
 const CACHE_TTL_MS = 60 * 1000;
-const serverInfoCache: Map<string, ICachedServerInfo> = new Map();
+const serverInfoCache: Map<string, { info: IRestServerInfo, fetchedAt: number }> = new Map();
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms / 1000}s`)), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+interface IRestCredentials {
+  tokenOnly:   boolean;
+  clientToken: string;
+  basicB64:    string;    // empty in token-only mode
 }
 
-async function fetchAccessToken(projectInfos: IProjectInfos): Promise<string> {
-  // the stored credential wins, otherwise the API key entered at the prompt
-  const basicB64 = projectInfos.dbAppPwd || CompileTaskStore.getInstance().appPwd;
-  if (!basicB64) {
-    throw new Error("No API key available");
-  }
-  const tokenMaxMs = ConfigurationManager.getRestCompileTokenMaxTime() * 1000;
-  const response = await withTimeout(
-    fetch(projectInfos.restOauthTokenUrl!, {
-      method: "POST",
-      headers: {
-        "Authorization": `Basic ${basicB64}`,
-        "Content-Type": "application/x-www-form-urlencoded"
-      },
-      body: "grant_type=client_credentials"
-    }),
-    tokenMaxMs,
-    "OAuth token request"
-  );
-  if (!response.ok) {
-    throw new Error(`Token request failed with status ${response.status}`);
+// Stops before any request, like check_rest_settings in dist/shell/_rest_lib.sh: credentials that would go
+// out unencrypted, a missing client token, a value that would end its header.
+export function checkRestSettings(projectInfos: IProjectInfos): void {
+  const tokenOnly = isTokenOnly(projectInfos);
+
+  if (!projectInfos.restAllowHttp) {
+    const urls = { REST_SQL_URL: projectInfos.restSqlUrl, ...(tokenOnly ? {} : { REST_OAUTH_TOKEN_URL: projectInfos.restOauthTokenUrl }) };
+    for (const [name, url] of Object.entries(urls)) {
+      if (/^\s*http:\/\//i.test(url ?? "")) {
+        throw new RestServerError(`${name} uses http://, which sends the credentials unencrypted: use https://, or set REST_ALLOW_HTTP=TRUE to allow it`);
+      }
+    }
   }
 
-  const data: any = await response.json();
-  if (!data.access_token) {
-    throw new Error("OAuth token response did not contain access_token");
+  if (!projectInfos.restClientToken) {
+    throw new RestServerError("The client token is missing: set REST_CLIENT_TOKEN to the value the rest_compile install script printed");
   }
 
+  const secrets = { REST_CLIENT_TOKEN: projectInfos.restClientToken, ...(tokenOnly ? {} : { REST_OAUTH_BASIC_B64: basicB64Of(projectInfos) }) };
+  for (const [name, value] of Object.entries(secrets)) {
+    if (/[\r\n]/.test(value ?? "")) {
+      throw new RestServerError(`${name} holds a line break`);
+    }
+  }
+
+  if (projectInfos.restProxy) {
+    try {
+      parseProxyUrl(projectInfos.restProxy);
+    } catch (e: any) {
+      throw new RestServerError(e.message);
+    }
+  }
+}
+
+// the stored credential wins, otherwise the API key entered at the prompt
+function basicB64Of(projectInfos: IProjectInfos): string | undefined {
+  return projectInfos.dbAppPwd || CompileTaskStore.getInstance().appPwd;
+}
+
+function restCredentials(projectInfos: IProjectInfos): IRestCredentials {
+  checkRestSettings(projectInfos);
+  const tokenOnly = isTokenOnly(projectInfos);
+  const basicB64 = tokenOnly ? "" : basicB64Of(projectInfos);
+  if (!tokenOnly && !basicB64) {
+    throw new RestServerError("No API key available");
+  }
+  return { tokenOnly, clientToken: projectInfos.restClientToken!, basicB64: basicB64 ?? "" };
+}
+
+// the "name: value" headers of the REST_HEADER_* variables, which the scripts send too
+function customHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const variable of Object.keys(process.env).filter(name => name.startsWith("REST_HEADER_")).sort()) {
+    const [, name, value] = /^([^:]+):\s*(.*)$/.exec(process.env[variable] ?? "") ?? [];
+    if (name) {
+      headers[name.trim().toLowerCase()] = value;
+    }
+  }
+  return headers;
+}
+
+// Masks the secrets in a text that comes from a server, a proxy or Node.js
+class SecretMask {
+  private readonly secrets = new Set<string>();
+
+  add(...values: (string | undefined)[]): void {
+    for (const value of values.filter(v => !!v)) {
+      this.secrets.add(value!);
+      this.secrets.add(JSON.stringify(value).slice(1, -1));
+    }
+  }
+
+  // the password of https://user:password@host, as written and decoded
+  addUrlPassword(url: string | undefined): void {
+    const password = /^(?:[a-z][a-z0-9+.-]*:\/\/)?[^:@/]*:(?!\/\/)(.+)@/i.exec(url ?? "")?.[1];
+    this.add(password);
+    try {
+      this.add(password && decodeURIComponent(password));
+    } catch {
+      // a % that encodes nothing: the password as written is enough
+    }
+  }
+
+  apply(text: string): string {
+    // longest first, a secret may be part of another one
+    return [...this.secrets].sort((a, b) => b.length - a.length).reduce((masked, secret) => masked.split(secret).join("***"), text);
+  }
+}
+
+// an answer as one line of a notification, the log gets all of it
+function shortAnswer(body: string): string {
+  const line = body.replace(/\s+/g, " ").trim();
+  return line.length > 300 ? `${line.slice(0, 300)}...` : line;
+}
+
+function answerError(endpoint: string, status: number, body: string): RestServerError {
+  return new RestServerError(`Unexpected answer from ${endpoint} (HTTP ${status}): ${shortAnswer(body) || "(empty)"}`, body);
+}
+
+function credentialsError(endpoint: string, status: number, body: string, hint: string): RestServerError {
+  const message = parseObject(body)?.message;
+  return new RestServerError(`${endpoint} rejected the credentials (HTTP ${status}): check ${hint}${typeof message === "string" ? `. The answer: ${shortAnswer(message)}` : ""}`, body);
+}
+
+function parseObject(body: string): Record<string, unknown> | undefined {
+  try {
+    const data = JSON.parse(body);
+    return data !== null && typeof data === "object" ? data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function fetchAccessToken(projectInfos: IProjectInfos, credentials: IRestCredentials): Promise<string> {
+  const url = projectInfos.restOauthTokenUrl ?? "";
+  const { status, body } = await restRequest(url, {
+    method: "POST",
+    headers: { "authorization": `Basic ${credentials.basicB64}`, "content-type": "application/x-www-form-urlencoded" },
+    body: "grant_type=client_credentials",
+    proxy: projectInfos.restProxy,
+    timeoutMs: ConfigurationManager.getRestCompileTokenMaxTime() * 1000,
+    label: "OAuth token request",
+  });
+  if (status === 401 || status === 403) {
+    throw credentialsError(url, status, body, "REST_OAUTH_BASIC_B64 (the OAuth client) and REST_OAUTH_TOKEN_URL");
+  }
+  const data = parseObject(body);
+  if (status !== 200 || !data) {
+    throw answerError(url, status, body);
+  }
+  if (typeof data.access_token !== "string" || !data.access_token) {
+    // the answer may hold another token, so it is not shown
+    throw new RestServerError(`The OAuth token answer of ${url} did not contain access_token`);
+  }
+  if (/[\r\n]/.test(data.access_token)) {
+    throw new RestServerError(`The access token of ${url} holds a line break`);
+  }
   return data.access_token;
 }
 
-// Reads version and api_level from GET <restSqlUrl>/compile.
-// Servers installed before rest_compile 1.1.0 return only {"success": true},
-// which maps to api_level 0 (compile/impapp only).
-export async function getRestServerInfo(projectInfos: IProjectInfos): Promise<IRestServerInfo> {
-  const baseUrl = rtrim(projectInfos.restSqlUrl!, "/");
-
-  const cached = serverInfoCache.get(baseUrl);
-  if (cached && (Date.now() - cached.fetchedAt) < CACHE_TTL_MS) {
-    return cached;
+async function fetchServerInfo(projectInfos: IProjectInfos, credentials: IRestCredentials, headers: Record<string, string>, mask: SecretMask): Promise<IRestServerInfo> {
+  const url = `${rtrim(projectInfos.restSqlUrl ?? "", "/")}/compile`;
+  const requestHeaders: Record<string, string> = { ...headers, "x-dbflow-token": credentials.clientToken };
+  if (!credentials.tokenOnly) {
+    const accessToken = await fetchAccessToken(projectInfos, credentials);
+    mask.add(accessToken);
+    requestHeaders["authorization"] = `Bearer ${accessToken}`;
   }
 
-  const token = await fetchAccessToken(projectInfos);
-  const compileMaxMs = ConfigurationManager.getRestCompileCompileMaxTime() * 1000;
-  const response = await withTimeout(
-    fetch(`${baseUrl}/compile`, {
-      method: "GET",
-      headers: { "Authorization": `Bearer ${token}` }
-    }),
-    compileMaxMs,
-    "REST compile endpoint request"
-  );
-
-  if (!response.ok) {
-    throw new Error(`Request to ${baseUrl}/compile failed with status ${response.status}`);
+  const { status, body } = await restRequest(url, {
+    method: "GET",
+    headers: requestHeaders,
+    proxy: projectInfos.restProxy,
+    timeoutMs: ConfigurationManager.getRestCompileCompileMaxTime() * 1000,
+    label: "REST compile endpoint request",
+  });
+  if (status === 401 || status === 403) {
+    throw credentialsError(url, status, body, credentials.tokenOnly
+      ? "REST_CLIENT_TOKEN, and that rest_compile was installed with install_no_oauth.sql"
+      : "REST_CLIENT_TOKEN and REST_OAUTH_BASIC_B64 (the OAuth client)");
   }
-
-  const data: any = await response.json();
-  const info: ICachedServerInfo = {
+  const data = parseObject(body);
+  if (status !== 200 || data?.success !== true) {
+    throw answerError(url, status, body);
+  }
+  return {
+    // an installation older than 1.1.0 reports no api_level
     apiLevel: typeof data.api_level === "number" ? data.api_level : 0,
-    version: data.version,
-    fetchedAt: Date.now()
+    version: typeof data.version === "string" ? data.version : undefined,
   };
-  serverInfoCache.set(baseUrl, info);
+}
+
+// Reads version and api_level from GET <restSqlUrl>/compile. Throws a RestServerError when the settings, the
+// credentials or the answer don't allow it; the level itself is not checked here (see requireRestServer).
+export async function getRestServerInfo(projectInfos: IProjectInfos): Promise<IRestServerInfo> {
+  const credentials = restCredentials(projectInfos);
+  const headers = customHeaders();
+
+  // everything that changes the answer; hashed, so the cache holds no secret
+  const key = createHash("sha256").update(JSON.stringify([
+    projectInfos.restSqlUrl, credentials, credentials.tokenOnly ? "" : projectInfos.restOauthTokenUrl, projectInfos.restProxy, headers,
+  ])).digest("hex");
+  const cached = serverInfoCache.get(key);
+  if (cached && (Date.now() - cached.fetchedAt) < CACHE_TTL_MS) {
+    return cached.info;
+  }
+
+  const mask = new SecretMask();
+  mask.add(credentials.clientToken, credentials.basicB64, ...Object.values(headers));
+  for (const url of [projectInfos.restProxy, projectInfos.restSqlUrl, projectInfos.restOauthTokenUrl]) {
+    mask.addUrlPassword(url);
+  }
+
+  let info: IRestServerInfo;
+  try {
+    info = await fetchServerInfo(projectInfos, credentials, headers, mask);
+  } catch (e: any) {
+    // a new error: the original one may hold a secret in its message, stack or cause
+    const known = e instanceof RestServerError;
+    throw new RestServerError(
+      mask.apply(known ? e.message : `Could not reach the REST endpoint: ${e?.message || e?.code || e}`),
+      known && e.detail ? mask.apply(e.detail) : undefined,
+    );
+  }
 
   LoggingService.logInfo(`rest_compile server info: version=${info.version ?? "unknown"}, api_level=${info.apiLevel}`);
+  // an answer below the minimum is asked again, so an upgrade counts at once
+  if (info.apiLevel >= MIN_REST_API_LEVEL) {
+    serverInfoCache.set(key, { info, fetchedAt: Date.now() });
+  }
   return info;
 }
 
-// Gate for all REST commands beyond plain file compile: verifies that the
-// installed rest_compile package provides the required api level and points
-// the user to the install guide otherwise.
-export async function assertRestApiLevel(projectInfos: IProjectInfos, featureLabel: string, requiredLevel: number = 1): Promise<boolean> {
-  try {
-    const info = await getRestServerInfo(projectInfos);
-    if (info.apiLevel >= requiredLevel) {
-      return true;
-    }
+// The check before the first REST call: like getRestServerInfo, and the installation has at least the minimum api_level.
+export async function requireRestServer(projectInfos: IProjectInfos): Promise<IRestServerInfo> {
+  const info = await getRestServerInfo(projectInfos);
+  if (info.apiLevel < MIN_REST_API_LEVEL) {
+    throw new RestServerError(
+      `rest_compile on the server reports api_level ${info.apiLevel} (version ${info.version ?? "unknown"}), ` +
+      `this dbFlux needs api_level ${MIN_REST_API_LEVEL} or higher. Please re-run the install script to upgrade.`,
+      undefined, true);
+  }
+  return info;
+}
 
-    window.showErrorMessage(
-      `dbFlux: '${featureLabel}' over REST requires the rest_compile package v1.1+ on the server ` +
-      `(installed: ${info.version ?? "pre 1.1.0"}). Please re-run the install script to upgrade.`,
-      "Show Install Guide"
-    ).then(selection => {
+// The gate of every command that starts a REST task: call it before the command does anything the server has to
+// answer. Shows why the task can't run and returns false. Reads the current settings, like the task provider does,
+// so a changed apply.env counts at once. A SQLNET project passes.
+export async function restServerReady(context: ExtensionContext, feature: string): Promise<boolean> {
+  const projectInfos = await getProjectInfos(context);
+  if (projectInfos.dbConnMode !== "REST") {
+    return true;
+  }
+  if (!projectInfos.isValid) {
+    return false;    // getProjectInfos has shown what is missing
+  }
+
+  try {
+    checkRestSettings(projectInfos);
+    if (!await setAppPassword(projectInfos)) {
+      return false;  // the user closed the API key prompt
+    }
+    await requireRestServer(projectInfos);
+    return true;
+  } catch (e: any) {
+    LoggingService.logError(`${feature} over REST stopped: ${e.message}`, e instanceof RestServerError ? e.detail : e);
+    const buttons = e instanceof RestServerError && e.offersInstallGuide ? ["Show Install Guide"] : [];
+    window.showErrorMessage(`dbFlux: ${feature} over REST: ${e.message}`, ...buttons).then(selection => {
       if (selection) {
         commands.executeCommand("dbFlux.showRESTCompileGuide");
       }
     });
     return false;
-  } catch (err: any) {
-    LoggingService.logError(`rest_compile server info check failed: ${err}`, err);
-    window.showErrorMessage(`dbFlux: Could not reach the REST endpoint (${err.message ?? err}). Please check your REST configuration.`);
-    return false;
-  }
-}
-
-// Connectivity check for user-triggered verification (e.g. status bar click).
-// Shows a notification with the result instead of gating silently.
-export async function checkRestConnectivity(projectInfos: IProjectInfos): Promise<void> {
-  LoggingService.logInfo("Checking REST API connectivity...");
-  try {
-    const info = await getRestServerInfo(projectInfos);
-    const msg = `REST API reachable — version: ${info.version ?? "pre 1.1.0"}, api_level: ${info.apiLevel}`;
-    LoggingService.logInfo(msg);
-    window.showInformationMessage(`dbFlux: ${msg}`);
-  } catch (err: any) {
-    const msg = `REST API not reachable: ${err.message ?? err}`;
-    LoggingService.logError(msg, err);
-    window.showErrorMessage(
-      `dbFlux: ${msg}. Please check your REST configuration.`,
-      "Show Install Guide"
-    ).then(sel => {
-      if (sel) {
-        commands.executeCommand("dbFlux.showRESTCompileGuide");
-      }
-    });
   }
 }

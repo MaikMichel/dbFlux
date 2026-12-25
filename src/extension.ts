@@ -206,14 +206,14 @@ export async function activate(context: ExtensionContext) {
     context.subscriptions.push(registerSetSchemaPassword(projectInfos, context));
 
     // Export DBSchema
-    context.subscriptions.push(registerExportDBSchemaCommand(projectInfos));
+    context.subscriptions.push(registerExportDBSchemaCommand(projectInfos, context));
 
     // Export DBObject
     context.subscriptions.push(registerExportDBObjectCommand(projectInfos, context));
 
     // Export APEX Static Files
-    context.subscriptions.push(registerExportStaticFilesCommand(projectInfos));
-    context.subscriptions.push(registerExportPluginFilesCommand(projectInfos));
+    context.subscriptions.push(registerExportStaticFilesCommand(projectInfos, context));
+    context.subscriptions.push(registerExportPluginFilesCommand(projectInfos, context));
 
     // Export one APEX Static File
     context.subscriptions.push(registerExportCurrentStaticFileCommand(projectInfos, context));
@@ -257,7 +257,7 @@ export async function activate(context: ExtensionContext) {
 
 
     // Export REST
-    context.subscriptions.push(registerExportRESTCommand(projectInfos));
+    context.subscriptions.push(registerExportRESTCommand(projectInfos, context));
 
 
     // run tests on selected Schemas

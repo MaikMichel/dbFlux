@@ -4,7 +4,7 @@ import * as path from "path";
 import { getAllFoldersButNotTheLastFolder, getLastFolderFromFolderPath } from "../helper/utilities";
 import { ExportTaskStore } from "../stores/ExportTaskStore";
 import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
-import { assertRestApiLevel } from "../helper/RestApiUtils";
+import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { exportAPEXPluginRequest, exportAPEXRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
@@ -194,7 +194,7 @@ export function registerExportAPEXCommand(projectInfos: IProjectInfos, context: 
 
     if (projectInfos.isValid) {
 
-      if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export APEX Application"))) {
+      if (!(await restServerReady(context, "Export APEX Application"))) {
         return;
       }
 
@@ -224,7 +224,7 @@ export function registerExportAPEXPluginCommand(projectInfos: IProjectInfos, con
 
     if (projectInfos.isValid) {
 
-      if (projectInfos.dbConnMode === "REST" && !(await assertRestApiLevel(projectInfos, "Export APEX Plugin"))) {
+      if (!(await restServerReady(context, "Export APEX Plugin"))) {
         return;
       }
 

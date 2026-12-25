@@ -186,6 +186,20 @@ suite('Level A: dbFlux configuration panel', function () {
 				await server.close();
 			}
 		});
+
+		test('Test Connection against an api_level 3 server fails with the upgrade message', async () => {
+			const server = await startFakeRestCompile({ apiLevel: 3 });
+			try {
+				const { panel } = await openPanel(dbFluxRestState, dbFluxRestSecrets(testWorkspaceRoot()));
+				await panel.send({ ...unchanged, command: 'testConnection', restSqlUrl: server.sqlUrl, restOauthTokenUrl: server.tokenUrl, restAllowHttp: true });
+
+				const [result] = panel.posted as { success: boolean, message: string }[];
+				assert.strictEqual(result.success, false);
+				assert.match(result.message, /needs api_level 4 or higher/);
+			} finally {
+				await server.close();
+			}
+		});
 	});
 
 	suite('Remove dbFlux configuration', () => {
