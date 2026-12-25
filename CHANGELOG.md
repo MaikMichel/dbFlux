@@ -33,6 +33,7 @@
 - Fix: #30 REST - compile errors and warnings that arrive with a successful answer are shown as problems, with the file they belong to
 - Fix: #30 REST - parameters are sent as headers with hyphens, so proxies no longer drop them, and Compile Schemas applies the warning settings
 - Fix: #30 REST - credentials are no longer visible in the process list
+- Fix: #30 REST - of an HTML error page (ORDS answers a wrong URL or a refused access token with one of 450 KB) only the text is shown
 - Fix: Connection config is validated in dbFlux project mode
 - Fix: #15 Button does not run the command when the file is not underneath db or static
 - Fix: Wrap log commands no longer fail without an active editor

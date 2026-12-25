@@ -2,5 +2,5 @@
   "success": false,
   "error": "Bad Request",
   "status": 400,
-  "message": "Bad Request"
+  "message": "enable-warnings must be a dbms_warning setting without quotes, e.g. ENABLE:ALL,DISABLE:(5050,6009); nothing was compiled"
 }

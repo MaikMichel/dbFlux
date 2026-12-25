@@ -20,8 +20,10 @@
 # skip_cell). A cell replays an environment snapshot (test/c/lib/replay.sh) and passes by dbFlow's
 # rule (tests/lib/assert.sh): exit 0 and no ORA-/PLS-/SP2- in the output or a *.log written during
 # the cell. Its check functions (the hook for per-cell checks) run after it, each as its own step.
-# A SQLNET cell runs once per client of SQLCLIS (DBFLOW_SQLCLI is the only key that differs from
-# the snapshot). After a failed bootstrap step every later step and cell is reported as SKIP.
+# run_cell_expecting is for a cell whose output must hold an error: it names the exit and the output
+# it expects. A SQLNET cell runs once per client of SQLCLIS (DBFLOW_SQLCLI is the only key that
+# differs from the snapshot). A REST cell gets REST_USES_OAUTH and REST_ALLOW_HTTP from the
+# project's apply.env (rest_overrides). After a failed bootstrap step every later step and cell is reported as SKIP.
 #
 # Layout of /work/<job>:
 #   project/   the generated project, overlaid with the fixture; the snapshots' {{WORKSPACE}}
@@ -185,6 +187,24 @@ exit
 SQL
 }
 
+# drop_ords_metadata : ORDS keeps the REST metadata of a schema that --install --force drops. After an
+# OAuth job, its privilege would still protect rest_compile, and a token-only job on the same DB
+# would get a 401 from ORDS (dbFlow's disable_oauth_protection.sql is the way there for a project).
+drop_ords_metadata() {
+  echo "--- dropping the ORDS metadata of ${JOB_APP}"
+  sql_as_system <<SQL
+whenever sqlerror exit failure
+begin
+  for s in (select 1 from ords_metadata.ords_schemas where parsing_schema = upper('${JOB_APP}')) loop
+    ords_admin.drop_rest_for_schema(p_schema => upper('${JOB_APP}'));
+  end loop;
+  commit;
+end;
+/
+exit
+SQL
+}
+
 # the ORDS base URL of the job's REST client: token-only through nginx, OAuth straight to ORDS
 rest_ords_base() {
   rest_base_url "${JOB_REST_AUTH}" "${ORDS_URL}" "${CDN_URL}"
@@ -244,6 +264,7 @@ step_generate() {
   if already_installed; then
     echo "--- schemas or workspace of ${JOB_PROJECT} exist (rerun on the same DB): --install --force"
     force=(--force)
+    drop_ords_metadata || return 1
     kill_app_sessions || return 1
   fi
   echo "--- setup.sh --install ${force[*]:-}"
@@ -451,13 +472,54 @@ skip_cell() {
   echo "SKIP - cell ${id}: ${title}: ${reason}"
 }
 
+# rest_overrides : prints the KEY=VALUE overrides of a REST cell, one per line. The REST snapshots
+# are of an OAuth project that talks https; the job's project has its own two settings in apply.env,
+# and the provider passes them as these keys. Nothing for a SQLNET job.
+rest_overrides() {
+  [[ ${JOB_CONN} == "REST" ]] || return 0
+  echo "DBFLOW_REST_USES_OAUTH=$(rest_env REST_USES_OAUTH)"
+  echo "DBFLOW_REST_ALLOW_HTTP=$(rest_env REST_ALLOW_HTTP)"
+}
+
 # run_cell <id> <title> <snapshot> [<check>...] : replays the snapshot (SQLNET: once per client of
 # SQLCLIS, DBFLOW_SQLCLI set to it), then runs each check function as its own step. A check sees
 # CELL_STARTED, the DB's sysdate before the replay (YYYYMMDDHH24MISS), and CELL_LOG, the replay's
 # output.
 run_cell() {
-  local id=$1 title=$2 snapshot=$3 cli check cell_id clis label
+  local id=$1 title=$2 snapshot=$3
   shift 3
+  run_cell_expecting "${id}" "${title}" "${snapshot}" "" "" "" "$@"
+}
+
+# expect_replay <ok|fail> <regex> <snapshot> [KEY=VALUE...] : cell_replay with its output in
+# CELL_LOG, judged by run_cell_expecting's rule; prints the output only when it does not hold
+expect_replay() {
+  local expect=$1 regex=$2 rc=0 reason=""
+  shift 2
+  cell_replay "$@" > "${CELL_LOG}" 2>&1 || rc=$?
+  if [[ ${expect} == "ok" && ${rc} -ne 0 ]]; then
+    reason="exit ${rc}, expected 0"
+  elif [[ ${expect} == "fail" && ${rc} -eq 0 ]]; then
+    reason="exit 0, but the script must fail"
+  elif [[ ${expect} != "ok" && ${expect} != "fail" ]]; then
+    reason="unknown expectation '${expect}' (ok or fail)"
+  elif ! sed 's/\x1b\[[0-9;]*m//g' "${CELL_LOG}" | grep -E -- "${regex}" > /dev/null; then
+    reason="exit ${rc} as expected, but no line matches ${regex}"
+  fi
+  [[ -n "${reason}" ]] || return 0
+  cat "${CELL_LOG}"
+  echo "${reason}"
+  return 1
+}
+
+# run_cell_expecting <id> <title> <snapshot> <ok|fail> <regex> <overrides> [<check>...] : like
+# run_cell, for a cell whose output must hold an error, so dbFlow's rule cannot judge it. It passes
+# when the script exits 0 (ok) or non-zero (fail) and a line of its output, without the colors,
+# matches the extended <regex>. <overrides> are KEY=VALUE pairs separated by blanks, on top of the snapshot. An empty
+# expectation means dbFlow's rule (run_cell).
+run_cell_expecting() {
+  local id=$1 title=$2 snapshot=$3 expect=$4 regex=$5 extra=$6 cli check cell_id clis label entry
+  shift 6
   if [[ ${BOOTSTRAP_OK} != "YES" ]]; then
     ASSERT_RESULTS+=( "SKIP:${id}:${title}" )
     echo "SKIP - cell ${id}: ${title}: the bootstrap failed"
@@ -474,14 +536,25 @@ run_cell() {
       label="${title} (${cli})"
       overrides=("DBFLOW_SQLCLI=${cli}")
     fi
+    while IFS= read -r entry; do
+      overrides+=("${entry}")
+    done < <(rest_overrides)
+    for entry in ${extra}; do
+      overrides+=("${entry}")
+    done
     # last_ddl_time has whole seconds: after a second's pause, nothing done before the cell has
     # a time of CELL_STARTED or later
     sleep 1
     CELL_STARTED="$(query_as_system "select to_char(sysdate, 'YYYYMMDDHH24MISS') from dual")"
     CELL_LOG="${STEPS_DIR}/cell-${cell_id}.log"
     export CELL_STARTED CELL_LOG
-    if ! assert_step "${cell_id}" "${label}" ok "${CELL_LOG}" \
-         cell_replay "${snapshot}" ${overrides[@]+"${overrides[@]}"}; then
+    local command=(cell_replay) step_log="${CELL_LOG}"
+    if [[ -n "${expect}" ]]; then
+      command=(expect_replay "${expect}" "${regex}")
+      step_log="${STEPS_DIR}/cell-${cell_id}.expect.log"
+    fi
+    if ! assert_step "${cell_id}" "${label}" ok "${step_log}" \
+         "${command[@]}" "${snapshot}" ${overrides[@]+"${overrides[@]}"}; then
       CELLS_RC=1
       continue
     fi

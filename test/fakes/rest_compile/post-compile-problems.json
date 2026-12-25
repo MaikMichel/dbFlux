@@ -1,0 +1,32 @@
+{
+  "success": true,
+  "file_name": "db/demo/sources/packages/demo_pkg.pks",
+  "is_zip": true,
+  "info": {
+    "total_statements": 1,
+    "executed_count": 1,
+    "warning_count": 1,
+    "duration_ms": 15
+  },
+  "log_results": [
+    {
+      "statement_type": "PACKAGE",
+      "status": "WARNING",
+      "error_message": "ORA-24344: A compilation error occurred while creating an object.",
+      "duration_ms": 15,
+      "statement_preview": [
+        "create or replace package demo_pkg is",
+        "procedure run",
+        "end demo_pkg;"
+      ],
+      "user_errors": [
+        {
+          "attribute": "ERROR",
+          "typeid": "PLS-00103",
+          "fileinfo": "db/demo/sources/packages/demo_pkg.pks:3:1",
+          "errtext": "Encountered the symbol \"END\" when expecting one of the following:     ; The symbol \";\" was substituted for \"END\" to continue. "
+        }
+      ]
+    }
+  ]
+}

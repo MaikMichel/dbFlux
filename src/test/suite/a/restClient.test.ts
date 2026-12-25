@@ -109,9 +109,9 @@ suite('Level A: REST client (#30)', function () {
 		}
 
 		const unexpected: [string, IFakeResponse, RegExp][] = [
-			['404 of ORDS', { status: 404, fixture: 'ords-404.json' }, /HTTP 404.*NotFound/],
-			['500 page', { status: 500, contentType: 'text/html', body: '<h1>Oops</h1>' }, /HTTP 500.*<h1>Oops<\/h1>/],
-			['200 without JSON', { contentType: 'text/html', body: '<h1>Login</h1>' }, /HTTP 200.*<h1>Login<\/h1>/],
+			['404 of ORDS', { status: 404, fixture: 'ords-404.json' }, /HTTP 404\): Not Found HTTP Status Code: 404/],
+			['500 page', { status: 500, contentType: 'text/html', body: '<h1>Oops</h1>' }, /HTTP 500\): Oops$/],
+			['200 without JSON', { contentType: 'text/html', body: '<h1>Login</h1>' }, /HTTP 200\): Login$/],
 			['200 with success:false', { body: { success: false, message: 'package is invalid', api_level: 4 } }, /package is invalid/],
 			['200 without success', { body: { api_level: 4 } }, /"api_level":4/],
 			['200 with JSON null', { body: 'null' }, /HTTP 200.*null/],

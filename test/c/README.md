@@ -11,7 +11,7 @@ DBFLOW_HOME=../dbFlow-c test/c/run.sh sqlnet-single     # one job
 DBFLOW_HOME=../dbFlow-c test/c/run.sh --all             # every job, one DB
 ```
 
-You need Docker with compose and bash; you don't need Oracle clients or Node. Docker needs at least 6 GB of memory (dbFlow's `tests/README.md`). The images (about 4.6 GB) are pulled when they are missing. `HARNESS_KEEP=YES` leaves the stack running for the next run. A failed job leaves its work folder and the compose logs in `test/c/out/<job>/`. The comments at the top of `run.sh` list every setting.
+You need Docker with compose and bash; you don't need Oracle clients or Node. Docker needs at least 6 GB of memory (dbFlow's `tests/README.md`). Docker must be able to mount `DBFLOW_HOME` and this checkout (on macOS: below a shared folder such as `/Users`, not `/private/tmp`). The images (about 4.6 GB) are pulled when they are missing. `HARNESS_KEEP=YES` leaves the stack running for the next run. A failed job leaves its work folder and the compose logs in `test/c/out/<job>/`. The comments at the top of `run.sh` list every setting.
 
 ## What is pinned where
 
@@ -36,7 +36,7 @@ You need Docker with compose and bash; you don't need Oracle clients or Node. Do
 
 This follows dbFlow's `tests/lib/case.sh`:
 
-1. `setup.sh -g <project> -w` and `setup.sh --install`. FLEX first adds its schemas and its workspace. A rerun on the same DB uses `--force`.
+1. `setup.sh -g <project> -w` and `setup.sh --install`. FLEX first adds its schemas and its workspace. A rerun on the same DB drops the app schema's ORDS metadata (an OAuth job's privilege would refuse a token-only job) and uses `--force`.
 2. ORDS-enables the app schema.
 3. REST only: installs rest_compile (`install.sql` or `install_no_oauth.sql`), writes the client token, the OAuth client and `REST_ALLOW_HTTP=TRUE` into `apply.env`, and fetches an OAuth access token.
 4. Renders the overlay.
@@ -48,6 +48,8 @@ This follows dbFlow's `tests/lib/case.sh`:
 Each file defines `cells_<name>`. `job.sh` calls it once per job, and `$JOB` names the job.
 
 - `run_cell <id> <title> <snapshot> [<check>...]` replays `test/snapshots/<snapshot>.json` in the project (`lib/replay.sh`). A SQLNET cell runs once per client in `SQLCLIS`, with `DBFLOW_SQLCLI` set to that client. The cell passes by dbFlow's rule: exit 0, and no `ORA-`, `PLS-` or `SP2-` in the output or in a `*.log` file written during the cell. Then each check function runs as its own step. A check sees `CELL_STARTED` (the DB time before the replay) and `CELL_LOG`. Helpers: `object_valid_since`, `query_as_app`, `query_as_system`, `sql_as_app`, `sql_as_system`.
+- A REST cell gets `DBFLOW_REST_USES_OAUTH` and `DBFLOW_REST_ALLOW_HTTP` from the project's `apply.env`, because the snapshots are of an OAuth project over https.
+- `run_cell_expecting <id> <title> <snapshot> <ok|fail> <regex> <overrides> [<check>...]` is for a cell whose output must hold an error, which dbFlow's rule can't judge. It checks the exit (`ok`: 0, `fail`: non-zero) and that a line of the output, without colors, matches the regex. `<overrides>` are `KEY=VALUE` pairs on top of the snapshot, e.g. another file or a wrong client token.
 - `skip_cell <id> <title> <reason>` marks a cell that can't pass yet. The reason must name its open ticket (`#<n>`), because the release gate allows no other skip.
 
 The bash replay and the TypeScript replay are kept in step by `src/test/suite/b/levelCReplay.test.ts`.
