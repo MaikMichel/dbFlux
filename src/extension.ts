@@ -83,7 +83,7 @@ export async function activate(context: ExtensionContext) {
   context.subscriptions.push(registerWrapLogSelectionUp());
 
   // REST Compile Installation Guide (global — no project required)
-  context.subscriptions.push(registerShowRESTCompileGuide('dbFlux.showRESTCompileGuide'));
+  context.subscriptions.push(registerShowRESTCompileGuide('dbFlux.showRESTCompileGuide', context));
 
   // one provider per task type; commands submit a run request instead of registering their own
   registerTaskProviders(context);

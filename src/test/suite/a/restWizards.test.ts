@@ -1,9 +1,11 @@
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 
-import * as installGuide from '../../../provider/RESTCompileGuideProvider';
 import { initializeDBFlowProjectWizard } from '../../../wizards/InitializeDBFlowProjectWizard';
 import { initializeProjectWizard } from '../../../wizards/InitializeProjectWizard';
 import { CommandDriver } from '../../helpers/commandDriver';
+import { IFakeDbFlowRelease, installScript, startFakeDbFlowRelease } from '../../helpers/dbFlowScripts';
 import { FakeWebviews } from '../../helpers/fakeWebview';
 import { levelAValues } from '../../helpers/fixtureProjects';
 import { stubQuickInputs } from '../../helpers/quickInputs';
@@ -17,17 +19,19 @@ suite('Level A: REST steps of the initialization wizards (#30)', function () {
 	let webviews: FakeWebviews;
 	let driver: CommandDriver;
 	let inputs: ReturnType<typeof stubQuickInputs>;
-	const downloadFile = installGuide.downloadFile;
+	let release: IFakeDbFlowRelease;
+	let releaseStatus: number;
 
-	setup(() => {
+	setup(async () => {
 		clearTestWorkspace();
 		webviews = new FakeWebviews();
 		driver = new CommandDriver(fakeContext(), { skipCommands: ['dbFlux.showRESTCompileGuide', 'dbFlux.reloadExtension'] });
-		(installGuide as any).downloadFile = async () => { throw new Error('offline'); };
+		releaseStatus = 200;
+		release = await startFakeDbFlowRelease(response => { response.statusCode = releaseStatus; response.end(installScript()); });
 	});
 
-	teardown(() => {
-		(installGuide as any).downloadFile = downloadFile;
+	teardown(async () => {
+		await release.dispose();
 		inputs.dispose();
 		driver.dispose();
 		webviews.dispose();
@@ -77,6 +81,23 @@ suite('Level A: REST steps of the initialization wizards (#30)', function () {
 				[`${root}|dbFlux_REST_CLIENT_TOKEN`]: levelAValues.restClientToken,
 			});
 			assert.strictEqual(asked('Enter REST OAuth Basic B64'), mode === 'OAuth');
+
+			const script = mode === 'OAuth' ? 'install.sql' : 'install_no_oauth.sql';
+			assert.deepStrictEqual(release.requested.map(url => path.basename(url)), [script]);
+			assert.deepStrictEqual(fs.readdirSync(path.join(root, 'db', '_setup', 'rest-compile')), [script]);
+			const summary = webviews.single().html();
+			assert.ok(summary.includes(script) && summary.includes('REST_CLIENT_TOKEN'), summary);
+			assert.strictEqual(summary.includes('REST_OAUTH_BASIC_B64'), mode === 'OAuth');
 		});
 	}
+
+	test('dbFlux: a failed download of the install script is reported and leaves no file', async () => {
+		releaseStatus = 404;
+		answer('OAuth');
+		await initializeProjectWizard(fakeContext());
+
+		assert.match(driver.run.warnings.join(), /Could not save install\.sql.*HTTP 404/);
+		assert.deepStrictEqual(fs.readdirSync(path.join(testWorkspaceRoot(), 'db', '_setup', 'rest-compile')), []);
+		assert.ok(webviews.single().html().includes('could not be downloaded automatically'));
+	});
 });

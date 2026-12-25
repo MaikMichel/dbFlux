@@ -13,11 +13,11 @@ import * as os from "os";
 import * as Handlebars from "handlebars";
 import { getDBFlowMode, IProjectInfos } from '../provider/AbstractBashTaskProvider';
 import { existsSync, mkdirSync, readdirSync, renameSync } from 'fs';
-import { downloadFile, INSTALL_SCRIPT_URL } from '../provider/RESTCompileGuideProvider';
 import { CompileTaskStore } from '../stores/CompileTaskStore';
 import { MultiStepInput } from './InputFlowAction';
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { refuseCommand, refuseInRestMode } from '../helper/ModeGuard';
+import { installScriptFor, saveInstallScript } from '../helper/RestInstallScript';
 import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from '../helper/RestSettings';
 
 
@@ -513,17 +513,15 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     }
     if (state.connectionMode?.label === "REST") {
       if (workspace.workspaceFolders) {
-        const destPath = path.join(
-          workspace.workspaceFolders[0].uri.fsPath,
-          "db", "_setup", "rest-compile", "install.sql"
-        );
+        const root = workspace.workspaceFolders[0].uri.fsPath;
+        const script = installScriptFor(restUsesOauth(state.restUsesOauth));
+        const relPath = path.join("db", "_setup", "rest-compile", script);
         try {
-          await downloadFile(INSTALL_SCRIPT_URL, destPath);
-          const relPath = path.join("db", "_setup", "rest-compile", "install.sql");
+          await saveInstallScript(root, script, path.join(root, relPath));
           (fcontent.files as string[]).push(relPath);
           fcontent.installFile = relPath;
-        } catch {
-          // download failed (e.g. offline) — user can download manually via the guide
+        } catch (err: unknown) {
+          window.showWarningMessage(`dbFlux: Could not save ${script}: ${err instanceof Error ? err.message : String(err)}`);
         }
       }
       return;
@@ -588,7 +586,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
       templateName = "welcomeFlex.tmpl.html";
     }
     const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", templateName).split(path.sep).join('/'), "utf8"));
-    return template(content);
+    return template({ ...content, usesOauth: restUsesOauth(state.restUsesOauth) });
   }
 
   function openWebView(state: State) {
