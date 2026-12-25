@@ -26,6 +26,8 @@ Press **F5** in VS Code to launch the extension host (uses the `watch` task auto
 | `dbFlux` | workspaceState has `dbFlux_mode` | VS Code `workspaceState` + `secrets` API |
 | `dbFlow` | `build.env` present in workspace | `build.env` + `apply.env` files |
 
+In both modes, the environment variables `REST_CLIENT_TOKEN`, `REST_OAUTH_BASIC_B64` and `REST_ALLOW_HTTP` win over the stored value, even when set but empty. The config panels never show or save a value that came from the environment.
+
 `getDBFlowMode(context)` in `AbstractBashTaskProvider.ts` determines the mode. `getProjectInfos(context)` returns an `IProjectInfos` object populated from the correct source. The `inDbFlowProject` VS Code context key gates most commands.
 
 ### Task Provider Pattern
@@ -48,7 +50,7 @@ The active schema is inferred from the **file path** of the current editor docum
 - **SINGLE**: `DB_APP_USER` always wins. Any schema folder connects as plain `DB_APP_USER` (no proxy), and per-schema secrets are ignored; the password is always the app password.
 - **MULTI / FLEX**: a file at `db/MYSCHEMA/...` connects as `DB_APP_USER[MYSCHEMA]` (proxy). If a secret `dbFlux_[SCHEMA]_PWD` exists, it connects directly as `MYSCHEMA` with that password (projects without a proxy user).
 
-The password always belongs to the connecting user (`getPassword(projectInfos, connectionUser, …)`); never look it up by folder name, and never store a schema secret in `CompileTaskStore.appPwd`.
+The password always belongs to the connecting user (`getPassword(projectInfos, connectionUser, …)`); never look it up by folder name, and never store a schema secret in `CompileTaskStore.appPwd`. In REST mode it is the Basic B64 of the OAuth client; token-only mode has no password and never prompts for one.
 
 **Known breaking change:** older SINGLE projects that relied on a proxy (`DB_APP_USER` differs from the schema folder, e.g. `deploy_user[myschema]`) now connect as plain `DB_APP_USER`. This also applies to dbFlux projects without a stored `dbFlux_PROJECT_MODE` that are detected as SINGLE. This is intended; don't "fix" it.
 
@@ -56,7 +58,7 @@ The password always belongs to the connecting user (`getPassword(projectInfos, c
 
 Connection modes:
 - **SQLNET**: standard `user[schema]@tns` via `sqlplus`/`sqlcl`
-- **REST**: OAuth-authenticated calls to ORDS; `REST_SQL_URL`, `REST_OAUTH_TOKEN_URL`, and `REST_OAUTH_BASIC_B64` are the key params
+- **REST**: calls to ORDS against dbFlow's rest_compile Client contract. Every request needs `REST_SQL_URL` and `REST_CLIENT_TOKEN`. OAuth (default) also needs `REST_OAUTH_TOKEN_URL` and `REST_OAUTH_BASIC_B64`; `REST_USES_OAUTH=FALSE` is token-only mode. `http://` URLs are refused unless `REST_ALLOW_HTTP=TRUE`; `REST_PROXY` is optional. Every command that starts a REST task calls `restServerReady` (`src/helper/RestApiUtils.ts`) first; it checks the settings and the minimum api_level (`src/helper/RestApiLevel.ts`)
 
 ### Project Structure Modes
 
