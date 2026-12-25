@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import * as Handlebars from "handlebars";
-import { getApplicationIdFromPluginPath, getApplicationIdFromStaticPath, getPluginIDFromPath, getTargetPathFromFileName } from "../helper/utilities";
+import { getApplicationIdFromPath, getPluginIDFromPath, getTargetPathFromFileName } from "../helper/utilities";
 
 export class SimpleUploader {
   private isFlexMode: boolean;
@@ -14,9 +14,9 @@ export class SimpleUploader {
     const sourceContent = fs.readFileSync(sourceFile, {encoding: 'base64'});
     const uploadSQLFile = sourceFile + '.sql';
 
-    const inAppID = pPlugin?getApplicationIdFromPluginPath(sourceFile, this.isFlexMode):getApplicationIdFromStaticPath(sourceFile, this.isFlexMode);
-    const pluginID = pPlugin?getPluginIDFromPath(inAppID, sourceFile):undefined;
-    const inFileName = getTargetPathFromFileName(inAppID, sourceFile, pluginID);
+    const inAppID = getApplicationIdFromPath(sourceFile, this.isFlexMode);
+    const pluginID = pPlugin?getPluginIDFromPath(sourceFile, this.isFlexMode):undefined;
+    const inFileName = getTargetPathFromFileName(sourceFile, pPlugin, this.isFlexMode);
 
 
     const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", pPlugin?"upload.plugin.tmpl.sql":"upload.tmpl.sql").split(path.sep).join('/'), "utf8"));

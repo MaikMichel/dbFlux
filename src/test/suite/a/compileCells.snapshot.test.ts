@@ -15,7 +15,7 @@ import { CommandDriver, ICommandRun } from '../../helpers/commandDriver';
 import { dbFlowSqlnetSingle, fixtureProjects, levelAPlaceholders, levelAValues, packageSpecPath, projectModes } from '../../helpers/fixtureProjects';
 import {
 	appId, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
-	flexPackagePath, multiPackagePath, pluginImagePath, pluginImageSource, reportSqlPath, setupFilePath,
+	flexPackagePath, flexPluginImagePath, flexStaticImagePath, multiPackagePath, pluginImagePath, pluginImageSource, reportSqlPath, setupFilePath,
 	staticCssPath, staticCssSource, staticImagePath, staticImageSource, staticJsPath, staticJsSource,
 } from '../../helpers/compileCells';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
@@ -166,6 +166,38 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 		assertEnvironmentSnapshot('compileFile.SQLNET.plugin-file', task, levelAPlaceholders(root),
 			{ cell: 'Compile current File / SQLNET', description: `dbFlow project, SINGLE, plugin file of app ${appId} (SimpleUploader)`, file: `${pluginImagePath}.sql` });
 	});
+
+	for (const upload of [
+		{ what: 'static file', name: 'static-file-flex', file: flexStaticImagePath, uploaded: { 'img/logo.svg': staticImageSource } },
+		{ what: 'plugin file', name: 'plugin-file-flex', file: flexPluginImagePath, uploaded: { 'demo_plugin.png': pluginImageSource } },
+	]) {
+		test(`FLEX, ${upload.what}: uploads it to the application below schema and workspace`, async () => {
+			const { root, task } = await commandTask(dbFlowSqlnetFlex(), upload.file);
+
+			assert.deepStrictEqual(uploadedFiles(path.join(root, `${upload.file}.sql`)), upload.uploaded);
+			assertUploadSnapshot(`compileFile.SQLNET.${upload.name}`, path.join(root, `${upload.file}.sql`));
+			assertEnvironmentSnapshot(`compileFile.SQLNET.${upload.name}`, task, levelAPlaceholders(root),
+				{ cell: 'Compile current File / SQLNET', description: `dbFlow project, FLEX, ${upload.what} of app ${fixtureProjects.FLEX.appId} (SimpleUploader)`, file: `${upload.file}.sql` });
+		});
+	}
+
+	// the plugin ID and /src/ may occur anywhere in the path, the target is what follows the src folder of the app or plugin
+	for (const { mode, project, base } of [
+		{ mode: 'SINGLE', project: dbFlowSqlnetSingleFull, base: '' },
+		{ mode: 'FLEX', project: dbFlowSqlnetFlex, base: 'plugin/src/' },
+	]) {
+		for (const [file, target] of [
+			[`plugin/${base}f18001/PLUGIN/src/lib/PLUGIN/src/deep.txt`, 'lib/PLUGIN/src/deep.txt'],
+			[`static/${base}f18001/src/lib/f18001/src/deep.txt`, 'lib/f18001/src/deep.txt'],
+		]) {
+			test(`${mode}, ${file}: is uploaded as ${target}`, async () => {
+				const { root, task } = await commandTask({ ...project(), [file]: 'deep' }, file);
+
+				assert.deepStrictEqual(uploadedFiles(path.join(root, `${file}.sql`)), { [target]: 'deep' });
+				assert.match((task.execution as vscode.ShellExecution).options!.env!.DBFLOW_ADDITIONAL_OUTPUT, new RegExp(`_FILES#${target}$`));
+			});
+		}
+	}
 
 	test('reports: a SQL file named after a schema runs in that schema', async () => {
 		const { root, task } = await commandTask(dbFlowSqlnetMulti(), reportSqlPath);

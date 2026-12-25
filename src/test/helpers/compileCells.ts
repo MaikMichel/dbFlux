@@ -18,6 +18,10 @@ export const staticJsPath = `static/f${appId}/src/js/demo.js`;
 export const staticCssPath = `static/f${appId}/src/css/demo.css`;
 export const staticImagePath = `static/f${appId}/src/img/logo.svg`;
 export const pluginImagePath = `plugin/f${appId}/DEMO_PLUGIN/src/demo_plugin.png`;
+// FLEX: static/ and plugin/ hold <schema>/<workspace>/ above the application
+const flex = fixtureProjects.FLEX;
+export const flexStaticImagePath = `static/${flex.apexBase}f${flex.appId}/src/img/logo.svg`;
+export const flexPluginImagePath = `plugin/${flex.apexBase}f${flex.appId}/DEMO_PLUGIN/src/demo_plugin.png`;
 export const reportSqlPath = 'reports/exports/demo_multi_data_export.sql';
 
 export const staticJsSource = 'function demoGreeting(name) {\n  var greeting = "Hello " + name;\n  return greeting;\n}\n';
@@ -54,12 +58,14 @@ export function dbFlowSqlnetMulti(): Record<string, string> {
 	};
 }
 
-// dbFlow FLEX with a package in the numbered app schema folder
+// dbFlow FLEX with a package in the numbered app schema folder, a static file and a plugin file
 export function dbFlowSqlnetFlex(): Record<string, string> {
 	return {
 		...dbFlowEnvFiles('FLEX'),
 		...keep('db/01_demo_flex_data/tables'),
 		[flexPackagePath]: packageSpecSource,
+		[flexStaticImagePath]: staticImageSource,
+		[flexPluginImagePath]: pluginImageSource,
 	};
 }
 
