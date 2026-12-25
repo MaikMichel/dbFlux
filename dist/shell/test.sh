@@ -141,6 +141,7 @@ EOF
         set trimspool on
         set pagesize 0
         set linesize 5000
+        set longchunksize 32767
         set serveroutput on
         whenever sqlerror exit sql.sqlcode rollback
         rem variable contents clob
@@ -307,6 +308,7 @@ EOF
         set trimspool on
         set pagesize 0
         set linesize 5000
+        set longchunksize 32767
         set serveroutput on
         whenever sqlerror exit sql.sqlcode rollback
         rem variable contents clob
