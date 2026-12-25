@@ -125,6 +125,19 @@ function rest_response_succeeded() {
   [[ "${compact_response}" =~ ^[[:space:]]*\{ ]] && [[ "${compact_response}" =~ \"success\"[[:space:]]*:[[:space:]]*true ]]
 }
 
+# Whether an answer holds a problem, read without jq: the ones of
+# print_rest_response_as_problem_lines, plus an answer without success:true.
+# A quote inside a JSON string is escaped, so text never looks like a key here.
+function rest_response_has_problems() {
+  local compact_response
+  compact_response=$(tr -d '\r\n' <<< "$1")
+  local list_pattern='"(user_errors|errors)"[[:space:]]*:[[:space:]]*\[[[:space:]]*[^][:space:]]'
+  local status_pattern='"status"[[:space:]]*:[[:space:]]*"(WARNING|ERROR)"'
+  [[ "${compact_response}" =~ ${list_pattern} ]] \
+    || [[ "${compact_response}" =~ ${status_pattern} ]] \
+    || ! rest_response_succeeded "$1"
+}
+
 # Prints every problem of a JSON answer as a problem line and sets
 # REST_ERRORS_FOUND when there is one. Compile problems (ORA-24344, statements
 # left INCOMPLETE) arrive with success:true, so both kinds of answer are read:
@@ -137,9 +150,18 @@ function print_rest_response_as_problem_lines() {
   local json_response="$1"
   local default_fileinfo="${DBFLOW_WSPACE:-unknown}:1:1"
 
-  # Prefer jq for robust JSON parsing. Fallback prints raw response.
+  # without jq (token-only mode) the answer itself is shown
+  if ! command -v jq >/dev/null 2>&1; then
+    [[ -z "${json_response}" ]] || echo "${json_response}"
+    if rest_response_has_problems "${json_response}"; then
+      REST_ERRORS_FOUND=1
+      print_rest_status_message "error" "Error" "the answer holds problems, jq is needed to show them as problem lines"
+    fi
+    return 0
+  fi
+
   local parsed_lines
-  if ! command -v jq >/dev/null 2>&1 || ! parsed_lines=$(jq -r --arg default_file "${default_fileinfo}" '
+  if ! parsed_lines=$(jq -r --arg default_file "${default_fileinfo}" '
       def oneline: tostring | gsub("[\\r\\n\\t]+"; " ");
       def problem($file): [
         ((.attribute // "ERROR") | ascii_upcase),
@@ -514,4 +536,33 @@ function rest_unzip() {
 
   unzip -o "$@" "${zip_file}" -d "${target_dir}"
   [[ $? -le 1 ]]
+}
+
+# Downloads an export as ZIP and unzips it into a folder of the project, which
+# is created when it is missing. `what` names the exported files in the output.
+# Extra arguments are passed as additional request headers.
+function rest_export_to_folder() {
+  local endpoint="$1"
+  local target_dir="$2"
+  local what="$3"
+  shift 3
+
+  local tmpzip
+  tmpzip="$(mktemp "${TMPDIR:-/tmp}/dbflux-rest-${endpoint}.XXXXXX")"
+
+  if ! rest_post_download "${endpoint}" "${tmpzip}" "$@"; then
+    rm -f "${tmpzip}"
+    printf "${CLR_REDBGR}Error detected on export${NC}\n"
+    return 1
+  fi
+
+  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported ${what} ... ${NC}\n"
+  mkdir -p "${target_dir}"
+  if ! rest_unzip "${tmpzip}" "${target_dir}"; then
+    rm -f "${tmpzip}"
+    printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
+    return 1
+  fi
+  rm -f "${tmpzip}"
+  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
 }

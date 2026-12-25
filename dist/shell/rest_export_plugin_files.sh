@@ -22,26 +22,9 @@ printf "${CLR_LBLUE}Target:${NC}        ${WHITE}${DBFLOW_EXP_PATH}${NC}\n"
 echo
 printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Files from ${DBFLOW_EXP_APP_ID}/${DBFLOW_EXP_PLG_ID} to plugin/${DBFLOW_EXP_APP_ID}/${DBFLOW_EXP_PLG_ID}/src ${NC}\n"
 
-tmpzip="$(mktemp "${TMPDIR:-/tmp}/dbflux-rest-exppluginfiles.XXXXXX")"
-
 headers=( "app-id:${DBFLOW_EXP_APP_ID}" "plugin-name:${DBFLOW_EXP_PLG_ID}" )
 if [[ -n "${DBFLOW_EXP_FNAME}" ]]; then
   headers+=( "file-name:${DBFLOW_EXP_FNAME}" )
 fi
 
-rest_post_download "exppluginfiles" "${tmpzip}" "${headers[@]}"
-if [[ $? -ne 0 ]]; then
-  rm -f "${tmpzip}"
-  printf "${CLR_REDBGR}Error detected on export${NC}\n"
-  exit 1
-fi
-
-printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported plugin files ... ${NC}\n"
-mkdir -p "${DBFLOW_EXP_PATH}"
-if ! rest_unzip "${tmpzip}" "${DBFLOW_EXP_PATH}"; then
-  rm -f "${tmpzip}"
-  printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
-  exit 1
-fi
-rm -f "${tmpzip}"
-printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
+rest_export_to_folder "exppluginfiles" "${DBFLOW_EXP_PATH}" "plugin files" "${headers[@]}" || exit 1
