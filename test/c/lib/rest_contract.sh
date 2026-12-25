@@ -150,7 +150,8 @@ contract_send() {
 
 # contract_compile <file name> : POST compile of the script on stdin, zipped as rest_compile.sh does
 contract_compile() {
-  local name=$1 dir="${CONTRACT_DIR}/${CONTRACT_ID}.payload"
+  # rest_compile finds the errors of a package by its file name
+  local name=${1/demo_pkg/${CONTRACT_PACKAGE}} dir="${CONTRACT_DIR}/${CONTRACT_ID}.payload"
   rm -rf "${dir}"
   mkdir -p "${dir}/$(dirname "${name}")" || return 1
   sed "s/demo_pkg/${CONTRACT_PACKAGE}/g" > "${dir}/${name}"
