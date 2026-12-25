@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Level C cells of "Compile selected Schemas" (sourced by test/c/lib/job.sh, see its cell API). The
 # snapshots pick every schema of the job and compile the invalid objects only.
-# shellcheck disable=SC2034 # CELL_PREPARE is read by run_cell (lib/job.sh)
+# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
 
 # an INVALID procedure in every schema, which compiles because what it calls exists by now
 prepare_invalid_objects() {
@@ -76,11 +76,11 @@ cells_compileSchemas() {
     rest-*)        snapshot=compileSchemas.REST ;;
     *) return 0 ;;
   esac
-  CELL_PREPARE=prepare_invalid_objects
+  CELL_SETUP=prepare_invalid_objects
   run_cell "${snapshot}" "${title}: the invalid objects of every schema" "${snapshot}" check_every_schema_compiled check_no_errors_reported
-  CELL_PREPARE=prepare_broken_objects
+  CELL_SETUP=prepare_broken_objects
   run_cell_expecting "${snapshot}.problems" "${title}: a broken package shows its problem line" "${snapshot}" \
     ok "^ERROR PLS-00103 $(app_file sources/packages/demo_broken_pkg.pkb):5:[0-9]+ .*\"END\"" "" check_test_package_problem
-  CELL_PREPARE=""
+  CELL_SETUP=""
   cell_step "${snapshot}.cleanup" "drop the cell's objects" cleanup_compile_objects
 }

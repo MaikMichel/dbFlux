@@ -3,7 +3,7 @@
 # utPLSQL tests", "Execute utPLSQL test with current Package" and "Execute utPLSQL code coverage for
 # current Package". A failing test is a result, not a failed task: the script exits 0 and the report
 # shows it. Only a connection or an export that fails makes the task fail.
-# shellcheck disable=SC2034 # CELL_PREPARE is read by run_cell (lib/job.sh)
+# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
 
 RESULTS=tests/results
 
@@ -89,7 +89,7 @@ cells_utplsql() {
   # SQLNET-only commands
   [[ ${JOB_CONN} == "SQLNET" ]] || return 0
 
-  CELL_PREPARE=prepare_suite
+  CELL_SETUP=prepare_suite
   run_cell "executeTests.SQLNET.${mode}" "${tests}, ${mode}" "executeTests.SQLNET.${mode}" check_console_log_passed check_console_log_per_schema
   run_cell "executeTestPackage.SQLNET.${mode}" "${package}, ${mode}" "executeTestPackage.SQLNET.${mode}" check_console_log_passed
   if [[ ${JOB} == "sqlnet-single" ]]; then
@@ -97,23 +97,23 @@ cells_utplsql() {
     run_cell executeTestPackage.SQLNET.html-report "${package}, HTML Report" executeTestPackage.SQLNET.html-report check_junit_passed
   fi
   if [[ ${JOB} == "sqlnet-multi" ]]; then
-    CELL_PREPARE=prepare_suite_with_data_password
+    CELL_SETUP=prepare_suite_with_data_password
     run_cell executeTests.SQLNET.dbFlux-MULTI "${tests}, MULTI, the data schema with its own password" \
       executeTests.SQLNET.dbFlux-MULTI check_console_log_passed check_console_log_per_schema
-    CELL_PREPARE=""
+    CELL_SETUP=""
     cell_step executeTests.SQLNET.dbFlux-MULTI.cleanup "the data schema without a password" set_data_password "no authentication"
   fi
 
-  CELL_PREPARE=prepare_failing_suite
+  CELL_SETUP=prepare_failing_suite
   run_cell "executeTests.SQLNET.${mode}.failing" "${tests}, ${mode}: a failing test is reported" "executeTests.SQLNET.${mode}" check_console_log_failed
   run_cell "executeTestPackage.SQLNET.${mode}.failing" "${package}, ${mode}: a failing test is reported" "executeTestPackage.SQLNET.${mode}" check_console_log_failed
   if [[ ${JOB} == "sqlnet-single" ]]; then
     run_cell executeTests.SQLNET.html-report.failing "${tests}, HTML Report: a failing test is reported" executeTests.SQLNET.html-report check_junit_failed
   fi
 
-  CELL_PREPARE=prepare_coverage
+  CELL_SETUP=prepare_coverage
   run_cell "executeTestPackageWithCodeCoverage.SQLNET.${mode}" "Execute utPLSQL code coverage for current Package, ${mode}" \
     "executeTestPackageWithCodeCoverage.SQLNET.${mode}" check_coverage_html
-  CELL_PREPARE=""
+  CELL_SETUP=""
   cell_step "utplsql.SQLNET.${mode}.cleanup" "drop the cell's objects" cleanup_suite
 }

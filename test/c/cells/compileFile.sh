@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Level C cells of "Compile current File" (sourced by test/c/lib/job.sh, see its cell API): every
 # sub-path of the command, each with the snapshot of its fixture project.
-# shellcheck disable=SC2034 # CELL_PREPARE is read by run_cell (lib/job.sh)
+# shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
 
 check_demo_pkg_valid() {
   object_valid_since "${JOB_APP}" demo_pkg package
@@ -236,36 +236,36 @@ prepare_broken_spec() {
 cell_problem_line() {
   local id=$1 title=$2 snapshot=$3 broken
   broken="$(app_file sources/packages/demo_broken_pkg.pkb)"
-  CELL_PREPARE=prepare_broken_spec
+  CELL_SETUP=prepare_broken_spec
   run_cell_expecting "${id}" "${title}: demo_broken_pkg.pkb shows its problem line" \
     "${snapshot}" ok "^ERROR PLS-00103 ${broken}:5:[0-9]+ .*\"END\"" \
     "DBFLOW_FILE=${PROJECT_DIR}/${broken} DBFLOW_WSPACE=${broken}" check_demo_broken_pkg_invalid
-  CELL_PREPARE=""
+  CELL_SETUP=""
   cell_step "${id}.cleanup" "drop demo_broken_pkg" drop_object "${JOB_APP}" package demo_broken_pkg
 }
 
 cells_compileFile() {
   local sqlnet="Compile current File / SQLNET" rest="Compile current File / REST"
-  CELL_PREPARE=prepare_drop_demo_pkg
+  CELL_SETUP=prepare_drop_demo_pkg
   case "${JOB}" in
     sqlnet-single)
       run_cell compileFile.SQLNET "${sqlnet}: demo_pkg.pks" compileFile.SQLNET check_demo_pkg_valid
       run_cell compileFile.SQLNET.dbFlux-single "${sqlnet}: demo_pkg.pks of a dbFlux project" compileFile.SQLNET.dbFlux-single check_demo_pkg_valid
       cell_problem_line compileFile.SQLNET.problems "${sqlnet}" compileFile.SQLNET
 
-      CELL_PREPARE=prepare_setup_file
+      CELL_SETUP=prepare_setup_file
       run_cell compileFile.SQLNET.setup "${sqlnet}: a file in db/_setup" compileFile.SQLNET.setup check_role_created_by_sys
       cell_step compileFile.SQLNET.setup.cleanup "restore db/_setup" cleanup_setup_file
 
-      CELL_PREPARE=prepare_static_js
+      CELL_SETUP=prepare_static_js
       run_cell compileFile.SQLNET.static-js "${sqlnet}: static JavaScript" compileFile.SQLNET.static-js check_static_js_uploaded
-      CELL_PREPARE=prepare_static_css
+      CELL_SETUP=prepare_static_css
       run_cell compileFile.SQLNET.static-css "${sqlnet}: static CSS" compileFile.SQLNET.static-css check_static_css_uploaded
-      CELL_PREPARE=prepare_static_image
+      CELL_SETUP=prepare_static_image
       run_cell compileFile.SQLNET.static-file "${sqlnet}: static image" compileFile.SQLNET.static-file check_static_image_uploaded
-      CELL_PREPARE=prepare_plugin_image
+      CELL_SETUP=prepare_plugin_image
       run_cell compileFile.SQLNET.plugin-file "${sqlnet}: plugin file" compileFile.SQLNET.plugin-file check_plugin_image_uploaded
-      CELL_PREPARE=prepare_missing_app_upload
+      CELL_SETUP=prepare_missing_app_upload
       run_cell_expecting compileFile.SQLNET.missing-app "${sqlnet}: an upload for a missing app fails" \
         compileFile.SQLNET.static-file fail "ORA-01403" \
         "DBFLOW_FILE=${PROJECT_DIR}/${MISSING_APP_IMAGE} DBFLOW_WSPACE=${MISSING_APP_IMAGE%.sql}" check_failed_upload_stays
@@ -273,7 +273,7 @@ cells_compileFile() {
     sqlnet-multi)
       run_cell compileFile.SQLNET.multi "${sqlnet}, MULTI: demo_pkg.pks" compileFile.SQLNET.multi check_demo_pkg_valid
       cell_problem_line compileFile.SQLNET.multi.problems "${sqlnet}, MULTI" compileFile.SQLNET.multi
-      CELL_PREPARE=prepare_report_file
+      CELL_SETUP=prepare_report_file
       run_cell compileFile.SQLNET.report "${sqlnet}: a SQL file in reports/" compileFile.SQLNET.report check_report_ran_as_data
       cell_step compileFile.SQLNET.report.cleanup "drop the report's table" cleanup_report_file ;;
     sqlnet-flex)
@@ -286,5 +286,5 @@ cells_compileFile() {
         compileFile.REST fail "^ERROR HTTP-401 .*Invalid or missing x-dbflow-token header" \
         "DBFLOW_REST_CLIENT_TOKEN=wrong-client-token" ;;
   esac
-  CELL_PREPARE=""
+  CELL_SETUP=""
 }
