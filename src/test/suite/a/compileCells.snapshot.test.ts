@@ -239,6 +239,23 @@ suite('Level A: Compile current File / SQLNET, a non-SQL file in reports/ (Repor
 		assert.deepStrictEqual(run.tasks, []);
 	});
 
+	test('reports it when the upload SQL file cannot be opened', async () => {
+		const window = vscode.window as any;
+		const showTextDocument = window.showTextDocument;
+		window.showTextDocument = async (document: vscode.Uri, ...args: unknown[]) => {
+			if (document.fsPath.endsWith('demo_report.sql')) {
+				throw new Error('cannot open demo_report.sql');
+			}
+			return showTextDocument.call(window, document, ...args);
+		};
+		try {
+			const { run } = await compileReport(withTemplate(), undefined, (_root, r) => r.errors.length >= 1);
+			assert.deepStrictEqual(run.errors, ['dbFlux: cannot open demo_report.sql']);
+		} finally {
+			window.showTextDocument = showTextDocument;
+		}
+	});
+
 	test('without template.sql: reports the missing template once, writes nothing and starts no task', async () => {
 		const { root, run } = await compileReport({ ...dbFlowSqlnetMulti(), [reportFile]: reportSource }, undefined, (_root, r) => r.errors.length >= 1);
 

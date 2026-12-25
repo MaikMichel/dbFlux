@@ -42,6 +42,7 @@
 - Fix: "Reload dbFlux" failed when dbLock was enabled (commands already registered); reload errors are now reported (#42)
 - Fix: Custom trigger runs and calls fail when the password contains a space (sqlplus and SQLcl printed their usage text instead of connecting)
 - Fix: The VSIX is built from a fresh `tsc` run and no longer ships dev files, README recordings or the unused esbuild bundle (23.6 MB → 3.6 MB); the changelog prompt after an update now uses VS Code's global state and opens the packaged changelog on case-sensitive file systems
+- Fix: Compile current File on a report file shows an error when the created SQL file can't be opened
 - Chg: Minimum required VS Code version is now 1.120.0
 - Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), esbuild, `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
 - Chg: **Breaking** - #30 REST mode follows the rest_compile client contract of dbFlow 4.0.0. To keep using it:
