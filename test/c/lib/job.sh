@@ -65,6 +65,8 @@ source "${DBFLOW}/tests/lib/rest.sh"
 source "${DBFLOW}/tests/lib/fixture.sh"
 # shellcheck source=test/c/lib/replay.sh
 source "${C_DIR}/lib/replay.sh"
+# shellcheck source=test/c/lib/cell_helpers.sh
+source "${C_DIR}/lib/cell_helpers.sh"
 
 WORK_READY=NO
 
@@ -449,6 +451,7 @@ step_values() {
 
 BOOTSTRAP_OK=NO
 CELLS_RC=0
+CELL_SETUP=""
 
 # cell_replay <snapshot> [KEY=VALUE...] : replays test/snapshots/<snapshot>.json in the project
 cell_replay() {
@@ -484,7 +487,8 @@ rest_overrides() {
 # run_cell <id> <title> <snapshot> [<check>...] : replays the snapshot (SQLNET: once per client of
 # SQLCLIS, DBFLOW_SQLCLI set to it), then runs each check function as its own step. A check sees
 # CELL_STARTED, the DB's sysdate before the replay (YYYYMMDDHH24MISS), and CELL_LOG, the replay's
-# output.
+# output. CELL_SETUP names a function that runs before every replay, as its own step: what the cell
+# must change is put into another state there, so a script that does nothing fails its checks.
 run_cell() {
   local id=$1 title=$2 snapshot=$3
   shift 3
@@ -542,6 +546,12 @@ run_cell_expecting() {
     for entry in ${extra}; do
       overrides+=("${entry}")
     done
+    if [[ -n "${CELL_SETUP:-}" ]]; then
+      if ! assert_step "${cell_id}.setup" "${label}: ${CELL_SETUP}" ok "${STEPS_DIR}/cell-${cell_id}.setup.log" "${CELL_SETUP}"; then
+        CELLS_RC=1
+        continue
+      fi
+    fi
     # last_ddl_time has whole seconds: after a second's pause, nothing done before the cell has
     # a time of CELL_STARTED or later
     sleep 1
