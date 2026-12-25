@@ -9,7 +9,7 @@ import { IFakeDbFlowRelease, installScript, startFakeDbFlowRelease } from '../..
 import { FakeWebviews } from '../../helpers/fakeWebview';
 import { levelAValues } from '../../helpers/fixtureProjects';
 import { stubQuickInputs } from '../../helpers/quickInputs';
-import { clearTestWorkspace, fakeContext, testWorkspaceRoot } from '../../helpers/testProject';
+import { clearTestWorkspace, fakeContext, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // Level A: the REST steps of both initialization wizards ask for the credentials of the chosen mode (#30).
 
@@ -59,6 +59,26 @@ suite('Level A: REST steps of the initialization wizards (#30)', function () {
 		assert.deepStrictEqual([state.restUsesOauth, state.restOauthBasicB64, state.restClientToken], ['TRUE', levelAValues.restBasicB64, levelAValues.restClientToken]);
 	});
 
+	test('dbFlow: a new project gets both URLs built from the prefix and the workspace', async () => {
+		answer('OAuth');
+		const state = await initializeDBFlowProjectWizard();
+
+		assert.deepStrictEqual([state.restSqlUrl, state.restOauthTokenUrl], ['https://ords.example/ords/demo/dbflow/deploy', 'https://ords.example/ords/demo/oauth/token']);
+	});
+
+	test('dbFlow: the URLs of an existing apply.env are kept when their prefix is confirmed', async () => {
+		const urls = ['https://old.example/ords/myalias/dbflow/deploy', 'https://old.example/ords/oauth/token'];
+		writeProjectFiles(testWorkspaceRoot(), { 'apply.env': `CONN_MODE=REST\nREST_WORKSPACE=DEMO\nREST_SQL_URL=${urls[0]}\nREST_OAUTH_TOKEN_URL=${urls[1]}\n` });
+		inputs = stubQuickInputs({
+			quickPick: items => items.find(item => item.label === 'REST') ?? items[0],
+			inputBox: ({ prompt, value }) => (/^Enter/.test(prompt ?? '') && value) || Object.entries(answers).find(([start]) => prompt?.startsWith(start))?.[1] || '',
+		});
+		const state = await initializeDBFlowProjectWizard();
+
+		assert.strictEqual(state.restUrlPrefix, 'https://old.example/ords');
+		assert.deepStrictEqual([state.restSqlUrl, state.restOauthTokenUrl], urls);
+	});
+
 	test('dbFlow, token only: asks for the client token, not for the Basic B64', async () => {
 		answer('Client token only');
 		const state = await initializeDBFlowProjectWizard();
@@ -76,6 +96,8 @@ suite('Level A: REST steps of the initialization wizards (#30)', function () {
 
 			const root = testWorkspaceRoot();
 			assert.strictEqual(context.workspaceState.get('dbFlux_REST_USES_OAUTH'), usesOauth);
+			assert.deepStrictEqual(['dbFlux_REST_SQL_URL', 'dbFlux_REST_OAUTH_TOKEN_URL'].map(key => context.workspaceState.get(key)),
+				['https://ords.example/ords/demo/dbflow/deploy', 'https://ords.example/ords/demo/oauth/token']);
 			assert.deepStrictEqual(secrets, {
 				...(mode === 'OAuth' ? { [`${root}|dbFlux_REST_OAUTH_BASIC_B64`]: levelAValues.restBasicB64 } : {}),
 				[`${root}|dbFlux_REST_CLIENT_TOKEN`]: levelAValues.restClientToken,

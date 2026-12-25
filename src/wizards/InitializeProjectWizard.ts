@@ -19,6 +19,7 @@ import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { refuseCommand, refuseInRestMode } from '../helper/ModeGuard';
 import { installScriptFor, saveInstallScript } from '../helper/RestInstallScript';
 import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from '../helper/RestSettings';
+import { buildRestUrls } from '../helper/RestUrls';
 
 
 
@@ -628,11 +629,11 @@ export async function initializeProjectWizard(context: ExtensionContext) {
       context.workspaceState.update("dbFlux_CONN_MODE", isRest ? "REST" : "SQLNET");
 
       if (isRest) {
-        const urlPrefix = state.restUrlPrefix.replace(/\/$/, "");
+        const { restSqlUrl, restOauthTokenUrl } = buildRestUrls(state.restUrlPrefix, state.restWorkspace);
         context.workspaceState.update("dbFlux_REST_WORKSPACE",      state.restWorkspace);
         context.workspaceState.update("dbFlux_REST_APP_SCHEMA",     state.restAppSchema);
-        context.workspaceState.update("dbFlux_REST_SQL_URL",        `${urlPrefix}/${state.restWorkspace}/dbflow/deploy`);
-        context.workspaceState.update("dbFlux_REST_OAUTH_TOKEN_URL",`${urlPrefix}/oauth/token`);
+        context.workspaceState.update("dbFlux_REST_SQL_URL",        restSqlUrl);
+        context.workspaceState.update("dbFlux_REST_OAUTH_TOKEN_URL", restOauthTokenUrl);
         context.workspaceState.update("dbFlux_REST_APP_ID_MAP",     state.restAppIdMap || "");
         context.workspaceState.update("dbFlux_REST_USES_OAUTH",     state.restUsesOauth);
         // token-only mode asks for no Basic B64

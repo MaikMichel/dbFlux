@@ -27,6 +27,7 @@
 - Fix: Schema secrets no longer end up in the app password; schema passwords are resolved case-insensitively and take precedence
 - Fix: Files in `db/_setup` connect with the admin credentials
 - Fix: Saving the dbFlow config panel keeps hand-maintained settings
+- Fix: #30 REST - saving the dbFlow config panel keeps `REST_SQL_URL` and `REST_OAUTH_TOKEN_URL` unless the prefix or the workspace is changed. New token URLs contain the ORDS alias (`<prefix>/<alias>/oauth/token`), as the install script prints them
 - Fix: REST - HTTP errors without JSON body fail the run, `^NAME` is expanded longest first, the entered API key is used, no more `undefined` credentials and credentials are no longer logged
 - Fix: REST - Basic auth for the OAuth token flow, SQL compile payloads are sent as zip, SQL CLI check is skipped in REST mode
 - Fix: #30 REST - wrong credentials (401/403) are reported as such, a rejected request shows the message of the server, and every failed REST task exits non-zero

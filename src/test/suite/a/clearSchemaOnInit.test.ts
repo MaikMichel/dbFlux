@@ -16,6 +16,7 @@ suite('CLEAR_SCHEMA_ON_INIT (#32)', () => {
 		panel = Object.create(DBFlowConfigPanel.prototype);
 		panel.buildEnvPath = () => path.join(root, 'build.env');
 		panel.applyEnvPath = () => path.join(root, 'apply.env');
+		panel.shownRestInputs = { restUrlPrefix: '', restWorkspace: '' };
 	});
 
 	teardown(() => {

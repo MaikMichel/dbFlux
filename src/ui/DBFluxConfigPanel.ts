@@ -207,9 +207,10 @@ export class DBFluxConfigPanel {
       oauthB64 = await context.secrets.get(prefix + "dbFlux_REST_OAUTH_BASIC_B64");
     }
 
+    // the URLs of the page, exactly as saveConfig stores them
     const tempInfos = {
-      restSqlUrl:        msg.restSqlUrl || context.workspaceState.get<string>("dbFlux_REST_SQL_URL"),
-      restOauthTokenUrl: msg.restOauthTokenUrl || context.workspaceState.get<string>("dbFlux_REST_OAUTH_TOKEN_URL"),
+      restSqlUrl:        msg.restSqlUrl ?? "",
+      restOauthTokenUrl: msg.restOauthTokenUrl ?? "",
       dbConnMode:        "REST",
       dbAppPwd:          environmentWins("REST_OAUTH_BASIC_B64", oauthB64),
     } as IProjectInfos;

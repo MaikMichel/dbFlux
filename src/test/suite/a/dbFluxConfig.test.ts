@@ -187,6 +187,22 @@ suite('Level A: dbFlux configuration panel', function () {
 			}
 		});
 
+		test('Test Connection uses the URLs of the page, as Save does: an emptied URL is not replaced by the stored one', async () => {
+			const server = await startFakeRestCompile({ basicB64: levelAValues.restBasicB64 });
+			try {
+				const { panel } = await openPanel({ ...dbFluxRestState, dbFlux_REST_SQL_URL: server.sqlUrl, dbFlux_REST_OAUTH_TOKEN_URL: server.tokenUrl }, dbFluxRestSecrets(testWorkspaceRoot()));
+				await panel.send({ ...unchanged, command: 'testConnection', restSqlUrl: server.sqlUrl, restOauthTokenUrl: '', restAllowHttp: true });
+				await panel.send({ ...unchanged, command: 'testConnection', restSqlUrl: '', restOauthTokenUrl: server.tokenUrl, restAllowHttp: true });
+
+				assert.deepStrictEqual((panel.posted as { success: boolean, message: string }[]).map(r => [r.success, r.message]), [
+					[false, 'REST API check failed: REST_OAUTH_TOKEN_URL is missing'],
+					[false, 'REST API check failed: REST_SQL_URL is missing'],
+				]);
+			} finally {
+				await server.close();
+			}
+		});
+
 		test('Test Connection against an api_level 3 server fails with the upgrade message', async () => {
 			const server = await startFakeRestCompile({ apiLevel: 3 });
 			try {

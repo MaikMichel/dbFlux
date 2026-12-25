@@ -42,9 +42,15 @@ interface IRestCredentials {
 // out unencrypted, a missing client token, a value that would end its header.
 export function checkRestSettings(projectInfos: IProjectInfos): void {
   const tokenOnly = isTokenOnly(projectInfos);
+  const urls = { REST_SQL_URL: projectInfos.restSqlUrl, ...(tokenOnly ? {} : { REST_OAUTH_TOKEN_URL: projectInfos.restOauthTokenUrl }) };
+
+  for (const [name, url] of Object.entries(urls)) {
+    if (!url) {
+      throw new RestServerError(`${name} is missing`);
+    }
+  }
 
   if (!projectInfos.restAllowHttp) {
-    const urls = { REST_SQL_URL: projectInfos.restSqlUrl, ...(tokenOnly ? {} : { REST_OAUTH_TOKEN_URL: projectInfos.restOauthTokenUrl }) };
     for (const [name, url] of Object.entries(urls)) {
       if (/^\s*http:\/\//i.test(url ?? "")) {
         throw new RestServerError(`${name} uses http://, which sends the credentials unencrypted: use https://, or set REST_ALLOW_HTTP=TRUE to allow it`);

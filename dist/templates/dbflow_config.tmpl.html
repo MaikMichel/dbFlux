@@ -190,7 +190,7 @@
       <label for="restUrlPrefix">REST URL Prefix</label>
       <input type="text" id="restUrlPrefix" value="{{restUrlPrefix}}" placeholder="https://oracleapex.com/ords">
     </div>
-    <div class="hint">REST SQL URL and OAuth token URL are derived from this prefix.</div>
+    <div class="hint">Existing REST URLs in apply.env are kept until you change the prefix or the workspace. New ones are built as &lt;prefix&gt;/&lt;workspace&gt;/dbflow/deploy and &lt;prefix&gt;/&lt;workspace&gt;/oauth/token. If the install script printed another ORDS alias than the workspace name, put its URLs into apply.env.</div>
     <div class="form-row">
       <label for="restAllowHttp">Allow http://</label>
       <input type="checkbox" id="restAllowHttp" {{#if restAllowHttpEnabled}}checked{{/if}}>

@@ -8,6 +8,7 @@ import * as path from "path";
 import * as dotenv from "dotenv";
 import { readEnvFile } from "../helper/EnvFile";
 import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from "../helper/RestSettings";
+import { resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
 
 
 export async function initializeDBFlowProjectWizard() : Promise<State> {
@@ -42,7 +43,15 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
     state.restUsesOauth = restUsesOauth(applyEnv.parsed?.REST_USES_OAUTH) ? "TRUE" : "FALSE";
 
 
+    const urls = { restSqlUrl: applyEnv.parsed?.REST_SQL_URL || "", restOauthTokenUrl: applyEnv.parsed?.REST_OAUTH_TOKEN_URL || "" };
+    state.restUrlPrefix = splitRestUrls(urls).prefix;
+    const shown = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
+
     await MultiStepInput.run(input => inputProjectName(input, state));
+
+    if (state.connMode === "REST") {
+      Object.assign(state, resolveRestUrls(urls, shown, { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace }, state.restUsesOauth === "TRUE"));
+    }
 
     return state as State;
   }

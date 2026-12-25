@@ -5,6 +5,7 @@ import * as dotenv from "dotenv";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window, workspace } from "vscode";
 import { decodePassword, encodedPasswordAssignmentValue, envAssignmentValue, readEnvFile as readBashEnvFile } from "../helper/EnvFile";
 import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
+import { IRestUrlInputs, resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { refreshActiveProjectInfos, resolveProjectMode } from "../provider/AbstractBashTaskProvider";
 import type { State } from "../provider/GenerateDBFlowProjectProvider";
@@ -70,6 +71,9 @@ export class DBFlowConfigPanel {
   private readonly panel: WebviewPanel;
   // apply.env values that refer to a variable, as written: shown and saved as they are
   private applyReferences: Record<string, string> = {};
+  // prefix and workspace as the page shows them, or as the last save in REST mode took them over:
+  // the REST URLs are rebuilt only when the user changes one of them
+  private shownRestInputs: IRestUrlInputs = { restUrlPrefix: "", restWorkspace: "" };
 
   static createOrShow(context: ExtensionContext, onInitialize: InitializeCallback): void {
     if (DBFlowConfigPanel.currentPanel) {
@@ -105,6 +109,7 @@ export class DBFlowConfigPanel {
 
   private async getHtml(_webview: Webview): Promise<string> {
     const state = this.readState();
+    this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
     const ctx = {
       ...state,
       generateModeIsGenerate: state.generateMode === "generate",
@@ -151,6 +156,9 @@ export class DBFlowConfigPanel {
     }
 
     this.writeEnvFiles(state, previous);
+    if (state.connMode === "REST") {
+      this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
+    }
     this.panel.webview.postMessage({ type: "saveResult", success: true, message: "dbFlow configuration saved." });
 
     if (msg.command === "saveAndInitialize" && state.applyOnly !== "YES") {
@@ -214,7 +222,7 @@ export class DBFlowConfigPanel {
       applyOnly: "NO",
       restWorkspace,
       restAppSchema: apply.REST_APP_SCHEMA || build.APP_SCHEMA || projectName,
-      restUrlPrefix: this.resolveRestUrlPrefix(restSqlUrl, restOauthTokenUrl, restWorkspace),
+      restUrlPrefix: splitRestUrls({ restSqlUrl, restOauthTokenUrl }).prefix,
       restSqlUrl,
       restOauthTokenUrl,
       restAppIdMap: apply.REST_APP_ID_MAP || "",
@@ -231,10 +239,15 @@ export class DBFlowConfigPanel {
     const projectName = (msg.projectName || previous.projectName || workspace.name || "myproject").trim();
     const connMode = this.normalizeConnMode(msg.connMode || previous.connMode);
     const projectType = connMode === "REST" ? "SINGLE" : this.normalizeProjectMode(msg.projectType || previous.projectType);
-    const restUrlPrefix = this.trimTrailingSlash(msg.restUrlPrefix || previous.restUrlPrefix || "");
-    const restWorkspace = (msg.restWorkspace || previous.restWorkspace || projectName).trim();
-    const restSqlUrl = restUrlPrefix ? `${restUrlPrefix}/${restWorkspace}/dbflow/deploy` : (msg.restSqlUrl || previous.restSqlUrl || "");
-    const restOauthTokenUrl = restUrlPrefix ? `${restUrlPrefix}/oauth/token` : (msg.restOauthTokenUrl || previous.restOauthTokenUrl || "");
+    // an emptied field is unchanged
+    const shown = this.shownRestInputs;
+    const restUrlPrefix = (msg.restUrlPrefix || shown.restUrlPrefix).trim();
+    const restWorkspace = (msg.restWorkspace || shown.restWorkspace || projectName).trim();
+    const restUsesOauthValue = this.checkedOrPrevious(msg.restUsesOauth, previous.restUsesOauth);
+    // SQLNET hides the fields and keeps the URLs of the file
+    const { restSqlUrl, restOauthTokenUrl } = connMode === "REST"
+      ? resolveRestUrls(previous, shown, { restUrlPrefix, restWorkspace }, restUsesOauthValue === "TRUE")
+      : previous;
     const generateMode = msg.generateMode || "generate";
 
     return {
@@ -269,7 +282,7 @@ export class DBFlowConfigPanel {
       restOauthTokenUrl,
       restAppIdMap: msg.restAppIdMap || "",
       restOauthBasicB64: this.unmaskPassword(msg.restOauthBasicB64, previous.restOauthBasicB64),
-      restUsesOauth: this.checkedOrPrevious(msg.restUsesOauth, previous.restUsesOauth),
+      restUsesOauth: restUsesOauthValue,
       // only a newly entered token: the stored one stays in apply.env as it is written there
       restClientToken: connMode === "REST" && msg.restClientToken !== PWD_MASK ? (msg.restClientToken ?? "").trim() : "",
       restAllowHttp: this.checkedOrPrevious(msg.restAllowHttp, previous.restAllowHttp),
@@ -323,6 +336,8 @@ export class DBFlowConfigPanel {
     const flex = state.projectType === "FLEX";
     // the user may maintain these by hand (quoting, references, comments): only a change in the panel rewrites the line
     const restChanged: Record<string, boolean> = {
+      REST_SQL_URL:         state.restSqlUrl !== previous.restSqlUrl,
+      REST_OAUTH_TOKEN_URL: state.restOauthTokenUrl !== previous.restOauthTokenUrl,
       REST_USES_OAUTH:   state.restUsesOauth !== previous.restUsesOauth,
       REST_CLIENT_TOKEN: state.restClientToken !== "",
       REST_ALLOW_HTTP:   state.restAllowHttp !== previous.restAllowHttp,
@@ -341,7 +356,7 @@ export class DBFlowConfigPanel {
     fs.writeFileSync(this.applyEnvPath(), mergeEnvFile(
       this.renderApplyEnv(state, previous),
       this.readFileIfExists(this.applyEnvPath()),
-      ["CONN_MODE", "REST_SQL_URL", "REST_APP_SCHEMA", "REST_WORKSPACE", "REST_APP_ID_MAP", "REST_OAUTH_TOKEN_URL", "REST_OAUTH_BASIC_B64", ...restKeys(true),
+      ["CONN_MODE", "REST_APP_SCHEMA", "REST_WORKSPACE", "REST_APP_ID_MAP", "REST_OAUTH_BASIC_B64", ...restKeys(true),
        "DB_TNS", "DB_APP_USER", "DB_APP_PWD", "DB_ADMIN_USER", "DB_ADMIN_PWD", "DEPOT_PATH", "STAGE", "SQLCLI", "CLEAR_SCHEMA_ON_INIT", "LOG_PATH",
        // never in a dbFlow release, replaced by CLEAR_SCHEMA_ON_INIT: dropped on save
        "DO_NOT_CLEAR_SCHEMA_ON_INIT"],
@@ -544,21 +559,6 @@ export class DBFlowConfigPanel {
 
   private defaultChangelogSchema(projectName: string, projectType: string): string {
     return projectType === "SINGLE" ? projectName : `${projectName}_app`;
-  }
-
-  private resolveRestUrlPrefix(restSqlUrl: string, restOauthTokenUrl: string, restWorkspace: string): string {
-    const sqlSuffix = `/${restWorkspace}/dbflow/deploy`;
-    if (restSqlUrl && restWorkspace && restSqlUrl.endsWith(sqlSuffix)) {
-      return restSqlUrl.substring(0, restSqlUrl.length - sqlSuffix.length);
-    }
-    if (restOauthTokenUrl && restOauthTokenUrl.endsWith("/oauth/token")) {
-      return restOauthTokenUrl.substring(0, restOauthTokenUrl.length - "/oauth/token".length);
-    }
-    return "";
-  }
-
-  private trimTrailingSlash(value: string): string {
-    return value.replace(/\/+$/, "");
   }
 
   private isValidName(value: string): boolean {

@@ -209,7 +209,7 @@
     <div class="form-row">
       <label for="restSqlUrl">REST SQL URL</label>
       <input type="text" id="restSqlUrl" value="{{restSqlUrl}}"
-             placeholder="e.g. https://host/ords/WORKSPACE/dbflow/deploy" data-required>
+             placeholder="e.g. https://host/ords/ALIAS/dbflow/deploy" data-required>
     </div>
     <div class="form-row">
       <label for="restUsesOauth">Use OAuth</label>
@@ -219,7 +219,7 @@
     <div class="form-row" data-oauth {{#unless restUsesOauthEnabled}}style="display:none"{{/unless}}>
       <label for="restOauthTokenUrl">OAuth Token URL</label>
       <input type="text" id="restOauthTokenUrl" value="{{restOauthTokenUrl}}"
-             placeholder="e.g. https://host/ords/oauth/token" data-required>
+             placeholder="e.g. https://host/ords/ALIAS/oauth/token" data-required>
     </div>
     <div class="form-row">
       <label for="restWorkspace">Workspace</label>

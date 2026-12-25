@@ -44,7 +44,7 @@ export interface State {
 
   restWorkspace:       string;           // REST_WORKSPACE
   restAppSchema:       string;           // REST_APP_SCHEMA
-  restUrlPrefix:       string;           // base URL, shell derives REST_SQL_URL and REST_OAUTH_TOKEN_URL
+  restUrlPrefix:       string;           // base URL, see helper/RestUrls.ts
   restSqlUrl:          string;           // REST_SQL_URL
   restOauthTokenUrl:   string;           // REST_OAUTH_TOKEN_URL
   restAppIdMap:        string;           // REST_APP_ID_MAP
