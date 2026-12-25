@@ -10,6 +10,14 @@ declare
   gc_green         varchar2(7) := chr(27) || '[32m';
   gc_reset         varchar2(7) := chr(27) || '[0m';
 
+  -- a REST server reuses its sessions: the schema of this one is restored at the end
+  l_prev_schema    varchar2(128 char) := sys_context('userenv', 'current_schema');
+
+  procedure restore_schema is
+  begin
+    execute immediate 'alter session set current_schema=' || dbms_assert.enquote_name(l_prev_schema, false);
+  end;
+
   function get_file_mime_type(p_file_name in varchar2) return varchar2 is
     l_mime_type varchar2(2000) := 'application/octet-stream';
   begin
@@ -81,9 +89,11 @@ begin
   {{/each}}
 
   commit;
+  restore_schema;
 exception
   when others then
     dbms_output.put_line(gc_red||sqlerrm || gc_reset);
+    restore_schema;
     raise;
 end;
 /

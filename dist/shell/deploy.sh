@@ -242,10 +242,7 @@ else
   fi
 
   if [[ ${DBFLOW_MOVEYN} == "YES" ]]; then
-    target=${DBFLOW_FILE/\/src\//\/dist\/}
-    target_dir=$(dirname "${target}")
-    mkdir -p "${target_dir}"
-    mv "${DBFLOW_FILE}" "${target}"
+    move_upload_to_dist
   fi
 
   failed_triggers=0

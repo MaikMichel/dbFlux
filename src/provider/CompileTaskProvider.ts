@@ -680,6 +680,10 @@ async function askForTargetAppID(file:string, isFlexMode:boolean): Promise<numbe
 }
 
 async function getTargetWorkspaceName(file:string, projectInfos:IProjectInfos): Promise<string|undefined> {
+  // rest_compile always imports into its own workspace, so a missing setting doesn't stop the import
+  if (projectInfos.dbConnMode === "REST") {
+    return projectInfos.restWorkspace ?? projectInfos.workspace ?? "";
+  }
   // when FlexMode from file
   if (projectInfos.isFlexMode){
     // */[static|apex]/scheman_name/workspace_name/f_with_app_id/src/*

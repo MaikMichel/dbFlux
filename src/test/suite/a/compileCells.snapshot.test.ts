@@ -14,8 +14,9 @@ import { createFakeSqlClient } from '../../helpers/fakeSqlClient';
 import { CommandDriver, ICommandRun } from '../../helpers/commandDriver';
 import { dbFlowSqlnetSingle, fixtureProjects, levelAPlaceholders, levelAValues, packageSpecPath, projectModes } from '../../helpers/fixtureProjects';
 import {
-	appId, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
-	flexPackagePath, flexPluginImagePath, flexStaticImagePath, multiPackagePath, pluginImagePath, pluginImageSource, reportSqlPath, setupFilePath,
+	apexInstallPath, appId, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
+	flexApexInstallPath, flexPackagePath, flexPluginImagePath, flexRestModulePath, flexStaticImagePath, multiPackagePath, pluginImagePath, pluginImageSource,
+	reportSqlPath, restModulePath, setupFilePath,
 	staticCssPath, staticCssSource, staticImagePath, staticImageSource, staticJsPath, staticJsSource,
 } from '../../helpers/compileCells';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
@@ -178,6 +179,28 @@ suite('Level A: Compile current File / SQLNET, every sub-path', function () {
 			assertUploadSnapshot(`compileFile.SQLNET.${upload.name}`, path.join(root, `${upload.file}.sql`));
 			assertEnvironmentSnapshot(`compileFile.SQLNET.${upload.name}`, task, levelAPlaceholders(root),
 				{ cell: 'Compile current File / SQLNET', description: `dbFlow project, FLEX, ${upload.what} of app ${fixtureProjects.FLEX.appId} (SimpleUploader)`, file: `${upload.file}.sql` });
+		});
+	}
+
+	for (const { mode, project, install, module, suffix } of [
+		{ mode: 'SINGLE', project: dbFlowSqlnetSingleFull, install: apexInstallPath, module: restModulePath, suffix: '' },
+		{ mode: 'FLEX', project: dbFlowSqlnetFlex, install: flexApexInstallPath, module: flexRestModulePath, suffix: '-flex' },
+	] as const) {
+		const app = fixtureProjects[mode].appId;
+
+		test(`${mode}, install.sql of an application: asks for the target application and installs into its workspace`, async () => {
+			const { root, task } = await commandTask(project(), install);
+
+			// the input box offers the ID of the folder, which the stub accepts
+			assertEnvironmentSnapshot(`compileFile.SQLNET.install${suffix}`, task, levelAPlaceholders(root),
+				{ cell: 'Compile current File / SQLNET', description: `dbFlow project, ${mode}, install.sql of app ${app}`, file: install });
+		});
+
+		test(`${mode}, a REST module: runs as the app schema`, async () => {
+			const { root, task } = await commandTask(project(), module);
+
+			assertEnvironmentSnapshot(`compileFile.SQLNET.rest-module${suffix}`, task, levelAPlaceholders(root),
+				{ cell: 'Compile current File / SQLNET', description: `dbFlow project, ${mode}, REST module demo`, file: module });
 		});
 	}
 

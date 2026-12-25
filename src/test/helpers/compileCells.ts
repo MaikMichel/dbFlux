@@ -22,6 +22,13 @@ export const pluginImagePath = `plugin/f${appId}/DEMO_PLUGIN/src/demo_plugin.png
 const flex = fixtureProjects.FLEX;
 export const flexStaticImagePath = `static/${flex.apexBase}f${flex.appId}/src/img/logo.svg`;
 export const flexPluginImagePath = `plugin/${flex.apexBase}f${flex.appId}/DEMO_PLUGIN/src/demo_plugin.png`;
+// an exported application and a REST module, SINGLE and FLEX
+export const apexInstallPath = `apex/f${appId}/install.sql`;
+export const flexApexInstallPath = `apex/${flex.apexBase}f${flex.appId}/install.sql`;
+export const restModulePath = 'rest/modules/demo/demo.module.sql';
+export const flexRestModulePath = `rest/${flex.restBase}modules/demo/demo.module.sql`;
+// REST mode is always SINGLE: the file names its one schema
+export const restReportSqlPath = 'reports/exports/demo_export.sql';
 export const reportSqlPath = 'reports/exports/demo_multi_data_export.sql';
 
 export const staticJsSource = 'function demoGreeting(name) {\n  var greeting = "Hello " + name;\n  return greeting;\n}\n';
@@ -30,6 +37,18 @@ export const staticImageSource = '<svg xmlns="http://www.w3.org/2000/svg"/>\n';
 export const pluginImageSource = 'PNGDATA';
 export const setupSource = 'create user demo identified by demo;\n';
 export const reportSqlSource = 'select * from demo_data;\n';
+
+export const restModuleSource = "begin\n  ords.define_module(p_module_name => 'demo', p_base_path => '/demo/');\nend;\n/\n";
+
+// an application as "apex export -split" writes it: install.sql only includes its files
+export function apexExportFiles(installFile: string, app: string): Record<string, string> {
+	const folder = installFile.replace(/install\.sql$/, '');
+	return {
+		[installFile]: 'prompt --install\n@@application/set_environment.sql\n@@application/pages/page_00001.sql\n',
+		[`${folder}application/set_environment.sql`]: `begin\nwwv_flow_imp.import_begin (\n p_default_id_offset=>0\n,p_default_application_id=>${app}\n);\nend;\n/\n`,
+		[`${folder}application/pages/page_00001.sql`]: "prompt page 1, ^VERSION\n",
+	};
+}
 
 const keep = (folder: string) => ({ [`${folder}/.gitkeep`]: '' });
 
@@ -44,6 +63,8 @@ export function dbFlowSqlnetSingleFull(): Record<string, string> {
 		[staticCssPath]: staticCssSource,
 		[staticImagePath]: staticImageSource,
 		[pluginImagePath]: pluginImageSource,
+		...apexExportFiles(apexInstallPath, appId),
+		[restModulePath]: restModuleSource,
 	};
 }
 
@@ -58,7 +79,7 @@ export function dbFlowSqlnetMulti(): Record<string, string> {
 	};
 }
 
-// dbFlow FLEX with a package in the numbered app schema folder, a static file and a plugin file
+// dbFlow FLEX with a package in the numbered app schema folder, a static file, a plugin file, an application and a REST module
 export function dbFlowSqlnetFlex(): Record<string, string> {
 	return {
 		...dbFlowEnvFiles('FLEX'),
@@ -66,6 +87,8 @@ export function dbFlowSqlnetFlex(): Record<string, string> {
 		[flexPackagePath]: packageSpecSource,
 		[flexStaticImagePath]: staticImageSource,
 		[flexPluginImagePath]: pluginImageSource,
+		...apexExportFiles(flexApexInstallPath, flex.appId),
+		[flexRestModulePath]: restModuleSource,
 	};
 }
 

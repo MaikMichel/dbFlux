@@ -182,6 +182,16 @@ function print_rest_status_message() {
     "${message_color}" "${message}" "${NC}"
 }
 
+# move_upload_to_dist: the upload SQL file next to a static or plugin file (DBFLOW_WSPACE) is uploaded,
+# so it moves from src/ to dist/. Relative to the project, whose own path may hold a folder src/ too
+function move_upload_to_dist() {
+  local upload_file="${DBFLOW_WSPACE}.sql"
+  # split instead of ${upload_file/...}: the bash versions differ in how they read a quoted "\/"
+  local target="${upload_file%%/src/*}/dist/${upload_file#*/src/}"
+
+  mkdir -p "$(dirname "${target}")" && mv "${upload_file}" "${target}"
+}
+
 # the schema of a numbered schema folder: 02_demo_app -> demo_app (like stripNumericPrefix in SchemaFolder.ts)
 function strip_numeric_prefix() {
   if [[ "$1" =~ ^[0-9]+_(.+)$ ]]; then

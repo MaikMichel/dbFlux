@@ -2,6 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 
+import { apexExportFiles } from '../../helpers/compileCells';
 import { IEnvironmentSnapshot, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient, IFakeSqlClient, SqlClientScenario } from '../../helpers/fakeSqlClient';
 import { problemMatcherRegexp } from '../../helpers/commandDriver';
@@ -20,6 +21,7 @@ interface ICompileCase {
 	logon: string[];        // argv after -s -l
 	movedTo?: string;       // static and plugin upload files end up in dist
 	reference?: string;     // printed after the upload
+	installs?: { app: string, workspace: string };   // install.sql: the target of the import
 }
 
 const compileCases: ICompileCase[] = [
@@ -32,6 +34,12 @@ const compileCases: ICompileCase[] = [
 	{ snapshot: 'compileFile.SQLNET.static-css', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/css/demo.css.sql', reference: '#APP_FILES#css/demo#MIN#.css' },
 	{ snapshot: 'compileFile.SQLNET.static-file', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'static/f18001/dist/img/logo.svg.sql', reference: '#APP_FILES#img/logo.svg' },
 	{ snapshot: 'compileFile.SQLNET.plugin-file', logon: [`demo/"${appPwd}"@${tns}`], movedTo: 'plugin/f18001/DEMO_PLUGIN/dist/demo_plugin.png.sql', reference: '#PLUGIN_FILES#demo_plugin.png' },
+	{ snapshot: 'compileFile.SQLNET.static-file-flex', logon: [`demo_flex_depl[demo_flex_app]/"${appPwd}"@${tns}`], movedTo: 'static/demo_flex_app/demo_flex_ws/f18003/dist/img/logo.svg.sql', reference: '#APP_FILES#img/logo.svg' },
+	{ snapshot: 'compileFile.SQLNET.plugin-file-flex', logon: [`demo_flex_depl[demo_flex_app]/"${appPwd}"@${tns}`], movedTo: 'plugin/demo_flex_app/demo_flex_ws/f18003/DEMO_PLUGIN/dist/demo_plugin.png.sql', reference: '#PLUGIN_FILES#demo_plugin.png' },
+	{ snapshot: 'compileFile.SQLNET.install', logon: [`demo/"${appPwd}"@${tns}`], installs: { app: '18001', workspace: 'demo' } },
+	{ snapshot: 'compileFile.SQLNET.install-flex', logon: [`demo_flex_depl[demo_flex_app]/"${appPwd}"@${tns}`], installs: { app: '18003', workspace: 'demo_flex_ws' } },
+	{ snapshot: 'compileFile.SQLNET.rest-module', logon: [`demo/"${appPwd}"@${tns}`] },
+	{ snapshot: 'compileFile.SQLNET.rest-module-flex', logon: [`demo_flex_depl[demo_flex_app]/"${appPwd}"@${tns}`] },
 	{ snapshot: 'compileFile.SQLNET.report', logon: [`demo_multi_depl[demo_multi_data]/"${appPwd}"@${tns}`] },
 ];
 
@@ -39,19 +47,25 @@ for (const c of compileCases) {
 	for (const cli of clients) {
 		suite(`Level B: ${c.snapshot} with ${cli} (deploy.sh, fake SQL client)`, () => {
 			let snapshot: IEnvironmentSnapshot;
+			let root: string;
 			let project: string;
 			let sqlcli: IFakeSqlClient;
 
 			suiteSetup(() => { snapshot = loadEnvironmentSnapshot(c.snapshot); });
 
 			setup(() => {
-				project = createScriptProject({ [snapshot.file!]: 'prompt the file\n' });
+				// below a folder src/: moving an upload to dist/ must not touch it
+				root = createScriptProject({ [`src/project/${snapshot.file!}`]: 'prompt the file\n' });
+				project = path.join(root, 'src/project');
+				if (c.installs) {
+					writeProjectFiles(project, apexExportFiles(snapshot.file!, c.installs.app));
+				}
 				sqlcli = createFakeSqlClient();
 			});
 
 			teardown(() => {
 				sqlcli.dispose();
-				fs.rmSync(project, { recursive: true, force: true });
+				fs.rmSync(root, { recursive: true, force: true });
 			});
 
 			const run = (scenario: SqlClientScenario) => runSnapshotScript(snapshot, levelBPlaceholders(project),
@@ -63,7 +77,15 @@ for (const c of compileCases) {
 				assert.strictEqual(result.code, 0, result.stdout + result.stderr);
 				const calls = sqlcli.calls();
 				assert.deepStrictEqual(calls.map(call => [call.name, call.argv]), [[cli, ['-s', '-l', ...c.logon]]]);
-				assert.ok(calls[0].stdin.includes(`@"${path.join(project, snapshot.file!)}"`), calls[0].stdin);
+				if (c.installs) {
+					// install.sql includes its files relative to its own folder
+					assert.strictEqual(calls[0].cwd, path.join(project, path.dirname(snapshot.file!)));
+					assert.ok(calls[0].stdin.includes('@"install.sql"'), calls[0].stdin);
+					assert.ok(calls[0].stdin.includes(`apex_application_install.set_workspace('${c.installs.workspace}');`), calls[0].stdin);
+					assert.ok(calls[0].stdin.includes(`apex_application_install.set_application_id(${c.installs.app});`), calls[0].stdin);
+				} else {
+					assert.ok(calls[0].stdin.includes(`@"${path.join(project, snapshot.file!)}"`), calls[0].stdin);
+				}
 				assert.doesNotMatch(result.plain, /Error when executing/);
 				if (c.movedTo) {
 					assert.ok(fs.existsSync(path.join(project, c.movedTo)), `moved to ${c.movedTo}`);
