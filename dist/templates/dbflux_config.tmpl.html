@@ -50,6 +50,10 @@
       outline: none;
       min-width: 0;
     }
+    input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+    }
     input:focus, select:focus {
       border-color: var(--vscode-focusBorder);
       outline: 1px solid var(--vscode-focusBorder);
@@ -208,6 +212,11 @@
              placeholder="e.g. https://host/ords/WORKSPACE/dbflow/deploy" data-required>
     </div>
     <div class="form-row">
+      <label for="restUsesOauth">Use OAuth</label>
+      <input type="checkbox" id="restUsesOauth" onchange="onUsesOauthChange()" {{#if restUsesOauthEnabled}}checked{{/if}}>
+    </div>
+    <div class="hint">Uncheck it when the endpoint was installed with install_no_oauth.sql: the client token is the only credential then.</div>
+    <div class="form-row" data-oauth {{#unless restUsesOauthEnabled}}style="display:none"{{/unless}}>
       <label for="restOauthTokenUrl">OAuth Token URL</label>
       <input type="text" id="restOauthTokenUrl" value="{{restOauthTokenUrl}}"
              placeholder="e.g. https://host/ords/oauth/token" data-required>
@@ -220,10 +229,25 @@
       <label for="restAppSchema">App Schema</label>
       <input type="text" id="restAppSchema" value="{{restAppSchema}}" placeholder="e.g. MYSCHEMA">
     </div>
-    <div class="form-row">
+    <div class="form-row" data-oauth {{#unless restUsesOauthEnabled}}style="display:none"{{/unless}}>
       <label for="restOauthBasicB64">OAuth Basic B64</label>
       <input type="password" id="restOauthBasicB64" value="{{restOauthBasicB64}}"
              placeholder="leave empty to keep current">
+    </div>
+    <div class="form-row">
+      <label for="restClientToken">Client Token</label>
+      <input type="password" id="restClientToken" value="{{restClientToken}}"
+             placeholder="leave empty to keep current" {{#if restClientTokenRequired}}data-required{{/if}}>
+    </div>
+    <div class="hint">Needed with and without OAuth: the REST_CLIENT_TOKEN value the rest_compile install script prints once in its output. An environment variable REST_CLIENT_TOKEN wins over it.</div>
+    <div class="form-row">
+      <label for="restAllowHttp">Allow http://</label>
+      <input type="checkbox" id="restAllowHttp" {{#if restAllowHttpEnabled}}checked{{/if}}>
+    </div>
+    <div class="hint">http:// sends the credentials unencrypted. Only for a local or otherwise protected ORDS.</div>
+    <div class="form-row">
+      <label for="restProxy">Proxy <span class="optional-tag">(optional)</span></label>
+      <input type="text" id="restProxy" value="{{restProxy}}" placeholder="e.g. http://proxy:8080">
     </div>
     <div class="form-row">
       <label for="restAppIdMap">App ID Map <span class="optional-tag">(optional)</span></label>
@@ -251,6 +275,23 @@
       document.getElementById('section-sqlnet').style.display = mode === 'SQLNET' ? '' : 'none';
       document.getElementById('section-rest').style.display   = mode === 'REST'   ? '' : 'none';
       document.getElementById('btn-test').style.display       = mode === 'REST'   ? '' : 'none';
+    }
+
+    // the token URL and the Basic B64 are used with OAuth only
+    function onUsesOauthChange() {
+      const usesOauth = document.getElementById('restUsesOauth').checked;
+      document.querySelectorAll('[data-oauth]').forEach(function(row) { row.style.display = usesOauth ? '' : 'none'; });
+    }
+
+    // the REST credentials and transport settings, sent on save and on the connection test
+    function restSettings() {
+      return {
+        restOauthBasicB64: document.getElementById('restOauthBasicB64').value,
+        restUsesOauth:     document.getElementById('restUsesOauth').checked,
+        restClientToken:   document.getElementById('restClientToken').value,
+        restAllowHttp:     document.getElementById('restAllowHttp').checked,
+        restProxy:         document.getElementById('restProxy').value,
+      };
     }
 
     function onProjectModeChange() {
@@ -309,12 +350,11 @@
       };
 
       if (mode === 'REST') {
-        Object.assign(msg, {
+        Object.assign(msg, restSettings(), {
           restSqlUrl:        document.getElementById('restSqlUrl').value,
           restOauthTokenUrl: document.getElementById('restOauthTokenUrl').value,
           restWorkspace:     document.getElementById('restWorkspace').value,
           restAppSchema:     document.getElementById('restAppSchema').value,
-          restOauthBasicB64: document.getElementById('restOauthBasicB64').value,
           restAppIdMap:      document.getElementById('restAppIdMap').value,
         });
       } else {
@@ -337,12 +377,11 @@
 
     function testConnection() {
       document.getElementById('test-result').textContent = 'Testing…';
-      vscode.postMessage({
+      vscode.postMessage(Object.assign(restSettings(), {
         command:           'testConnection',
         restSqlUrl:        document.getElementById('restSqlUrl').value,
         restOauthTokenUrl: document.getElementById('restOauthTokenUrl').value,
-        restOauthBasicB64: document.getElementById('restOauthBasicB64').value,
-      });
+      }));
     }
 
     window.addEventListener('message', function(event) {

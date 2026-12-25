@@ -2,14 +2,13 @@ import * as fs from "fs";
 import * as Handlebars from "handlebars";
 import * as path from "path";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window } from "vscode";
-import { getDBFlowMode, getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
+import { applyRestSettings, getDBFlowMode, getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
 import { refuseCommand } from "../helper/ModeGuard";
 import { getRestServerInfo } from "../helper/RestApiUtils";
+import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
 import { LoggingService } from "../helper/LoggingService";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { createProjectFolders, hasProjectStructure, ProjectFolderType } from "../wizards/InitializeProjectWizard";
-
-const PWD_MASK = "••••••••";
 
 export class DBFluxConfigPanel {
   private static currentPanel?: DBFluxConfigPanel;
@@ -55,6 +54,8 @@ export class DBFluxConfigPanel {
     const appPwd   = await context.secrets.get(prefix + "dbFlux_DB_APP_PWD");
     const oauthB64 = await context.secrets.get(prefix + "dbFlux_REST_OAUTH_BASIC_B64");
 
+    const clientToken = await context.secrets.get(prefix + "dbFlux_REST_CLIENT_TOKEN");
+
     const ctx = {
       connModeIsRest:     connMode === "REST",
       projectName:        context.workspaceState.get<string>("dbFlux_PROJECT") ?? "",
@@ -68,6 +69,12 @@ export class DBFluxConfigPanel {
       restWorkspace:     context.workspaceState.get<string>("dbFlux_REST_WORKSPACE") ?? "",
       restAppSchema:     context.workspaceState.get<string>("dbFlux_REST_APP_SCHEMA") ?? "",
       restOauthBasicB64: oauthB64 ? PWD_MASK : "",
+      restUsesOauthEnabled: restUsesOauth(context.workspaceState.get<string>("dbFlux_REST_USES_OAUTH")),
+      restClientToken:   clientToken ? PWD_MASK : "",
+      // no field is required that the environment fills
+      restClientTokenRequired: !process.env.REST_CLIENT_TOKEN,
+      restAllowHttpEnabled: restAllowsHttp(context.workspaceState.get<string>("dbFlux_REST_ALLOW_HTTP")),
+      restProxy:         maskProxyPassword(context.workspaceState.get<string>("dbFlux_REST_PROXY") ?? ""),
       restAppIdMap:      context.workspaceState.get<string>("dbFlux_REST_APP_ID_MAP") ?? "",
       // SQLNET
       dbTns:       context.workspaceState.get<string>("dbFlux_DB_TNS") ?? "",
@@ -111,6 +118,13 @@ export class DBFluxConfigPanel {
       if (msg.restOauthBasicB64 && msg.restOauthBasicB64 !== PWD_MASK) {
         await context.secrets.store(prefix + "dbFlux_REST_OAUTH_BASIC_B64", msg.restOauthBasicB64);
       }
+      const rest = this.restSettingsOf(msg, context);
+      context.workspaceState.update("dbFlux_REST_USES_OAUTH", rest.usesOauth);
+      context.workspaceState.update("dbFlux_REST_ALLOW_HTTP", rest.allowHttp);
+      context.workspaceState.update("dbFlux_REST_PROXY",      rest.proxy);
+      if (rest.clientToken) {
+        await context.secrets.store(prefix + "dbFlux_REST_CLIENT_TOKEN", rest.clientToken);
+      }
     } else {
       context.workspaceState.update("dbFlux_PROJECT_MODE", msg.projectMode ?? "SINGLE");
       context.workspaceState.update("dbFlux_DB_TNS",       msg.dbTns ?? "");
@@ -134,6 +148,20 @@ export class DBFluxConfigPanel {
     if (sel) {
       commands.executeCommand("workbench.action.reloadWindow");
     }
+  }
+
+  // The REST settings the page sent; a field it did not send keeps its stored value.
+  // The client token only when a new one was entered.
+  private restSettingsOf(msg: any, context: ExtensionContext): { usesOauth: string, allowHttp: string, proxy: string, clientToken: string | undefined } {
+    const stored = (key: string) => context.workspaceState.get<string>(key);
+    const flag = (value: boolean) => value ? "TRUE" : "FALSE";
+    const storedProxy = stored("dbFlux_REST_PROXY") ?? "";
+    return {
+      usesOauth:   flag(msg.restUsesOauth ?? restUsesOauth(stored("dbFlux_REST_USES_OAUTH"))),
+      allowHttp:   flag(msg.restAllowHttp ?? restAllowsHttp(stored("dbFlux_REST_ALLOW_HTTP"))),
+      proxy:       msg.restProxy === undefined ? storedProxy : unmaskProxyPassword(msg.restProxy.trim(), storedProxy),
+      clientToken: msg.restClientToken === PWD_MASK ? undefined : (msg.restClientToken ?? "").trim() || undefined,
+    };
   }
 
   /**
@@ -182,8 +210,11 @@ export class DBFluxConfigPanel {
     const tempInfos = {
       restSqlUrl:        msg.restSqlUrl || context.workspaceState.get<string>("dbFlux_REST_SQL_URL"),
       restOauthTokenUrl: msg.restOauthTokenUrl || context.workspaceState.get<string>("dbFlux_REST_OAUTH_TOKEN_URL"),
-      dbAppPwd:          oauthB64,
+      dbConnMode:        "REST",
+      dbAppPwd:          environmentWins("REST_OAUTH_BASIC_B64", oauthB64),
     } as IProjectInfos;
+    const rest = this.restSettingsOf(msg, context);
+    applyRestSettings(tempInfos, { ...rest, clientToken: rest.clientToken ?? await context.secrets.get(prefix + "dbFlux_REST_CLIENT_TOKEN") });
     try {
       const info = await getRestServerInfo(tempInfos);
       const text = `REST API reachable — version: ${info.version ?? "pre 1.1.0"}, api_level: ${info.apiLevel}`;

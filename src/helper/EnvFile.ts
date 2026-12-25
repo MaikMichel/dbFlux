@@ -183,3 +183,9 @@ export function passwordFromEnvFile(envFile: IEnvFile, name: string): string | u
   const value = envFile.values[name];
   return value === undefined ? undefined : decodePassword(value);
 }
+
+// a value as dbFlow's env_assignment writes it: in double quotes when it holds anything but plain
+// characters, so that sourcing apply.env gives the value back
+export function envAssignmentValue(value: string): string {
+  return /^[A-Za-z0-9_./:,@%+=-]*$/.test(value) ? value : `"${value.replace(/[\\"$`]/g, "\\$&")}"`;
+}

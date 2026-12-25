@@ -18,6 +18,7 @@ import { CompileTaskStore } from '../stores/CompileTaskStore';
 import { MultiStepInput } from './InputFlowAction';
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { refuseCommand, refuseInRestMode } from '../helper/ModeGuard';
+import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from '../helper/RestSettings';
 
 
 
@@ -172,7 +173,9 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     restAppSchema: string;
     restUrlPrefix: string;
     restAppIdMap: string;
+    restUsesOauth: string;
     restOauthBasicB64: string;
+    restClientToken: string;
 
     createWorkspace: QuickPickItem;
     developerName: string;
@@ -307,7 +310,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     const choice = await input.showQuickPick({
       title,
       step: 3,
-      totalSteps: 8,
+      totalSteps: 10,
       placeholder: 'Have you already installed the REST endpoint in your APEX workspace?',
       items: answers,
       activeItem: answers[0],
@@ -325,7 +328,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     state.restWorkspace = await input.showInputBox({
       title,
       step: 4,
-      totalSteps: 8,
+      totalSteps: 10,
       value: state.restWorkspace || state.projectName || '',
       prompt: 'Enter REST target workspace',
       validate: validateValueIsRequiered,
@@ -338,7 +341,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     state.restAppSchema = await input.showInputBox({
       title,
       step: 5,
-      totalSteps: 8,
+      totalSteps: 10,
       value: state.restAppSchema || state.projectName || '',
       prompt: 'Enter REST target app schema',
       validate: validateValueIsRequiered,
@@ -351,7 +354,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     state.restUrlPrefix = await input.showInputBox({
       title,
       step: 6,
-      totalSteps: 8,
+      totalSteps: 10,
       value: state.restUrlPrefix || '',
       prompt: 'Enter REST URL prefix (e.g. https://oracleapex.com/ords)',
       validate: validateValueIsRequiered,
@@ -364,23 +367,56 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     state.restAppIdMap = await input.showInputBox({
       title,
       step: 7,
-      totalSteps: 8,
+      totalSteps: 10,
       value: state.restAppIdMap || '',
       prompt: 'Enter REST app ID mapping source:target [,source:target] (optional)',
       validate: validateValueNotRequiered,
       shouldResume: shouldResume
     });
+    return (input: MultiStepInput) => pickRestCredentials(input, state);
+  }
+
+  async function pickRestCredentials(input: MultiStepInput, state: Partial<State>) {
+    const stored = restUsesOauth(state.restUsesOauth ?? context.workspaceState.get("dbFlux_REST_USES_OAUTH")) ? "TRUE" : "FALSE";
+    state.restUsesOauth = await input.showQuickPick({
+      title,
+      step: 8,
+      totalSteps: 10,
+      placeholder: 'Pick the credentials the REST endpoint was installed with',
+      items: REST_CREDENTIALS,
+      activeItem: REST_CREDENTIALS.find(c => c.usesOauth === stored),
+      shouldResume: shouldResume,
+      canSelectMany: false
+    }).then(value => (value as RestCredentials).usesOauth);
+
+    if (state.restUsesOauth === "FALSE") {
+      return (input: MultiStepInput) => inputRestClientToken(input, state);
+    }
     return (input: MultiStepInput) => inputRestOauthBasicB64(input, state);
   }
 
   async function inputRestOauthBasicB64(input: MultiStepInput, state: Partial<State>) {
     state.restOauthBasicB64 = await input.showInputBox({
       title,
-      step: 8,
-      totalSteps: 8,
+      step: 9,
+      totalSteps: 10,
       value: state.restOauthBasicB64 || '',
       prompt: 'Enter REST OAuth Basic B64 value (base64-encoded client_id:client_secret)',
       validate: validateValueIsRequiered,
+      shouldResume: shouldResume,
+      password: true
+    });
+    return (input: MultiStepInput) => inputRestClientToken(input, state);
+  }
+
+  async function inputRestClientToken(input: MultiStepInput, state: Partial<State>) {
+    state.restClientToken = await input.showInputBox({
+      title,
+      step: 10,
+      totalSteps: 10,
+      value: state.restClientToken || '',
+      prompt: 'Enter the client token: the REST_CLIENT_TOKEN value of the install output [leave blank to keep the stored one]',
+      validate: validateValueNotRequiered,
       shouldResume: shouldResume,
       password: true
     });
@@ -600,7 +636,14 @@ export async function initializeProjectWizard(context: ExtensionContext) {
         context.workspaceState.update("dbFlux_REST_SQL_URL",        `${urlPrefix}/${state.restWorkspace}/dbflow/deploy`);
         context.workspaceState.update("dbFlux_REST_OAUTH_TOKEN_URL",`${urlPrefix}/oauth/token`);
         context.workspaceState.update("dbFlux_REST_APP_ID_MAP",     state.restAppIdMap || "");
-        await context.secrets.store(getWorkspaceRootPath()+"|dbFlux_REST_OAUTH_BASIC_B64", state.restOauthBasicB64);
+        context.workspaceState.update("dbFlux_REST_USES_OAUTH",     state.restUsesOauth);
+        // token-only mode asks for no Basic B64
+        if (state.restOauthBasicB64) {
+          await context.secrets.store(getWorkspaceRootPath()+"|dbFlux_REST_OAUTH_BASIC_B64", state.restOauthBasicB64);
+        }
+        if (state.restClientToken) {
+          await context.secrets.store(getWorkspaceRootPath()+"|dbFlux_REST_CLIENT_TOKEN", state.restClientToken.trim());
+        }
 
         context.workspaceState.update("dbFlux_PROJECT_MODE", "SINGLE");
         context.workspaceState.update("dbFlux_APP_SCHEMA", state.projectName.toLowerCase());

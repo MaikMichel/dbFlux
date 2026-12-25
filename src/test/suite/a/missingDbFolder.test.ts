@@ -40,6 +40,10 @@ function projectInfos(projectMode: string): IProjectInfos {
 		restSqlUrl: undefined,
 		restAppSchema: undefined,
 		restWorkspace: undefined,
+		restUsesOauth: true,
+		restClientToken: undefined,
+		restAllowHttp: false,
+		restProxy: undefined,
 	};
 }
 

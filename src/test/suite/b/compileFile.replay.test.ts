@@ -82,7 +82,7 @@ suite('Level B: Compile current File / REST (rest_compile.sh, fake rest_compile)
 	const run = (fake: IFakeRestCompile) => runSnapshotScript(snapshot,
 		{ WORKSPACE: project, REST_URL: fake.sqlUrl, REST_TOKEN_URL: fake.tokenUrl, REST_BASIC_B64: basicB64, REST_CLIENT_TOKEN: clientToken },
 		// the fake speaks http
-		{ cwd: project, env: { DBFLOW_REST_CLIENT_TOKEN: clientToken, DBFLOW_REST_ALLOW_HTTP: 'TRUE' } });
+		{ cwd: project, env: { DBFLOW_REST_ALLOW_HTTP: 'TRUE' } });
 
 	// the rest of the Client contract, for every REST script and both credential modes: restScripts.test.ts
 	test('gets a token with the Basic credential and posts the file as a ZIP with the Bearer token', async () => {

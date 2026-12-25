@@ -28,6 +28,10 @@ function createProjectInfos(projectMode: string, dbPasses?: Record<string, strin
 		restSqlUrl: undefined,
 		restAppSchema: undefined,
 		restWorkspace: undefined,
+		restUsesOauth: true,
+		restClientToken: undefined,
+		restAllowHttp: false,
+		restProxy: undefined,
 	};
 }
 

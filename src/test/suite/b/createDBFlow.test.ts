@@ -118,6 +118,25 @@ suite('Level B: create_dbflow.sh and gen_dbflow.sh (fake git, fake dbFlow setup.
 		}
 	});
 
+	test('create_dbflow.sh (REST, token only): hands over the client token without printing it, and names no OAuth URL', () => {
+		const token = 'client "token" $x';
+		const r = run('create_dbflow.sh', wizEnv({ ...restState, restUsesOauth: 'FALSE', restOauthTokenUrl: '', restOauthBasicB64: '', restClientToken: token }));
+
+		assert.strictEqual(r.code, 0, r.plain);
+		assert.deepStrictEqual([r.setupEnv?.wiz_rest_uses_oauth, r.setupEnv?.wiz_rest_client_token, r.setupEnv?.wiz_rest_oauth_basic_b64], ['FALSE', token, '']);
+		assert.match(r.plain, /REST Uses OAuth:\s+FALSE/);
+		assert.match(r.plain, /REST Client Token:\s+new value/);
+		assert.doesNotMatch(r.plain, /REST OAuth URL/);
+		assert.ok(!r.plain.includes(token), r.plain);
+	});
+
+	test('create_dbflow.sh (REST): without a new client token it says the one of apply.env is kept', () => {
+		const r = run('create_dbflow.sh', wizEnv(restState));
+
+		assert.match(r.plain, /REST OAuth URL:\s+https:/);
+		assert.match(r.plain, /REST Client Token:\s+from apply\.env/);
+	});
+
 	test('create_dbflow.sh: Environment only adds -e', () => {
 		const r = run('create_dbflow.sh', wizEnv({ ...sqlnetState, envOnly: 'YES' }));
 

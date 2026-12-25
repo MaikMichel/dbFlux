@@ -3,7 +3,7 @@ import * as assert from 'assert';
 import { CompileTaskProvider } from '../../../provider/CompileTaskProvider';
 import { compileFileRequest } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot } from '../../helpers/environmentSnapshot';
-import { dbFlowRest, dbFlowSqlnetSingle, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
+import { dbFlowRest, dbFlowSqlnetSingle, levelARestPlaceholders, levelAValues, packageSpecPath } from '../../helpers/fixtureProjects';
 import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // Example cell, level A: Compile current File builds the environment recorded in the snapshot.
@@ -42,7 +42,7 @@ suite('Level A: Compile current File environment snapshots', () => {
 		const { root, task } = await compileTask(dbFlowRest());
 
 		assertEnvironmentSnapshot('compileFile.REST', task,
-			{ WORKSPACE: root, REST_URL: levelAValues.restUrl, REST_TOKEN_URL: levelAValues.restTokenUrl, REST_BASIC_B64: levelAValues.restBasicB64 },
+			levelARestPlaceholders(root),
 			{ cell: 'Compile current File / REST', description: 'dbFlow project, REST (OAuth), package spec in the app schema folder', file: packageSpecPath });
 	});
 });

@@ -6,6 +6,7 @@ import { exec } from "child_process";
 import { LoggingService } from "./LoggingService";
 import { ConfigurationManager } from "./ConfigurationManager";
 import { getDBFlowMode, IProjectInfos } from "../provider/AbstractBashTaskProvider";
+import { isTokenOnly } from "./RestSettings";
 import { CompileTaskStore } from "../stores/CompileTaskStore";
 import { ExtensionContext } from "vscode";
 
@@ -357,6 +358,11 @@ export function showInformationProgress(msg:string, timeoutms:number = 3000) {
   }
 
   export function getPassword(pInfos: IProjectInfos, pTargetUser: string, useDefaultPW: boolean, context: ExtensionContext): string {
+    // the client token is passed on its own, there is no Basic B64
+    if (isTokenOnly(pInfos)) {
+      return "";
+    }
+
     let passWord;
     const dbFluxMode = getDBFlowMode(context);
 

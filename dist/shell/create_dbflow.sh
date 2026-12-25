@@ -22,8 +22,16 @@ if [[ "${wiz_conn_mode}" == "REST" ]]; then
   printf "  REST SQL URL:                     ${BWHITE}${wiz_rest_sql_url}${NC}\n"
   printf "  REST App Schema:                  ${BWHITE}${wiz_rest_app_schema}${NC}\n"
   printf "  REST Workspace:                   ${BWHITE}${wiz_rest_workspace}${NC}\n"
-  printf "  REST OAuth URL:                   ${BWHITE}${wiz_rest_oauth_token_url}${NC}\n"
   printf "  REST Uses OAuth:                  ${BWHITE}${wiz_rest_uses_oauth}${NC}\n"
+  if [[ "${wiz_rest_uses_oauth}" != "FALSE" ]]; then
+    printf "  REST OAuth URL:                   ${BWHITE}${wiz_rest_oauth_token_url}${NC}\n"
+  fi
+  # the token is a secret: only say where it comes from (setup.sh keeps the one of apply.env)
+  if [[ -n "${wiz_rest_client_token}" ]]; then
+    printf "  REST Client Token:                ${BWHITE}new value${NC}\n"
+  else
+    printf "  REST Client Token:                ${BWHITE}from apply.env${NC}\n"
+  fi
 else
   printf "  Connection:                       ${BWHITE}${wiz_db_tns}${NC}\n"
   printf "  Admin User:                       ${BWHITE}${wiz_db_admin_user}${NC}\n"
