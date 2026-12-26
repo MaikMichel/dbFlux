@@ -749,7 +749,7 @@ function addMainFolders(schema: string, folders: any, projectInfos:IProjectInfos
       });
 
       if (foldersCreated.length>0) {
-        const createdFile = writeUserCreationScript(-1, schema, projectInfos.projectName!);
+        const createdFile = writeUserCreationScript(-1, schema, projectInfos.dbAppUser || `${projectInfos.projectName}_depl`);
 
         rewriteInstall();
 

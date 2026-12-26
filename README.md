@@ -78,7 +78,7 @@ The Mode which dbFlux is using, will be display inside the statusbar with a litt
 
 Both project types are configured in a panel. `dbFlux: Initialize Project structure` opens it in a new project, `dbFlux: Configure Project structure` in an existing one. Each exists as `(dbFlux)` and `(dbFlow)`.
 
-- **dbFlux:** the panel stores the settings in VS Code and passwords in its secret storage. Empty required fields are marked, but the panel saves anyway. If the project has no `db` folder yet, it offers to create the folders. In REST mode, **Test Connection** checks the URLs and credentials.
+- **dbFlux:** the panel stores the settings in VS Code and passwords in its secret storage. Empty required fields are marked, but the panel saves anyway. If the project has no `db` folder yet, it offers to create the folders and, if you want, the setup scripts for the database users and the APEX workspace. In REST mode, **Test Connection** checks the URLs and credentials.
 - **dbFlow:** the panel writes `build.env` and `apply.env`. Lines you maintain by hand stay as they are. **Save & Initialize** also runs dbFlow's setup, which generates the project.
 
 Saved settings apply at once. Stored passwords and tokens are never shown.
@@ -204,7 +204,10 @@ Each schemafolder inside **db** folder except `_setup` is build with the same st
 
 
 To work with **dbFlux** you can open an existing **dbFlow** project.
-*BUT* sometimes you don't need CI/CD tools to support your development process. Therefore you can create the desired folder structure with the command: `dbFlux: Initialize Project structure (dbFlux)`. It opens the [configuration panel](#configuration-panels), where you enter the project, its type (see [**Project Structure**](#project-structure 'Project Structure ')) and the database connection. After saving, **dbFlux** offers to create the folders. The database users and the APEX workspace must exist; to have their scripts generated, use `dbFlux: Initialize Project structure (dbFlow)`.
+*BUT* sometimes you don't need CI/CD tools to support your development process. Therefore you can create the desired folder structure with the command: `dbFlux: Initialize Project structure (dbFlux)`. It opens the [configuration panel](#configuration-panels), where you enter the project, its type (see [**Project Structure**](#project-structure 'Project Structure ')) and the database connection. After saving, **dbFlux** offers to create the folders:
+
+- **Create folders and setup scripts** also writes the scripts that create the database users and the APEX workspace with its first user `wsadmin`. `db/_setup/install.sql` runs them all; compile it to create everything in one go. **These scripts drop existing users with the same names.** The script with the app password is added to `.gitignore`. A FLEX project starts with the proxy user only, "Add Schema" and "Add Workspace" write the rest.
+- **Create folders** is the choice when users and workspace exist already. In REST mode it is the only one.
 > If you use FlexMode, you have to create Schemas (Command: `dbFlux: Add Schema`) and Workspace Folders (Command: Add `dbFlux: Workspace`) first. **dbFlux** writes the scripts that create them to `db/_setup/users` and `db/_setup/workspaces`. If the project has a `db/_setup/install.sql`, it is updated to run them all.
 
 

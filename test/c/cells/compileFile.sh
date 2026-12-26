@@ -53,6 +53,69 @@ cleanup_setup_file() {
 }
 
 #########################################
+# the setup scripts of the dbFlux configuration panel: the files are the ones level A recorded
+# (test/snapshots/setup/<mode>). They create users and a workspace of their own, dbflux_probe*
+
+SETUP_SCRIPTS="${JOB_MODE}"
+SETUP_SCRIPTS_PWD="Pr0be&<^'1"
+
+sql_as_sys() {
+  sqlplus -s -L "sys/${DB_SYS_PWD}@${DB_TNS} as sysdba"
+}
+
+prepare_setup_scripts() {
+  local folder="${PROJECT_DIR}/db/_setup"
+  if [[ -d "${folder}" && ! -d "${STEPS_DIR}/setup.orig" ]]; then
+    cp -R "${folder}" "${STEPS_DIR}/setup.orig" || return 1
+  fi
+  mkdir -p "${folder}" && cp -R "${DBFLUX}/test/snapshots/setup/${SETUP_SCRIPTS}/." "${folder}/"
+}
+
+check_setup_scripts() {
+  local user=dbflux_probe logon=dbflux_probe result
+  [[ ${SETUP_SCRIPTS} == "SINGLE" ]] || { user=dbflux_probe_app; logon="dbflux_probe_depl[dbflux_probe_app]"; }
+  result="$(printf 'set heading off feedback off pagesize 0\nselect lower(user) from dual;\nexit\n' \
+    | sqlplus -s -L "${logon}/\"${SETUP_SCRIPTS_PWD}\"@${DB_TNS}" | tr -d '[:space:]')"
+  echo "--- ${logon} is connected as: ${result}"
+  [[ "${result}" == "${user}" ]] || return 1
+  result="$(query_as_system "select count(*) from apex_workspaces where workspace = 'DBFLUX_PROBE'")"
+  echo "--- workspaces DBFLUX_PROBE: ${result}"
+  [[ "${result}" == "1" ]]
+}
+
+cleanup_setup_scripts() {
+  local file
+  while IFS= read -r file; do
+    remove_project_files "db/_setup/${file}" || return 1
+  done < <(cd "${DBFLUX}/test/snapshots/setup/${SETUP_SCRIPTS}" && find . -type f | sed 's|^[.]/||')
+  [[ ! -d "${STEPS_DIR}/setup.orig" ]] || cp -R "${STEPS_DIR}/setup.orig/." "${PROJECT_DIR}/db/_setup/" || return 1
+  sql_as_sys <<'SQL'
+whenever sqlerror exit failure
+begin
+  for w in (select workspace from apex_workspaces where workspace = 'DBFLUX_PROBE') loop
+    apex_instance_admin.remove_workspace(w.workspace, 'N', 'N');
+  end loop;
+  commit;
+  for u in (select username from dba_users where username like 'DBFLUX\_PROBE%' escape '\') loop
+    execute immediate 'drop user ' || u.username || ' cascade';
+  end loop;
+end;
+/
+exit
+SQL
+}
+
+# the second client finds the users and the workspace of the first one
+cells_setup_scripts() {
+  CELL_SETUP=prepare_setup_scripts
+  run_cell_expecting compileFile.SQLNET.setup-scripts "$1: db/_setup/install.sql of the dbFlux panel, ${SETUP_SCRIPTS}" \
+    compileFile.SQLNET.setup ok "SCHEMA CREATION: dbflux_probe" \
+    "DBFLOW_FILE=${PROJECT_DIR}/db/_setup/install.sql DBFLOW_WSPACE=db/_setup/install.sql" check_setup_scripts
+  CELL_SETUP=""
+  cell_step compileFile.SQLNET.setup-scripts.cleanup "drop the users and the workspace of the setup scripts" cleanup_setup_scripts
+}
+
+#########################################
 # reports/: the file runs in the schema its name holds
 
 # the names the snapshots hold: MULTI names its data schema, REST its only schema
@@ -308,6 +371,7 @@ cells_compileFile() {
       CELL_SETUP=prepare_setup_file
       run_cell compileFile.SQLNET.setup "${sqlnet}: a file in db/_setup" compileFile.SQLNET.setup check_role_created_by_sys
       cell_step compileFile.SQLNET.setup.cleanup "restore db/_setup" cleanup_setup_file
+      cells_setup_scripts "${sqlnet}"
 
       cells_compileFile_app compileFile.SQLNET. "${sqlnet}"
       CELL_SETUP=prepare_plugin_image_lowercase
@@ -331,7 +395,8 @@ cells_compileFile() {
       cell_problem_line compileFile.SQLNET.multi.problems "${sqlnet}, MULTI" compileFile.SQLNET.multi
       CELL_SETUP=prepare_report_file
       run_cell compileFile.SQLNET.report "${sqlnet}: a SQL file in reports/" compileFile.SQLNET.report check_report_ran_as_data
-      cell_step compileFile.SQLNET.report.cleanup "drop the report's table" cleanup_report_file ;;
+      cell_step compileFile.SQLNET.report.cleanup "drop the report's table" cleanup_report_file
+      cells_setup_scripts "${sqlnet}, MULTI" ;;
     sqlnet-flex)
       run_cell compileFile.SQLNET.flex "${sqlnet}, FLEX: demo_pkg.pks" compileFile.SQLNET.flex check_demo_pkg_valid
       cell_problem_line compileFile.SQLNET.flex.problems "${sqlnet}, FLEX" compileFile.SQLNET.flex

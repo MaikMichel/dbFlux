@@ -25,7 +25,7 @@ export function ordsAliasError(alias: string): string | undefined {
 
 const trimPrefix = (prefix: string) => prefix.trim().replace(/\/+$/, "");
 
-export function buildRestUrls(prefix: string, alias: string): IRestUrls {
+function buildRestUrls(prefix: string, alias: string): IRestUrls {
   const urlStem = `${trimPrefix(prefix)}/${alias}`;
   return { restSqlUrl: `${urlStem}/dbflow/deploy`, restOauthTokenUrl: `${urlStem}/oauth/token` };
 }

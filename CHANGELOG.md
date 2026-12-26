@@ -17,7 +17,7 @@
 - New: #30 `REST_PROXY` (what `curl --proxy` takes, SOCKS proxies included) is used for every REST request, except to a host in `NO_PROXY`
 - New: curl timeouts for REST compile are configurable via VS Code settings
 - New: REST connection mode is selectable in the dbFlux and dbFlow configuration panels, and `dbFlux: Show REST Compile Installation Guide` shows how to install the server side
-- New: Webview configuration panel for dbFlux projects: marks empty required fields, tests the REST connection, and offers to create the project folders when they do not exist yet
+- New: Webview configuration panel for dbFlux projects: marks empty required fields, tests the REST connection, and offers to create the project folders when they do not exist yet, with or without the scripts for the database users, the APEX workspace and `db/_setup/install.sql`
 - New: REST compile shows the `log_results` table with ISO timestamps
 - New: Webview configuration panel for dbFlow projects (shows a hint when the project mode is not saved yet)
 - New: #67 dbFlow config panel has a field for the ORDS alias: the REST URLs are built from prefix and alias instead of prefix and workspace name. The default for a new project is the lowercase app schema.
@@ -64,7 +64,9 @@
 - Fix: Export Static Files and Plugin Files exported no file with SQLcl
 - Fix: Export Static Files, Plugin Files, DB Schema and DB Object fail and show the output of the SQL client when it is no readable export, instead of reporting "export done"
 - Chg: Execute utPLSQL tests / test with current Package: a failed or errored test now fails the task, and so does a run that ends with an Oracle error instead of a result. The report still opens. Code coverage is unchanged
-- Chg: **Breaking** - Initialize Project structure opens the configuration panel instead of asking step by step. For a dbFlux project it creates the folders, but no longer the scripts for the database users and the APEX workspace, nor `db/_setup/install.sql`
+- Chg: Initialize Project structure opens the configuration panel instead of asking step by step
+- Fix: The scripts that create the database users contain the password as entered (`&`, `<` and quotes were changed) and no longer print it
+- Fix: Add Schema grants the proxy connection to the configured `DB_APP_USER` instead of `<project>_depl`
 - Chg: Minimum required VS Code version is now 1.120.0
 - Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
 - Chg: **Breaking** - #30 REST mode follows the rest_compile client contract of dbFlow 4.0.0. To keep using it:

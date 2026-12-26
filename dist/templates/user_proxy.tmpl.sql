@@ -1,4 +1,4 @@
-set define '^'
+set define off
 set verify off
 
 prompt
@@ -25,7 +25,7 @@ exception
 end;
 /
 
-prompt create user {{proxy_user}} identified by {{db_app_pwd}} default tablespace ^deftablespace
+prompt create user {{proxy_user}} default tablespace users
 create user {{proxy_user}} identified by "{{db_app_pwd}}"
   default tablespace users
   temporary tablespace temp

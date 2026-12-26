@@ -6,6 +6,7 @@ import { removeDBFluxConfig } from '../../../helper/ConfigurationManager';
 import { DBFluxConfigPanel } from '../../../ui/DBFluxConfigPanel';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { FakeWebviews, IFakeWebviewPanel } from '../../helpers/fakeWebview';
+import { assertSetupSnapshot } from '../../helpers/environmentSnapshot';
 import { startFakeRestCompile } from '../../helpers/fakeRestCompile';
 import { dbFluxRestSecrets, dbFluxRestState, fixtureProjects, levelAValues } from '../../helpers/fixtureProjects';
 import { clearTestWorkspace, fakeContext, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
@@ -28,7 +29,8 @@ suite('Level A: dbFlux configuration panel', function () {
 		answers = {};
 		webviews = new FakeWebviews();
 		driver = new CommandDriver(fakeContext(), {
-			messageAnswer: message => Object.entries(answers).find(([start]) => message.startsWith(start))?.[1],
+			// only a button the message has can be pressed
+			messageAnswer: (message, items) => Object.entries(answers).find(([start, answer]) => message.startsWith(start) && items.includes(answer))?.[1],
 			skipCommands: ['dbFlux.reloadExtension', 'workbench.action.reloadWindow'],
 		});
 	});
@@ -98,6 +100,83 @@ suite('Level A: dbFlux configuration panel', function () {
 			'dbFlux: Configuration saved.',
 		]);
 		assert.deepStrictEqual(driver.run.commands, [], 'no reload unless the user asks for it');
+	});
+
+	suite('Setup scripts', () => {
+		const question = 'dbFlux: The project folder structure does not exist yet';
+		const withScripts = 'Create folders and setup scripts';
+		// level C runs the recorded scripts: the names must not be those of a fixture project
+		const probe = {
+			command: 'save', connMode: 'SQLNET', projectName: 'dbflux_probe', dbTns: levelAValues.tns, dbAdminUser: 'sys', workspace: 'dbflux_probe',
+			dbAppPwd: `Pr0be&<^'1`, appSchema: 'dbflux_probe_app', dataSchema: 'dbflux_probe_data', logicSchema: 'dbflux_probe_logic',
+		};
+		const probes = {
+			MULTI:  { ...probe, projectMode: 'MULTI', dbAppUser: 'dbflux_probe_depl' },
+			SINGLE: { ...probe, projectMode: 'SINGLE', dbAppUser: 'dbflux_probe', appSchema: 'dbflux_probe' },
+		};
+		const file = (name: string) => path.join(testWorkspaceRoot(), name);
+		const offered = () => driver.run.infos.find(m => m.startsWith(question)) ?? '';
+
+		for (const mode of ['MULTI', 'SINGLE'] as const) {
+			test(`${mode}: writes the scripts for users and workspace and install.sql; git ignores the one with the password`, async () => {
+				answers[question] = withScripts;
+				const { panel } = await openPanel();
+				await panel.send(probes[mode]);
+
+				assertSetupSnapshot(mode, file('db/_setup'));
+				const withPassword = `db/_setup/users/${mode === 'SINGLE' ? '01_create_dbflux_probe' : '00_create_dbflux_probe_depl'}.sql`;
+				assert.ok(fs.readFileSync(file(withPassword), 'utf8').includes(`identified by "${probe.dbAppPwd}"`), 'the password is written as entered');
+				assert.ok(fs.readFileSync(file('.gitignore'), 'utf8').split(/\r?\n/).includes(withPassword));
+				assert.match(driver.run.warnings.join(), /drops existing users/);
+				for (const [, include] of fs.readFileSync(file('db/_setup/install.sql'), 'utf8').matchAll(/^@([^@].*)$/gm)) {
+					assert.ok(fs.existsSync(file(include)), include);
+				}
+			});
+		}
+
+		test('FLEX: only the proxy user, the schemas follow with Add Schema', async () => {
+			answers[question] = withScripts;
+			const { panel } = await openPanel();
+			await panel.send({ ...probes.MULTI, projectMode: 'FLEX' });
+
+			assert.strictEqual(fs.readFileSync(file('db/_setup/install.sql'), 'utf8'), '@db/_setup/users/00_create_dbflux_probe_depl.sql\n');
+			assert.deepStrictEqual(fs.readdirSync(file('db/_setup/workspaces')), []);
+		});
+
+		for (const [what, dbAppPwd] of [['masked', mask], ['empty', '']]) {
+			test(`the password field left ${what}: the script gets the stored password`, async () => {
+				answers[question] = withScripts;
+				const { panel } = await openPanel({}, { [secretKey('dbFlux_DB_APP_PWD')]: 'stored-pwd' });
+				await panel.send({ ...probes.SINGLE, dbAppPwd });
+
+				assert.ok(fs.readFileSync(file('db/_setup/users/01_create_dbflux_probe.sql'), 'utf8').includes('identified by "stored-pwd"'));
+			});
+		}
+
+		test('"Create folders" writes no script', async () => {
+			answers[question] = 'Create folders';
+			const { panel } = await openPanel();
+			await panel.send(probes.MULTI);
+
+			assert.deepStrictEqual(fs.readdirSync(file('db/_setup')).sort(), ['users', 'workspaces']);
+			assert.deepStrictEqual([fs.readdirSync(file('db/_setup/users')), fs.existsSync(file('.gitignore'))], [[], false]);
+		});
+
+		for (const [what, change, reason] of [
+			['without a password', { dbAppPwd: '' }, /app user and its password are needed/],
+			['with a name that is no plain identifier', { dataSchema: 'x cascade; drop user y' }, /not allowed/],
+			['with a workspace name that leaves the folder', { workspace: '../../x' }, /not allowed/],
+			['when the app user is one of the schemas', { dbAppUser: 'DBFLUX_PROBE_APP' }, /different names/],
+		] as const) {
+			test(`${what} no scripts are offered, and the question says why`, async () => {
+				answers[question] = withScripts;
+				const { panel } = await openPanel();
+				await panel.send({ ...probes.MULTI, ...change });
+
+				assert.match(offered(), reason);
+				assert.ok(!fs.existsSync(file('db/_setup/install.sql')));
+			});
+		}
 	});
 
 	test('Configure with the masked password keeps the stored secret and does not touch the folders', async () => {

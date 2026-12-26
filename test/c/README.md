@@ -21,6 +21,7 @@ You need Docker with compose and bash; you don't need Oracle clients or Node. Do
 | `test/c/compose.yml` | The override that mounts this checkout read-only into the runner, at the same path as on the host. |
 | `test/c/jobs/<job>.env` | One CI job each: project, mode, connection, clients, workspace, APP_ID. The names must be the ones level A uses (`src/test/helpers/fixtureProjects.ts`), because the snapshots hold them literally. |
 | `test/snapshots/upload/` | The upload snapshots: the upload SQL files of static and plugin files, recorded by level A. |
+| `test/snapshots/setup/` | The setup scripts the dbFlux configuration panel writes (users, workspace, `install.sql`) for SINGLE and MULTI, recorded by level A. |
 | `test/fixtures/c/` | The overlay added to the project that dbFlow generates. It uses dbFlow's tokens (`__DATA__`, `__LOGIC__`, `__APP__`, `__WS__`, `__APPID__`) and is rendered for each mode by dbFlow's `fixture_replace_tokens`. FLEX moves `apex/`, `static/`, `plugin/` and `rest/` below the app schema. |
 
 ## Jobs
@@ -60,7 +61,7 @@ Static and plugin files are uploaded by an SQL file that dbFlux writes before th
 
 | File | Cells |
 |---|---|
-| `compileFile.sh` | Compile current File: packages in every mode, `db/_setup`, reports, REST modules, `install.sql` of an application, static and plugin files, a compile error as a problem line, a missing `@` include, an upload that fails, a wrong client token |
+| `compileFile.sh` | Compile current File: packages in every mode, `db/_setup`, the setup scripts of the dbFlux configuration panel, reports, REST modules, `install.sql` of an application, static and plugin files, a compile error as a problem line, a missing `@` include, an upload that fails, a wrong client token |
 | `compileSchemas.sh` | Compile selected Schemas: SQLNET in every mode and REST, invalid objects and problem lines |
 | `exports.sh` | The export commands and Remove Static Application File: SQLNET in every mode and REST |
 | `runTrigger.sh` | Run trigger for current File: SQLNET in every mode, a missing trigger file |

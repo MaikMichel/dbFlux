@@ -125,6 +125,26 @@ export function assertUploadSnapshot(name: string, sqlFile: string): void {
 		`upload SQL snapshot ${name} differs; if the change is intended, run: DBFLUX_UPDATE_SNAPSHOTS=1 npm test`);
 }
 
+// Level A: the setup scripts the dbFlux panel writes below <setupFolder> (users, workspace, install.sql) must
+// match test/snapshots/setup/<name>/, or rewrite it in update mode. Level C runs them.
+export function assertSetupSnapshot(name: string, setupFolder: string): void {
+	const snapshot = path.join(snapshotDir, 'setup', name);
+	const read = (root: string): Record<string, string> => !fs.existsSync(root) ? {} : Object.fromEntries(
+		(fs.readdirSync(root, { recursive: true }) as string[]).filter(file => file.endsWith('.sql')).sort()
+			.map(file => [file.split(path.sep).join('/'), fs.readFileSync(path.join(root, file), 'utf8')]));
+	const actual = read(setupFolder);
+	if (isUpdateMode()) {
+		fs.rmSync(snapshot, { recursive: true, force: true });
+		for (const [file, content] of Object.entries(actual)) {
+			fs.mkdirSync(path.dirname(path.join(snapshot, file)), { recursive: true });
+			fs.writeFileSync(path.join(snapshot, file), content);
+		}
+		return;
+	}
+	assert.deepStrictEqual(actual, read(snapshot),
+		`setup scripts ${name} differ; if the change is intended, run: DBFLUX_UPDATE_SNAPSHOTS=1 npm test`);
+}
+
 function fill(value: string, values: PlaceholderValues, where: string): string {
 	return value.replace(/\{\{([A-Z0-9_]+)\}\}/g, (_match, name: string) => {
 		if (!(name in values)) {
