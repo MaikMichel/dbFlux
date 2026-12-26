@@ -19,6 +19,10 @@ export function defaultOrdsAlias(appSchema: string): string {
   return appSchema.trim().toLowerCase();
 }
 
+export function ordsAliasError(alias: string): string | undefined {
+  return /^[^\s/?#]+$/.test(alias.trim()) ? undefined : "The ORDS alias is one part of the URL: no blanks and none of / ? #.";
+}
+
 const trimPrefix = (prefix: string) => prefix.trim().replace(/\/+$/, "");
 
 export function buildRestUrls(prefix: string, alias: string): IRestUrls {

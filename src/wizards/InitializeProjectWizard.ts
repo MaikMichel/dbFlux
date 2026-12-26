@@ -20,7 +20,7 @@ import { refuseCommand, refuseInRestMode } from '../helper/ModeGuard';
 import { installScriptFor, saveInstallScript } from '../helper/RestInstallScript';
 import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from '../helper/RestSettings';
 import { stripNumericPrefix } from '../helper/SchemaFolder';
-import { buildRestUrls } from '../helper/RestUrls';
+import { buildRestUrls, defaultOrdsAlias, ordsAliasError, splitRestUrls } from '../helper/RestUrls';
 
 
 
@@ -174,6 +174,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     restWorkspace: string;
     restAppSchema: string;
     restUrlPrefix: string;
+    restOrdsAlias: string;
     restAppIdMap: string;
     restUsesOauth: string;
     restOauthBasicB64: string;
@@ -195,6 +196,12 @@ export async function initializeProjectWizard(context: ExtensionContext) {
       state.restWorkspace = context.workspaceState.get("dbFlux_REST_WORKSPACE") || "";
       state.restAppSchema = context.workspaceState.get("dbFlux_REST_APP_SCHEMA") || "";
       state.restAppIdMap  = context.workspaceState.get("dbFlux_REST_APP_ID_MAP") || "";
+      const { prefix, alias } = splitRestUrls({
+        restSqlUrl:        context.workspaceState.get("dbFlux_REST_SQL_URL") || "",
+        restOauthTokenUrl: context.workspaceState.get("dbFlux_REST_OAUTH_TOKEN_URL") || "",
+      });
+      state.restUrlPrefix = prefix;
+      state.restOrdsAlias = alias;
     }
 
     if (state.projectName.length === 0) {
@@ -312,7 +319,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     const choice = await input.showQuickPick({
       title,
       step: 3,
-      totalSteps: 10,
+      totalSteps: 11,
       placeholder: 'Have you already installed the REST endpoint in your APEX workspace?',
       items: answers,
       activeItem: answers[0],
@@ -330,7 +337,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     state.restWorkspace = await input.showInputBox({
       title,
       step: 4,
-      totalSteps: 10,
+      totalSteps: 11,
       value: state.restWorkspace || state.projectName || '',
       prompt: 'Enter REST target workspace',
       validate: validateValueIsRequiered,
@@ -343,7 +350,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     state.restAppSchema = await input.showInputBox({
       title,
       step: 5,
-      totalSteps: 10,
+      totalSteps: 11,
       value: state.restAppSchema || state.projectName || '',
       prompt: 'Enter REST target app schema',
       validate: validateValueIsRequiered,
@@ -356,20 +363,33 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     state.restUrlPrefix = await input.showInputBox({
       title,
       step: 6,
-      totalSteps: 10,
+      totalSteps: 11,
       value: state.restUrlPrefix || '',
       prompt: 'Enter REST URL prefix (e.g. https://oracleapex.com/ords)',
       validate: validateValueIsRequiered,
       shouldResume: shouldResume
     });
+    return (input: MultiStepInput) => inputRestOrdsAlias(input, state);
+  }
+
+  async function inputRestOrdsAlias(input: MultiStepInput, state: Partial<State>) {
+    state.restOrdsAlias = (await input.showInputBox({
+      title,
+      step: 7,
+      totalSteps: 11,
+      value: state.restOrdsAlias || defaultOrdsAlias(state.restAppSchema!),
+      prompt: 'Enter ORDS alias, the URL mapping of the app schema (<prefix>/<alias>/dbflow/deploy)',
+      validate: async (alias: string) => ordsAliasError(alias),
+      shouldResume: shouldResume
+    })).trim();
     return (input: MultiStepInput) => inputRestAppIdMap(input, state);
   }
 
   async function inputRestAppIdMap(input: MultiStepInput, state: Partial<State>) {
     state.restAppIdMap = await input.showInputBox({
       title,
-      step: 7,
-      totalSteps: 10,
+      step: 8,
+      totalSteps: 11,
       value: state.restAppIdMap || '',
       prompt: 'Enter REST app ID mapping source:target [,source:target] (optional)',
       validate: validateValueNotRequiered,
@@ -382,8 +402,8 @@ export async function initializeProjectWizard(context: ExtensionContext) {
     const stored = restUsesOauth(state.restUsesOauth ?? context.workspaceState.get("dbFlux_REST_USES_OAUTH")) ? "TRUE" : "FALSE";
     state.restUsesOauth = await input.showQuickPick({
       title,
-      step: 8,
-      totalSteps: 10,
+      step: 9,
+      totalSteps: 11,
       placeholder: 'Pick the credentials the REST endpoint was installed with',
       items: REST_CREDENTIALS,
       activeItem: REST_CREDENTIALS.find(c => c.usesOauth === stored),
@@ -400,8 +420,8 @@ export async function initializeProjectWizard(context: ExtensionContext) {
   async function inputRestOauthBasicB64(input: MultiStepInput, state: Partial<State>) {
     state.restOauthBasicB64 = await input.showInputBox({
       title,
-      step: 9,
-      totalSteps: 10,
+      step: 10,
+      totalSteps: 11,
       value: state.restOauthBasicB64 || '',
       prompt: 'Enter REST OAuth Basic B64 value (base64-encoded client_id:client_secret)',
       validate: validateValueIsRequiered,
@@ -414,8 +434,8 @@ export async function initializeProjectWizard(context: ExtensionContext) {
   async function inputRestClientToken(input: MultiStepInput, state: Partial<State>) {
     state.restClientToken = await input.showInputBox({
       title,
-      step: 10,
-      totalSteps: 10,
+      step: 11,
+      totalSteps: 11,
       value: state.restClientToken || '',
       prompt: 'Enter the client token: the REST_CLIENT_TOKEN value of the install output [leave blank to keep the stored one]',
       validate: validateValueNotRequiered,
@@ -630,7 +650,7 @@ export async function initializeProjectWizard(context: ExtensionContext) {
       context.workspaceState.update("dbFlux_CONN_MODE", isRest ? "REST" : "SQLNET");
 
       if (isRest) {
-        const { restSqlUrl, restOauthTokenUrl } = buildRestUrls(state.restUrlPrefix, state.restWorkspace);
+        const { restSqlUrl, restOauthTokenUrl } = buildRestUrls(state.restUrlPrefix, state.restOrdsAlias);
         context.workspaceState.update("dbFlux_REST_WORKSPACE",      state.restWorkspace);
         context.workspaceState.update("dbFlux_REST_APP_SCHEMA",     state.restAppSchema);
         context.workspaceState.update("dbFlux_REST_SQL_URL",        restSqlUrl);

@@ -13,8 +13,8 @@ export interface IQuickInputStubs {
 }
 
 export interface IQuickInputRun {
-	// every input shown, in order: the title and the quick pick items (labels) or the input box prompt
-	shown: { title?: string, items?: string[], prompt?: string }[];
+	// every input shown, in order: the title and the quick pick items (labels) or the input box prompt and preset value
+	shown: { title?: string, items?: string[], prompt?: string, value?: string }[];
 }
 
 function fakeInput(kind: 'pick' | 'box', onShow: (input: any) => void): any {
@@ -63,7 +63,7 @@ export function stubQuickInputs(stubs: IQuickInputStubs = {}): { run: IQuickInpu
 		}
 	});
 	window.createInputBox = () => fakeInput('box', input => {
-		run.shown.push({ title: input.title, prompt: input.prompt });
+		run.shown.push({ title: input.title, prompt: input.prompt, value: input.value });
 		const answer = stubs.inputBox ? stubs.inputBox({ title: input.title, prompt: input.prompt, value: input.value }) : input.value;
 		if (answer === undefined) {
 			input.emitters.hide.fire();
