@@ -45,12 +45,14 @@ export async function initializeDBFlowProjectWizard() : Promise<State> {
 
     const urls = { restSqlUrl: applyEnv.parsed?.REST_SQL_URL || "", restOauthTokenUrl: applyEnv.parsed?.REST_OAUTH_TOKEN_URL || "" };
     state.restUrlPrefix = splitRestUrls(urls).prefix;
-    const shown = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
+    // no step asks for the alias: the one of the URLs, else the workspace
+    const alias = splitRestUrls(urls).alias;
+    const shown = { restUrlPrefix: state.restUrlPrefix, restOrdsAlias: alias ?? "" };
 
     await MultiStepInput.run(input => inputProjectName(input, state));
 
     if (state.connMode === "REST") {
-      Object.assign(state, resolveRestUrls(urls, shown, { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace }, state.restUsesOauth === "TRUE"));
+      Object.assign(state, resolveRestUrls(urls, shown, { restUrlPrefix: state.restUrlPrefix, restOrdsAlias: alias ?? state.restWorkspace! }, state.restUsesOauth === "TRUE"));
     }
 
     return state as State;

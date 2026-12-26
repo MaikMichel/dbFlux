@@ -5,7 +5,7 @@ import * as dotenv from "dotenv";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window, workspace } from "vscode";
 import { decodePassword, encodedPasswordAssignmentValue, enteredAssignmentValue, envAssignmentValue, expressionAssignmentValue, expressionText, readEnvFile as readBashEnvFile, toExpression } from "../helper/EnvFile";
 import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
-import { IRestUrlInputs, resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
+import { defaultOrdsAlias, IRestUrlInputs, resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { refreshActiveProjectInfos, resolveProjectMode } from "../provider/AbstractBashTaskProvider";
 import type { State } from "../provider/GenerateDBFlowProjectProvider";
@@ -66,14 +66,16 @@ export function buildEnvKeys(flex: boolean): { managed: string[], preserved: str
   return { managed, preserved };
 }
 
+const hasRestUrls = (state: Pick<State, "restSqlUrl" | "restOauthTokenUrl">) => !!(state.restSqlUrl || state.restOauthTokenUrl);
+
 export class DBFlowConfigPanel {
   private static currentPanel?: DBFlowConfigPanel;
   private readonly panel: WebviewPanel;
   // apply.env values that refer to a variable, as written: shown and saved as they are
   private applyReferences: Record<string, string> = {};
-  // prefix and workspace as the page shows them, or as the last save in REST mode took them over:
+  // prefix and ORDS alias as the page shows them, or as the last save in REST mode took them over:
   // the REST URLs are rebuilt only when the user changes one of them
-  private shownRestInputs: IRestUrlInputs = { restUrlPrefix: "", restWorkspace: "" };
+  private shownRestInputs: IRestUrlInputs = { restUrlPrefix: "", restOrdsAlias: "" };
 
   static createOrShow(context: ExtensionContext, onInitialize: InitializeCallback): void {
     if (DBFlowConfigPanel.currentPanel) {
@@ -109,7 +111,7 @@ export class DBFlowConfigPanel {
 
   private async getHtml(_webview: Webview): Promise<string> {
     const state = this.readState();
-    this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
+    this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restOrdsAlias: state.restOrdsAlias };
     const ctx = {
       ...state,
       generateModeIsGenerate: state.generateMode === "generate",
@@ -129,6 +131,8 @@ export class DBFlowConfigPanel {
       dbAppPwd: state.dbAppPwd ? PWD_MASK : "",
       restOauthBasicB64: state.restOauthBasicB64 ? PWD_MASK : "",
       restClientToken: state.restClientToken ? PWD_MASK : "",
+      // without URLs the alias is a default that follows the app schema
+      restUrlsExist: hasRestUrls(state),
       restAllowHttpEnabled: state.restAllowHttp === "TRUE",
       restProxy: this.shownProxy(state.restProxy),
       buildEnvExists: fs.existsSync(this.buildEnvPath()),
@@ -157,7 +161,7 @@ export class DBFlowConfigPanel {
 
     this.writeEnvFiles(state, previous);
     if (state.connMode === "REST") {
-      this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restWorkspace: state.restWorkspace };
+      this.shownRestInputs = { restUrlPrefix: state.restUrlPrefix, restOrdsAlias: state.restOrdsAlias };
     }
     this.panel.webview.postMessage({ type: "saveResult", success: true, message: "dbFlow configuration saved." });
 
@@ -192,6 +196,8 @@ export class DBFlowConfigPanel {
     const restWorkspace = apply.REST_WORKSPACE || build.WORKSPACE || projectName;
     const restSqlUrl = apply.REST_SQL_URL || "";
     const restOauthTokenUrl = apply.REST_OAUTH_TOKEN_URL || "";
+    const restAppSchema = apply.REST_APP_SCHEMA || build.APP_SCHEMA || projectName;
+    const { prefix: restUrlPrefix, alias } = splitRestUrls({ restSqlUrl, restOauthTokenUrl });
 
     return {
       title: "dbFlow Configuration",
@@ -221,8 +227,9 @@ export class DBFlowConfigPanel {
       envOnly: "NO",
       applyOnly: "NO",
       restWorkspace,
-      restAppSchema: apply.REST_APP_SCHEMA || build.APP_SCHEMA || projectName,
-      restUrlPrefix: splitRestUrls({ restSqlUrl, restOauthTokenUrl }).prefix,
+      restAppSchema,
+      restUrlPrefix,
+      restOrdsAlias: alias ?? defaultOrdsAlias(restAppSchema),
       restSqlUrl,
       restOauthTokenUrl,
       restAppIdMap: apply.REST_APP_ID_MAP || "",
@@ -243,11 +250,13 @@ export class DBFlowConfigPanel {
     // an emptied field is unchanged
     const shown = this.shownRestInputs;
     const restUrlPrefix = (msg.restUrlPrefix || shown.restUrlPrefix).trim();
-    const restWorkspace = (msg.restWorkspace || shown.restWorkspace || projectName).trim();
+    const restWorkspace = (msg.restWorkspace || previous.restWorkspace || projectName).trim();
+    const restAppSchema = msg.restAppSchema || previous.restAppSchema || projectName;
+    const restOrdsAlias = (msg.restOrdsAlias ?? "").trim() || (hasRestUrls(previous) ? shown.restOrdsAlias : defaultOrdsAlias(restAppSchema));
     const restUsesOauthValue = this.checkedOrPrevious(msg.restUsesOauth, previous.restUsesOauth);
     // SQLNET hides the fields and keeps the URLs of the file
     const { restSqlUrl, restOauthTokenUrl } = connMode === "REST"
-      ? resolveRestUrls(previous, shown, { restUrlPrefix, restWorkspace }, restUsesOauthValue === "TRUE")
+      ? resolveRestUrls(previous, shown, { restUrlPrefix, restOrdsAlias }, restUsesOauthValue === "TRUE")
       : previous;
     const generateMode = msg.generateMode || "generate";
 
@@ -277,8 +286,9 @@ export class DBFlowConfigPanel {
       envOnly: generateMode === "envOnly" ? "YES" : "NO",
       applyOnly: generateMode === "applyOnly" ? "YES" : "NO",
       restWorkspace,
-      restAppSchema: msg.restAppSchema || previous.restAppSchema || projectName,
+      restAppSchema,
       restUrlPrefix,
+      restOrdsAlias,
       restSqlUrl,
       restOauthTokenUrl,
       restAppIdMap: msg.restAppIdMap || "",
@@ -314,6 +324,9 @@ export class DBFlowConfigPanel {
       return state.restUsesOauth === "TRUE"
         ? "REST mode requires REST URLs, workspace, app schema, and OAuth Basic B64."
         : "REST mode requires REST URL, workspace, and app schema.";
+    }
+    if (state.connMode === "REST" && /[\s/?#]/.test(state.restOrdsAlias)) {
+      return "The ORDS alias is one part of the URL: no blanks and none of / ? #.";
     }
     if (state.connMode === "REST" && state.restUsesOauth === "TRUE"
         && (!state.restOauthTokenUrl || !environmentWins("REST_OAUTH_BASIC_B64", state.restOauthBasicB64))) {
