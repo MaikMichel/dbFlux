@@ -17,6 +17,7 @@ user.dbFlux.config.json
 CLAUDE.md
 AGENTS.md
 GLOSSARY.md
+CONTRIBUTING.md
 docs/**
 notes.md
 eslint.config.mjs

@@ -1,6 +1,9 @@
 # Change Log
 
 ## [Unreleased]
+
+**Upgrading from 5.x:** the breaking changes, and what to do about them, are in [Upgrading to 6.0.0](https://github.com/MaikMichel/dbFlux/blob/main/docs/migrating.md#upgrading-to-600).
+
 - New: File icon theme "dbFlux Icons" with icons for all dbFlow project folders and for PL/SQL, SQL, JS, CSS and other common files
 - New: REST connection mode (CONN_MODE=REST) now supports almost all features of the SQLNET mode (requires rest_compile with `api_level` 4 on the server, see the breaking changes below):
   - Compile Schemas (invalid/all objects)
@@ -13,10 +16,11 @@
 - New: #30 REST without OAuth (`REST_USES_OAUTH=FALSE`, installed with `install_no_oauth.sql`): the client token is the only credential
 - New: #30 `REST_PROXY` (what `curl --proxy` takes, SOCKS proxies included) is used for every REST request, except to a host in `NO_PROXY`
 - New: curl timeouts for REST compile are configurable via VS Code settings
-- New: REST connection mode is selectable in the dbFlux and dbFlow initialization wizards, including the REST compile install guide
+- New: REST connection mode is selectable in the dbFlux and dbFlow configuration panels, and `dbFlux: Show REST Compile Installation Guide` shows how to install the server side
+- New: Webview configuration panel for dbFlux projects: marks empty required fields, tests the REST connection, and offers to create the project folders when they do not exist yet
 - New: REST compile shows the `log_results` table with ISO timestamps
 - New: Webview configuration panel for dbFlow projects (shows a hint when the project mode is not saved yet)
-- New: #67 dbFlow config panel has a field for the ORDS alias: the REST URLs are built from prefix and alias instead of prefix and workspace name. The default for a new project is the lowercase app schema. Initialize dbFlux Project asks for the alias too
+- New: #67 dbFlow config panel has a field for the ORDS alias: the REST URLs are built from prefix and alias instead of prefix and workspace name. The default for a new project is the lowercase app schema.
 - New: `VAR_LIST` substitutions are expanded during SQL compilation
 - New: Synonyms folder is created when initializing a dbFlux project
 - New: SINGLE over SQLNET warns once per session when the schema folder differs from `DB_APP_USER` and `DB_APP_USER` still holds a proxy grant to a user of that name (leftover proxy setup, `user_proxies`). The objects are created in `DB_APP_USER`; the compile still runs
@@ -60,15 +64,16 @@
 - Fix: Export Static Files and Plugin Files exported no file with SQLcl
 - Fix: Export Static Files, Plugin Files, DB Schema and DB Object fail and show the output of the SQL client when it is no readable export, instead of reporting "export done"
 - Chg: Execute utPLSQL tests / test with current Package: a failed or errored test now fails the task, and so does a run that ends with an Oracle error instead of a result. The report still opens. Code coverage is unchanged
+- Chg: **Breaking** - Initialize Project structure opens the configuration panel instead of asking step by step. For a dbFlux project it creates the folders, but no longer the scripts for the database users and the APEX workspace, nor `db/_setup/install.sql`
 - Chg: Minimum required VS Code version is now 1.120.0
-- Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), esbuild, `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
+- Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
 - Chg: **Breaking** - #30 REST mode follows the rest_compile client contract of dbFlow 4.0.0. To keep using it:
-  - Upgrade the server: every REST command, compiling a single file included, now needs `api_level` 4 or higher. Re-run the install script (dbFlow projects: update the `.dbFlow` submodule and run `.dbFlow/setup.sh --refresh-rest-setup` first). The upgrade recreates the `rest_compile_logs` table empty
+  - Upgrade the server to the rest_compile of dbFlow 4.0.0: every REST command, compiling a single file included, now needs `api_level` 4 or higher. Re-run the install script (dbFlow projects: update the `.dbFlow` submodule and run `.dbFlow/setup.sh --refresh-rest-setup` first). The upgrade recreates the `rest_compile_logs` table empty
   - Set `REST_CLIENT_TOKEN` (`apply.env`, environment or dbFlux config panel): every request sends the client token, without it no REST command starts. The install script prints it once, when it creates the token (also on the upgrade of an installation without one); `exec rest_compile.rotate_client_token` creates a new one
   - Use `https://`: `http://` URLs are refused unless `REST_ALLOW_HTTP=TRUE`
 - Chg: #30 Environment variables win over the stored values for `REST_CLIENT_TOKEN`, `REST_OAUTH_BASIC_B64` and `REST_ALLOW_HTTP`
 - Chg: #30 REST install guide takes the script from the project (`db/_setup/rest_compile`) and says when the `.dbFlow` submodule or the copy is out of date; without `.dbFlow` it saves the script of the dbFlow release 4.0.0 instead of the `develop` branch
-- Chg: Projects configured only with `xcl.yml` / `.xcl/env.yml` are no longer detected. Migrate them to dbFlow (`build.env` + `apply.env`) or initialize them as dbFlux project
+- Chg: **Breaking** - Projects configured only with `xcl.yml` / `.xcl/env.yml` are no longer detected. Migrate them to dbFlow (`build.env` + `apply.env`) or initialize them as dbFlux project
 - Chg: Commands that need a SQL*Net connection are hidden in REST mode and refuse to run when called anyway: utPLSQL tests and code coverage, Run SQLcl/SQL+, Run trigger for current File, Enable FlexMode, Convert Project to dbFlow. Compiling files in `db/_setup` is refused in REST mode before asking for admin credentials
 
 ## [5.7.0 - 2025-02-19]
