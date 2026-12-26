@@ -141,8 +141,8 @@ export class DBFluxConfigPanel {
       }
     }
 
-    // an unchanged password is sent as mask, the scripts need the stored one
-    const dbAppPwd = msg.dbAppPwd === PWD_MASK ? await context.secrets.get(prefix + "dbFlux_DB_APP_PWD") : msg.dbAppPwd;
+    // masked or empty means the stored password is kept: the scripts need that one
+    const dbAppPwd = msg.dbAppPwd && msg.dbAppPwd !== PWD_MASK ? msg.dbAppPwd : await context.secrets.get(prefix + "dbFlux_DB_APP_PWD");
     await this.offerProjectStructure({ ...msg, dbAppPwd });
 
     const applied = await refreshActiveProjectInfos(context);

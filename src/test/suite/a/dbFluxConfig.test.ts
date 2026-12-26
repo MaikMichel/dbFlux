@@ -143,13 +143,15 @@ suite('Level A: dbFlux configuration panel', function () {
 			assert.deepStrictEqual(fs.readdirSync(file('db/_setup/workspaces')), []);
 		});
 
-		test('a masked password is replaced by the stored one', async () => {
-			answers[question] = withScripts;
-			const { panel } = await openPanel({}, { [secretKey('dbFlux_DB_APP_PWD')]: 'stored-pwd' });
-			await panel.send({ ...probes.SINGLE, dbAppPwd: mask });
+		for (const [what, dbAppPwd] of [['masked', mask], ['empty', '']]) {
+			test(`the password field left ${what}: the script gets the stored password`, async () => {
+				answers[question] = withScripts;
+				const { panel } = await openPanel({}, { [secretKey('dbFlux_DB_APP_PWD')]: 'stored-pwd' });
+				await panel.send({ ...probes.SINGLE, dbAppPwd });
 
-			assert.ok(fs.readFileSync(file('db/_setup/users/01_create_dbflux_probe.sql'), 'utf8').includes('identified by "stored-pwd"'));
-		});
+				assert.ok(fs.readFileSync(file('db/_setup/users/01_create_dbflux_probe.sql'), 'utf8').includes('identified by "stored-pwd"'));
+			});
+		}
 
 		test('"Create folders" writes no script', async () => {
 			answers[question] = 'Create folders';
