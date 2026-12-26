@@ -56,6 +56,7 @@
 - Fix: Compile current File on a report file shows an error when the created SQL file can't be opened
 - Fix: Export Static Files and Plugin Files exported no file with SQLcl
 - Fix: Export Static Files, Plugin Files, DB Schema and DB Object fail and show the output of the SQL client when it is no readable export, instead of reporting "export done"
+- Chg: Execute utPLSQL tests / test with current Package: a failed or errored test now fails the task, and so does a run that ends with an Oracle error instead of a result. The report still opens. Code coverage is unchanged
 - Chg: Minimum required VS Code version is now 1.120.0
 - Chg: Updated dependencies and development toolchain: TypeScript 5, ESLint 10 (flat config), esbuild, `@types/node` 25, `@vscode/test-electron`; all `npm audit` vulnerabilities resolved
 - Chg: **Breaking** - #30 REST mode follows the rest_compile client contract of dbFlow 4.0.0. To keep using it:

@@ -58,6 +58,11 @@ function cellRun(name: string): ICellRun {
 }
 
 const junitXml = '<?xml version="1.0"?><testsuites tests="1" failures="0" errors="0"><testsuite name="test_demo_pkg" tests="1"/></testsuites>';
+const failedJunitXml = junitXml.replace('failures="0"', 'failures="1"');
+const erroredJunitXml = junitXml.replace('errors="0"', 'errors="1"');
+// the end of utPLSQL's console report, colored like ut.run(a_color_console => true)
+const consoleReport = (failed: number, errored: number) =>
+	`demo_pkg\n  run runs [.01 sec]\n\nFinished in .01 seconds\n\x1b[${failed + errored > 0 ? 31 : 32}m3 tests, ${failed} failed, ${errored} errored, 0 disabled, 0 warning(s)\x1b[0m\n`;
 const coverageHtml = '<html><body>coverage of demo_pkg</body></html>';
 // SQLcl has no bind variable: the block fills v_content and prints it
 const contentTarget = (cli: string) => cli === 'sqlplus' ? ':contents' : 'v_content';
@@ -101,6 +106,42 @@ suite('Level B: Execute utPLSQL tests / SQLNET (test.sh, fake SQL client)', () =
 
 				assert.match(result.plain, /ORA-00942/);
 				assert.notStrictEqual(result.code, 0, result.plain);
+			});
+
+			test(`${cli}, ANSI Console: passing tests succeed, a failed or errored test fails the task`, async () => {
+				const passed = await cell.run(cli, { clientOutput: consoleReport(0, 0) });
+				assert.strictEqual(passed.code, 0, passed.plain);
+				assert.doesNotMatch(passed.plain, /Tests failed/);
+
+				for (const [failed, errored] of [[1, 0], [0, 2]]) {
+					const result = await cell.run(cli, { clientOutput: consoleReport(failed, errored) });
+
+					assert.strictEqual(result.code, 1, result.plain);
+					assert.ok(result.plain.includes(`Tests failed on demo: ${failed} failed, ${errored} errored`), result.plain);
+				}
+			});
+
+			test(`${cli}, ANSI Console: fails when ut.run raises an error, although the client exits 0`, async () => {
+				const result = await cell.run(cli, { clientOutput: "PLS-00201: identifier 'UT.RUN' must be declared\n" });
+
+				assert.strictEqual(result.code, 1, result.plain);
+				assert.match(result.plain, /Tests did not run on demo/);
+			});
+
+			test(`${cli}, ANSI Console: an ORA error that a passing test prints does not fail the task`, async () => {
+				const result = await cell.run(cli, { clientOutput: 'ORA-20001: expected by the test\n' + consoleReport(0, 0) });
+
+				assert.strictEqual(result.code, 0, result.plain);
+			});
+
+			test(`${cli}, HTML Report: a failed or errored test fails the task and keeps the report`, async () => {
+				for (const [xml, message] of [[failedJunitXml, '1 failed, 0 errored'], [erroredJunitXml, '0 failed, 1 errored']]) {
+					const result = await cell.run(cli, { output: 'HTML Report', clientOutput: base64Output(xml) });
+
+					assert.strictEqual(result.code, 1, result.plain);
+					assert.ok(result.plain.includes(`Tests failed on demo: ${message}`), result.plain);
+					assert.strictEqual(fs.readFileSync(path.join(cell.project, 'tests/results/demo_test_junit.xml'), 'utf8'), xml);
+				}
 			});
 
 			test(`${cli}, HTML Report: reports an ORA error of the export and fails`, async () => {
