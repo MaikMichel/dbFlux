@@ -1,9 +1,9 @@
 {
   "success": true,
-  "info": {
-    "total_statements": 1,
-    "executed_count": 1,
-    "duration_ms": 900
-  },
+  "logs": [
+    "Workspace: DEMO",
+    "Schema: DEMO",
+    "Application ID: 18001"
+  ],
   "log_results": []
 }

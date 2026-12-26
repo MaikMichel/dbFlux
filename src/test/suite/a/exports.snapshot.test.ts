@@ -1,6 +1,7 @@
 import * as assert from 'assert';
-import { Task } from 'vscode';
+import { ShellExecution, Task } from 'vscode';
 
+import { exportAPEXRequest, exportRESTRequest } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot, toSnapshot } from '../../helpers/environmentSnapshot';
 import { exportCells, IExportCell } from '../../helpers/exportCells';
 import { dbFlowExportProject, ExportMode, exportModes, exportProjects, IExportProject } from '../../helpers/exportProjects';
@@ -63,5 +64,18 @@ suite('Level A: export commands environment snapshots (SQLNET)', () => {
 				assert.deepStrictEqual(toSnapshot(dbFlux.task, values(dbFlux.root, p), { cell: cell.title }), expected);
 			});
 		}
+	}
+
+	// "all" in the pick list of FLEX: the script fills in each schema, b/exports.replay.test.ts replays these values
+	for (const { cell, submit, env } of [
+		{ cell: 'exportAPEX', submit: () => exportAPEXRequest.submit({ appFolder: 'apex/*' }), env: { DBFLOW_APPID: '*', DBFLOW_APPFOLDER: 'apex' } },
+		{ cell: 'exportREST', submit: () => exportRESTRequest.submit({ restModule: 'rest/*/modules/*' }), env: { DBFLOW_RESTMODULE: '*', DBFLOW_MODULEFOLDER: 'rest/*/modules' } },
+	]) {
+		test(`${cell}: all of a FLEX project leave the schema of the connection open`, async () => {
+			const { task } = await exportTask({ ...exportCells.find(c => c.name === cell)!, submit }, exportProjects.FLEX, 'dbFlow');
+
+			const actual = (task.execution as ShellExecution).options!.env!;
+			assert.deepStrictEqual(Object.fromEntries(['DBFLOW_DBUSER', ...Object.keys(env)].map(name => [name, actual[name]])), { DBFLOW_DBUSER: 'demo_flex_depl[*]', ...env });
+		});
 	}
 });

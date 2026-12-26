@@ -4,10 +4,17 @@ import { ExtensionContext, Task } from 'vscode';
 
 import { CompileSchemasProvider } from '../../../provider/CompileSchemasProvider';
 import { CompileTaskProvider } from '../../../provider/CompileTaskProvider';
+// the module object itself, to replace its restServerReady
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+import RestApiUtils = require('../../../helper/RestApiUtils');
 import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { compileFileRequest, compileSchemasRequest } from '../../../stores/TaskRunRequest';
+import {
+	apexExportFiles, apexInstallPath, compileFileCommandTask, pluginImagePath, pluginImageSource, reportSqlSource, restModulePath, restModuleSource,
+	restReportSqlPath, staticJsPath, staticJsSource,
+} from '../../helpers/compileCells';
 import { withEnvironment } from '../../helpers/environment';
-import { assertEnvironmentSnapshot, toSnapshot } from '../../helpers/environmentSnapshot';
+import { assertEnvironmentSnapshot, assertUploadSnapshot, toSnapshot } from '../../helpers/environmentSnapshot';
 import { exportCells } from '../../helpers/exportCells';
 import { exportProjects } from '../../helpers/exportProjects';
 import { dbFlowRest, dbFluxRestSecrets, dbFluxRestState, levelARestPlaceholders, packageSpecPath, tokenOnlyEnv } from '../../helpers/fixtureProjects';
@@ -20,19 +27,35 @@ import { clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCo
 // REST mode doesn't offer are a/restModeGuard.test.ts.
 
 interface IRestCell {
-	name: string;     // snapshot name prefix
+	name: string;     // snapshot name: <name>.REST[.<variant>]
+	variant?: string;
+	what?: string;    // the file, in the description of the snapshot
 	title: string;
 	file?: string;    // active file or picked folder
 	opensFile?: boolean;
-	submit: () => void;
+	uploadSnapshot?: string;   // the upload SQL file the command writes, the same as in SQLNET mode
+	submit?: () => void;   // without it the command itself runs: it asks for input or writes files before its task
 	provider: (context: ExtensionContext) => { provideTasks(): Thenable<Task[]> | undefined };
 }
 
 const project = exportProjects.SINGLE;   // REST is always SINGLE
 
+// the files of the compile cells; the server check before the command (a/restGate.test.ts) is switched off here
+const sourceFiles = {
+	...apexExportFiles(apexInstallPath, project.appId), [restModulePath]: restModuleSource, [staticJsPath]: staticJsSource,
+	[pluginImagePath]: pluginImageSource, [restReportSqlPath]: reportSqlSource,
+};
+
 const restCells: IRestCell[] = [
-	{ name: 'compileFile', title: 'Compile current File', file: packageSpecPath, opensFile: true,
+	{ name: 'compileFile', title: 'Compile current File', what: 'package spec in the app schema folder', file: packageSpecPath, opensFile: true,
 		submit: () => compileFileRequest.submit({ onlyTrigger: false }), provider: c => new CompileTaskProvider(c) },
+	...[
+		{ variant: 'install', what: 'install.sql of an application', file: apexInstallPath },
+		{ variant: 'rest-module', what: 'REST module demo', file: restModulePath },
+		{ variant: 'static-js', what: 'static JavaScript (Terserer)', file: staticJsPath, uploadSnapshot: 'compileFile.SQLNET.static-js' },
+		{ variant: 'plugin-file', what: 'plugin file (SimpleUploader)', file: pluginImagePath, uploadSnapshot: 'compileFile.SQLNET.plugin-file' },
+		{ variant: 'report', what: 'SQL file in reports/', file: restReportSqlPath },
+	].map(cell => ({ ...cell, name: 'compileFile', title: 'Compile current File', opensFile: true, provider: (c: ExtensionContext) => new CompileTaskProvider(c) })),
 	{ name: 'compileSchemas', title: 'Compile selected Schemas',
 		submit: () => {
 			CompileTaskStore.getInstance().selectedSchemas = ['db/demo'];
@@ -48,8 +71,12 @@ const restCells: IRestCell[] = [
 // the database commands that need SQL*Net: REST mode refuses them, so they have no REST snapshot
 const sqlnetOnly = ['executeTestPackage', 'executeTestPackageWithCodeCoverage', 'executeTests', 'runTrigger'];
 
-suite('Level A: REST environment snapshots', () => {
+suite('Level A: REST environment snapshots', function () {
+	// a command run waits up to 5 s for its task (waitUntil)
+	this.timeout(10000);
+
 	let environment: ReturnType<typeof withEnvironment>;
+	const { restServerReady } = RestApiUtils;
 
 	const reset = async () => {
 		await closeAllEditors();
@@ -59,10 +86,12 @@ suite('Level A: REST environment snapshots', () => {
 
 	setup(async () => {
 		environment = withEnvironment({ REST_CLIENT_TOKEN: undefined, REST_OAUTH_BASIC_B64: undefined, REST_ALLOW_HTTP: undefined });
+		(RestApiUtils as any).restServerReady = async () => true;
 		await reset();
 	});
 
 	teardown(async () => {
+		(RestApiUtils as any).restServerReady = restServerReady;
 		environment.dispose();
 		await reset();
 	});
@@ -70,9 +99,14 @@ suite('Level A: REST environment snapshots', () => {
 	// the task of the cell as snapshot, in the project the files and the context make
 	async function capture(cell: IRestCell, files: Record<string, string>, context = fakeContext()): Promise<Task> {
 		const root = testWorkspaceRoot();
-		writeProjectFiles(root, { ...project.files, ...files });
+		writeProjectFiles(root, { ...project.files, ...sourceFiles, ...files });
 		if (cell.opensFile) {
 			await openInEditor(root, cell.file!);
+		}
+		if (!cell.submit) {
+			const { task, run } = await compileFileCommandTask(context);
+			assert.deepStrictEqual([...run.errors, ...run.warnings], []);
+			return task;
 		}
 		cell.submit();
 		const tasks = await cell.provider(context).provideTasks() ?? [];
@@ -80,24 +114,26 @@ suite('Level A: REST environment snapshots', () => {
 		return tasks[0];
 	}
 
-	const values = (cell: IRestCell) => ({
-		...levelARestPlaceholders(testWorkspaceRoot()),
-		...(exportCells.some(c => c.name === cell.name) ? { APP_ID: project.appId } : {}),
-	});
-	const envOf = (cell: IRestCell, task: Task) => toSnapshot(task, values(cell), { cell: cell.title });
+	const values = () => ({ ...levelARestPlaceholders(testWorkspaceRoot()), APP_ID: project.appId });
+	const envOf = (cell: IRestCell, task: Task) => toSnapshot(task, values(), { cell: cell.title });
 
 	for (const cell of restCells) {
-		test(`${cell.title}: a dbFlow REST project`, async () => {
+		const title = cell.title + (cell.variant ? `, ${cell.what}` : '');
+
+		test(`${title}: a dbFlow REST project`, async () => {
 			const task = await capture(cell, dbFlowRest());
 
-			assertEnvironmentSnapshot(`${cell.name}.REST`, task, values(cell), {
+			if (cell.uploadSnapshot) {
+				assertUploadSnapshot(cell.uploadSnapshot, `${testWorkspaceRoot()}/${cell.file}.sql`);
+			}
+			assertEnvironmentSnapshot(`${cell.name}.REST${cell.variant ? `.${cell.variant}` : ''}`, task, values(), {
 				cell: `${cell.title} / REST`,
-				description: cell.name === 'compileFile' ? 'dbFlow project, REST (OAuth), package spec in the app schema folder' : 'dbFlow project, REST (OAuth)',
+				description: 'dbFlow project, REST (OAuth)' + (cell.what ? `, ${cell.what}` : ''),
 				...(cell.file ? { file: cell.file } : {}),
 			});
 		});
 
-		test(`${cell.title}: token-only mode changes only the OAuth settings`, async () => {
+		test(`${title}: token-only mode changes only the OAuth settings`, async () => {
 			const oauth = envOf(cell, await capture(cell, dbFlowRest()));
 			await reset();
 
@@ -110,7 +146,7 @@ suite('Level A: REST environment snapshots', () => {
 			assert.deepStrictEqual(tokenOnly.env, { ...oauth.env, ...tokenOnlyEnv });
 		});
 
-		test(`${cell.title}: a dbFlux project builds the environment of its dbFlow twin`, async () => {
+		test(`${title}: a dbFlux project builds the environment of its dbFlow twin`, async () => {
 			const dbFlow = envOf(cell, await capture(cell, dbFlowRest()));
 			await reset();
 

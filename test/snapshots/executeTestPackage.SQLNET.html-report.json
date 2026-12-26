@@ -1,0 +1,19 @@
+{
+  "cell": "Execute utPLSQL test with current Package / SQLNET",
+  "description": "dbFlow project, SINGLE, test package spec, output format HTML Report",
+  "file": "db/demo/tests/packages/test_demo_pkg.pks",
+  "script": "test.sh",
+  "args": [
+    "\"demo\""
+  ],
+  "env": {
+    "DBFLOW_DBPASS": "{{APP_PWD}}",
+    "DBFLOW_DBPASSES": "\"{{APP_PWD}}\"",
+    "DBFLOW_DBTNS": "{{TNS}}",
+    "DBFLOW_FILE2TEST": "{{WORKSPACE}}/db/demo/tests/packages/test_demo_pkg.pks",
+    "DBFLOW_METHOD2TEST": "",
+    "DBFLOW_SQLCLI": "sqlplus",
+    "DBFLOW_TARGET2COVER": "",
+    "DBFLOW_TESTOUTPUT": "HTML Report"
+  }
+}

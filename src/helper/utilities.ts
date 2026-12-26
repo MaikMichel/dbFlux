@@ -80,48 +80,31 @@ export function stripSuffix(s: string, suffix: string, options: { ignoreCase?: b
   return suffix.length > 0 && ends ? s.slice(0, -suffix.length) : s;
 }
 
-export function getApplicationIdFromPath(pathType: "static"|"apex"|"plugin", sourceFile: string, isFlexMode: boolean) {
-  if (isFlexMode) {
-    // */[static|apex]/scheman_name/workspace_name/f_with_app_id/src/*
-    const wsRoot = getWorkspaceRootPath();
-    const parts = sourceFile.replace(wsRoot+"/", "").split("/");
-    const appID = parts[3].substring(1);
-    return appID;
-  } else {
-    return sourceFile.split(pathType + '/f')[1].split(pathType === "plugin"?'/':'/src/')[0];
-  }
+// The folders of a file in static/, plugin/ or apex/ from its application folder on: f<id>, [<PLUGIN>,] src, ...
+// The place counts, not the names: a schema, workspace, plugin or subfolder may have any of them.
+function getPartsFromAppFolder(sourceFile: string, isFlexMode: boolean): string[] {
+  // FLEX: static/schema_name/workspace_name/f_with_app_id, otherwise static/f_with_app_id
+  return getRelativePartsFromFile(sourceFile.replace(/\\/g, "/")).slice(isFlexMode ? 3 : 1);
 }
 
-export function getApplicationIdFromPluginPath(sourceFile: string, isFlexMode: boolean) {
-  return getApplicationIdFromPath("plugin", sourceFile, isFlexMode);
+export function getApplicationIdFromPath(sourceFile: string, isFlexMode: boolean): string {
+  return getPartsFromAppFolder(sourceFile, isFlexMode)[0].substring(1);
 }
 
-export function getApplicationIdFromStaticPath(sourceFile: string, isFlexMode: boolean) {
-  return getApplicationIdFromPath("static", sourceFile, isFlexMode);
+export function getPluginIDFromPath(sourceFile: string, isFlexMode: boolean): string {
+  return getPartsFromAppFolder(sourceFile, isFlexMode)[1];
 }
 
-export function getApplicationIdFromApexPath(sourceFile: string, isFlexMode: boolean) {
-  return getApplicationIdFromPath("apex", sourceFile, isFlexMode);
-}
-
-export function getPluginIDFromPath(inAppID: string, sourceFile: string) {
-  return sourceFile.split('plugin/f'+inAppID+'/')[1].split('/')[0];
-}
-export function getTargetPathFromFileName(inAppID: string, sourceFile: string, pluginID: string|undefined) {
-  if (pluginID) {
-    return sourceFile.split(pluginID + '/src/')[1];
-  } else {
-    return sourceFile.split('/f'+inAppID+'/src/')[1];
-  }
+// the path below src/
+export function getTargetPathFromFileName(sourceFile: string, isPlugin: boolean, isFlexMode: boolean): string {
+  return getPartsFromAppFolder(sourceFile, isFlexMode).slice(isPlugin ? 3 : 2).join("/");
 }
 
 
 export function getStaticReference(sourceFile: string, isFlexMode: boolean) {
   const isPlugin = sourceFile.startsWith("plugin/");
 
-  const inAppID = isPlugin?getApplicationIdFromPluginPath(sourceFile, isFlexMode):getApplicationIdFromStaticPath(sourceFile, isFlexMode);
-  const pluginID = isPlugin?getPluginIDFromPath(inAppID, sourceFile):undefined;
-  const targetPath = getTargetPathFromFileName(inAppID, sourceFile, pluginID);
+  const targetPath = getTargetPathFromFileName(sourceFile, isPlugin, isFlexMode);
 
   return (isPlugin?"#PLUGIN_FILES#":"#APP_FILES#") + targetPath.replace(".js.sql", "#MIN#.js").replace(".css.sql", "#MIN#.css").replace(".sql", "");
 }

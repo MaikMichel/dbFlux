@@ -1,7 +1,7 @@
 {
   "cell": "Export APEX Plugin / REST",
   "description": "dbFlow project, REST (OAuth)",
-  "file": "plugin/f18001/demo_plugin",
+  "file": "plugin/f18001/DEMO_PLUGIN",
   "script": "rest_export_plug.sh",
   "env": {
     "DBFLOW_APPID": "f{{APP_ID}}",
@@ -10,8 +10,8 @@
     "DBFLOW_DBUSER": "",
     "DBFLOW_EXPORT_OPTION": "",
     "DBFLOW_MODE": "SINGLE",
-    "DBFLOW_PLGFOLDER": "plugin/f{{APP_ID}}/demo_plugin",
-    "DBFLOW_PLGID": "demo_plugin",
+    "DBFLOW_PLGFOLDER": "plugin/f{{APP_ID}}/DEMO_PLUGIN",
+    "DBFLOW_PLGID": "DEMO_PLUGIN",
     "DBFLOW_REST_ALLOW_HTTP": "FALSE",
     "DBFLOW_REST_APP_SCHEMA": "DEMO",
     "DBFLOW_REST_CLIENT_TOKEN": "{{REST_CLIENT_TOKEN}}",

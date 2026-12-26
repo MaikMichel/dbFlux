@@ -123,6 +123,8 @@ suite('passwords with special characters reach the SQL client as one logon argum
 			for (const password of passwords) {
 				const logon = `user/"${password}"@tns`;
 				const runFile = path.join(dir, 'run.sql');
+				// a missing trigger file fails the task
+				fs.writeFileSync(runFile, 'select 1 from dual;\n');
 				const before = fake.calls().length;
 				run('deploy.sh', [], {
 					...deployEnv(password),

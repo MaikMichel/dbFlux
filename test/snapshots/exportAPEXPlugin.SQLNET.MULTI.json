@@ -1,7 +1,7 @@
 {
   "cell": "Export APEX Plugin / SQLNET",
   "description": "dbFlow project, MULTI",
-  "file": "plugin/f18002/demo_plugin",
+  "file": "plugin/f18002/DEMO_PLUGIN",
   "script": "export_plug.sh",
   "env": {
     "DBFLOW_APPID": "f{{APP_ID}}",
@@ -10,8 +10,8 @@
     "DBFLOW_DBUSER": "demo_multi_depl[demo_multi_app]",
     "DBFLOW_EXPORT_OPTION": "",
     "DBFLOW_MODE": "MULTI",
-    "DBFLOW_PLGFOLDER": "plugin/f{{APP_ID}}/demo_plugin",
-    "DBFLOW_PLGID": "demo_plugin",
+    "DBFLOW_PLGFOLDER": "plugin/f{{APP_ID}}/DEMO_PLUGIN",
+    "DBFLOW_PLGID": "DEMO_PLUGIN",
     "DBFLOW_REST_APP_SCHEMA": "",
     "DBFLOW_REST_COMPILE_MAX_TIME": "120",
     "DBFLOW_REST_CONNECT_TIMEOUT": "10",

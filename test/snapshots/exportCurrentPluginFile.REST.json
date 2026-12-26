@@ -1,7 +1,7 @@
 {
   "cell": "Export Plugin File (current) / REST",
   "description": "dbFlow project, REST (OAuth)",
-  "file": "plugin/f18001/demo_plugin/src/js/demo_plugin.js",
+  "file": "plugin/f18001/DEMO_PLUGIN/src/js/demo_plugin.js",
   "script": "rest_export_plugin_files.sh",
   "env": {
     "DBFLOW_DBPASS": "{{REST_BASIC_B64}}",
@@ -9,8 +9,8 @@
     "DBFLOW_DBUSER": "",
     "DBFLOW_EXP_APP_ID": "{{APP_ID}}",
     "DBFLOW_EXP_FNAME": "js/demo_plugin.js",
-    "DBFLOW_EXP_PATH": "plugin/f{{APP_ID}}/demo_plugin/src",
-    "DBFLOW_EXP_PLG_ID": "demo_plugin",
+    "DBFLOW_EXP_PATH": "plugin/f{{APP_ID}}/DEMO_PLUGIN/src",
+    "DBFLOW_EXP_PLG_ID": "DEMO_PLUGIN",
     "DBFLOW_REST_ALLOW_HTTP": "FALSE",
     "DBFLOW_REST_APP_SCHEMA": "DEMO",
     "DBFLOW_REST_CLIENT_TOKEN": "{{REST_CLIENT_TOKEN}}",

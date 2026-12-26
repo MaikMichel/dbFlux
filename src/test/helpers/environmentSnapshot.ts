@@ -110,6 +110,21 @@ export function assertEnvironmentSnapshot(name: string, task: Task, values: Plac
 		`environment snapshot ${name} differs; if the change is intended, run: DBFLUX_UPDATE_SNAPSHOTS=1 npm test`);
 }
 
+// Level A: the upload SQL file the command writes before its task starts (static and plugin files) must
+// match test/snapshots/upload/<name>.sql, or rewrites it in update mode. Level C runs that file, because
+// the minifiers and the template that write it are TypeScript.
+export function assertUploadSnapshot(name: string, sqlFile: string): void {
+	const actual = fs.readFileSync(sqlFile, 'utf8');
+	const snapshot = path.join(snapshotDir, 'upload', `${name}.sql`);
+	if (isUpdateMode()) {
+		fs.mkdirSync(path.dirname(snapshot), { recursive: true });
+		fs.writeFileSync(snapshot, actual);
+		return;
+	}
+	assert.strictEqual(actual, fs.existsSync(snapshot) ? fs.readFileSync(snapshot, 'utf8') : undefined,
+		`upload SQL snapshot ${name} differs; if the change is intended, run: DBFLUX_UPDATE_SNAPSHOTS=1 npm test`);
+}
+
 function fill(value: string, values: PlaceholderValues, where: string): string {
 	return value.replace(/\{\{([A-Z0-9_]+)\}\}/g, (_match, name: string) => {
 		if (!(name in values)) {

@@ -10,6 +10,14 @@ declare
   gc_green         varchar2(7) := chr(27) || '[32m';
   gc_reset         varchar2(7) := chr(27) || '[0m';
 
+  -- a REST server reuses its sessions: the schema of this one is restored at the end
+  l_prev_schema    varchar2(128 char) := sys_context('userenv', 'current_schema');
+
+  procedure restore_schema is
+  begin
+    execute immediate 'alter session set current_schema=' || dbms_assert.enquote_name(l_prev_schema, false);
+  end;
+
   function get_file_mime_type(p_file_name in varchar2) return varchar2 is
     l_mime_type varchar2(2000) := 'application/octet-stream';
   begin
@@ -33,7 +41,7 @@ begin
   select apex_applications.application_id, apex_applications.workspace_id, apex_appl_plugins.plugin_id
     into l_application_id, l_workspace_id, l_plugin_id
     from apex_applications join apex_appl_plugins on apex_applications.application_id = apex_appl_plugins.application_id
-                                                 and apex_appl_plugins.name = '{{pluginID}}'
+                                                 and apex_appl_plugins.name = upper('{{pluginID}}')
    where to_char(apex_applications.application_id) = '{{inAppID}}'
       or upper(apex_applications.alias) = upper('{{inAppID}}');
 
@@ -57,7 +65,7 @@ begin
       into l_plugin_file_id
       from apex_appl_plugin_files
     where plugin_id = l_plugin_id
-      and plugin_name = '{{pluginID}}'
+      and plugin_name = upper('{{../pluginID}}')
       and file_name = '{{inFileName}}';
   exception
     when no_data_found then
@@ -81,8 +89,11 @@ begin
   {{/each}}
 
   commit;
+  restore_schema;
 exception
   when others then
     dbms_output.put_line(gc_red||sqlerrm || gc_reset);
+    restore_schema;
+    raise;
 end;
 /

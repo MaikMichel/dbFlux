@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Level C: the fixtures and rules of the fake rest_compile match the real answers (sourced by
+# test/c/lib/job.sh). Every case of test/c/lib/rest_contract.sh is a step here; level B runs the
+# same cases against the fake. No environment snapshot is replayed: the REST cells do that.
+#
+# The cases work on their own package (demo_contract_pkg) and their own app (APP_ID + 900: the
+# overlay's app with a plugin added), which are dropped again at the end.
+
+# contract_app_export <app id> : the overlay's app in one file, as impapp takes it, with the plugin
+# the export cases ask for (the static file they ask for, css/demo.css, is in the overlay)
+contract_app_export() {
+  local id=$1 app_dir="${OVERLAY_DIR}/apex/f__APPID__" line
+  while IFS= read -r line; do
+    if [[ "${line}" == *end_environment.sql ]]; then
+      cat << SQL
+prompt --application/dbflux_contract
+begin
+wwv_flow_imp.component_begin (
+ p_version_yyyy_mm_dd=>'2024.11.30'
+,p_release=>'24.2.1'
+,p_default_workspace_id=>1000000000000001
+,p_default_application_id=>__APPID__
+,p_default_id_offset=>0
+,p_default_owner=>'__APP__'
+);
+wwv_flow_imp.g_varchar2_table := wwv_flow_imp.empty_varchar2_table;
+wwv_flow_imp.g_varchar2_table(1) := '2F2A20636F6E7472616374202A2F';
+wwv_flow_imp_shared.create_plugin(
+ p_id=>wwv_flow_imp.id(__APPID__00901)
+,p_plugin_type=>'DYNAMIC ACTION'
+,p_name=>'${CONTRACT_PLUGIN}'
+,p_display_name=>'dbFlux contract'
+,p_category=>'EXECUTE'
+,p_api_version=>2
+,p_render_function=>'render'
+,p_substitute_attributes=>true
+,p_subscribe_plugin_settings=>true
+,p_version_identifier=>'1.0'
+);
+wwv_flow_imp_shared.create_plugin_file(
+ p_id=>wwv_flow_imp.id(__APPID__00902)
+,p_plugin_id=>wwv_flow_imp.id(__APPID__00901)
+,p_file_name=>'js/demo.js'
+,p_mime_type=>'text/javascript'
+,p_file_charset=>'utf-8'
+,p_file_content=>wwv_flow_imp.varchar2_to_blob(wwv_flow_imp.g_varchar2_table)
+);
+wwv_flow_imp.component_end;
+end;
+/
+SQL
+    fi
+    if [[ "${line}" == @@* ]]; then
+      cat "${app_dir}/${line#@@}" || return 1
+    fi
+  done < "${app_dir}/install.sql" \
+    | sed "s/nvl(wwv_flow_application_install.get_application_alias,'[^']*')/'DBFLUX-CONTRACT'/" \
+    | fixture_replace_tokens "$(upper "${JOB_DATA}")" "$(upper "${JOB_LOGIC}")" "$(upper "${JOB_APP}")" "$(upper "${JOB_WORKSPACE}")" "${id}"
+}
+
+# the app's export, and a schema without errors: compileschema reports every invalid object, and the
+# overlay has one on purpose (its spec and body, or only the body: what an earlier cell compiled)
+contract_prepare() {
+  rm -rf "${CONTRACT_DIR}"
+  mkdir -p "${CONTRACT_DIR}" || return 1
+  contract_app_export "${CONTRACT_APP_ID}" > "${CONTRACT_APP_FILE}" || return 1
+  query_as_app "select listagg(case object_type when 'PACKAGE' then 'pks' else 'pkb' end, ',') within group (order by object_type)
+    from user_objects where object_name = 'DEMO_BROKEN_PKG'" > "${CONTRACT_DIR}/broken_files.txt" || return 1
+  # a body without its spec is an object of its own
+  drop_object "${JOB_APP}" package demo_broken_pkg \
+    && drop_object "${JOB_APP}" "package body" demo_broken_pkg \
+    && drop_object "${JOB_APP}" package "${CONTRACT_PACKAGE}"
+}
+
+contract_cleanup() {
+  local ext
+  drop_object "${JOB_APP}" package "${CONTRACT_PACKAGE}" && remove_app "${CONTRACT_APP_ID}" || return 1
+  for ext in $(tr ',' ' ' < "${CONTRACT_DIR}/broken_files.txt"); do
+    install_app_file "sources/packages/demo_broken_pkg.${ext}" || return 1
+  done
+}
+
+cells_restContract() {
+  local id
+  case "${JOB}" in
+    rest-oauth|rest-token) ;;
+    *) return 0 ;;
+  esac
+  if [[ ${BOOTSTRAP_OK} != "YES" ]]; then
+    skip_after_failed_bootstrap restContract "the fake rest_compile's fixtures match the real answers"
+    return 1
+  fi
+
+  CONTRACT_AUTH="${JOB_REST_AUTH}"
+  CONTRACT_SQL_URL="$(rest_env REST_SQL_URL)"
+  CONTRACT_TOKEN_URL="$(rest_ords_base)/$(rest_alias)/oauth/token"
+  CONTRACT_CLIENT_TOKEN="$(rest_env REST_CLIENT_TOKEN)"
+  CONTRACT_BASIC_B64="$(rest_env REST_OAUTH_BASIC_B64)"
+  CONTRACT_APP_ID=$((JOB_APP_ID + 900))
+  CONTRACT_DIR="${STEPS_DIR}/contract"
+  CONTRACT_APP_FILE="${CONTRACT_DIR}/app.sql"
+  # shellcheck source=test/c/lib/rest_contract.sh
+  source "${C_DIR}/lib/rest_contract.sh"
+
+  cell_step restContract.prepare "rest_compile contract: the app export and a schema without errors" contract_prepare
+  for id in $(contract_cases "${CONTRACT_AUTH}"); do
+    cell_step "restContract.${id}" "rest_compile contract: ${id} answers like the fake" contract_case "${id}"
+  done
+  cell_step restContract.fixtures "rest_compile contract: every fixture is compared or named" contract_fixture_report "${CONTRACT_AUTH}"
+  sed -n 's/^NOT COMPARED/       NOT COMPARED/p' "${STEPS_DIR}/cell-restContract.fixtures.log"
+  cell_step restContract.cleanup "rest_compile contract: drop its package and app" contract_cleanup
+}

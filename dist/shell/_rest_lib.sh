@@ -425,7 +425,7 @@ function print_rest_failure() {
 }
 
 # POST to ${REST_SQL_URL}/<endpoint> expecting a JSON response, with the given
-# ZIP file as payload (empty: none). Extra arguments are passed as additional
+# file as payload (empty: none): a ZIP archive (*.zip), anything else as text. Extra arguments are passed as additional
 # "key:value" request headers. The response body is stored in REST_LAST_RESPONSE.
 # Succeeds only on success:true. Problems are printed as problem lines in both
 # cases, compile problems alone don't make it fail (see REST_ERRORS_FOUND).
@@ -446,7 +446,9 @@ function rest_post_json() {
     "${REST_AUTH_CURL_ARGS[@]}"
   )
   if [[ -n "${payload_file}" ]]; then
-    curl_args+=( --header "Content-Type:application/zip" --data-binary "@${payload_file}" )
+    local content_type="text/plain"
+    [[ "${payload_file}" != *.zip ]] || content_type="application/zip"
+    curl_args+=( --header "Content-Type:${content_type}" --data-binary "@${payload_file}" )
   fi
 
   local hdr
@@ -534,8 +536,7 @@ function rest_unzip() {
   local target_dir="$2"
   shift 2
 
-  unzip -o "$@" "${zip_file}" -d "${target_dir}"
-  [[ $? -le 1 ]]
+  unzip_tolerant -o "$@" "${zip_file}" -d "${target_dir}"
 }
 
 # Downloads an export as ZIP and unzips it into a folder of the project, which
@@ -556,13 +557,9 @@ function rest_export_to_folder() {
     return 1
   fi
 
-  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported ${what} ... ${NC}\n"
   mkdir -p "${target_dir}"
-  if ! rest_unzip "${tmpzip}" "${target_dir}"; then
-    rm -f "${tmpzip}"
-    printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
-    return 1
-  fi
+  local export_rc=0
+  unzip_export "${tmpzip}" "${target_dir}" "${what}" || export_rc=$?
   rm -f "${tmpzip}"
-  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
+  return ${export_rc}
 }

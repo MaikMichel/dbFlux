@@ -65,6 +65,8 @@ source "${DBFLOW}/tests/lib/rest.sh"
 source "${DBFLOW}/tests/lib/fixture.sh"
 # shellcheck source=test/c/lib/replay.sh
 source "${C_DIR}/lib/replay.sh"
+# shellcheck source=test/c/lib/cell_helpers.sh
+source "${C_DIR}/lib/cell_helpers.sh"
 
 WORK_READY=NO
 
@@ -134,19 +136,9 @@ exit
 SQL
 }
 
-# app_connect : the app schema's connect string, the way dbFlow connects (its ADR 0007):
-# DB_APP_USER itself when it is the app schema (SINGLE), else DB_APP_USER as proxy (MULTI, FLEX)
-app_connect() {
-  if [[ "$(upper "${JOB_APP}")" == "$(upper "${JOB_APP_USER}")" ]]; then
-    echo "${JOB_APP_USER}/${APP_PWD}@${DB_TNS}"
-  else
-    echo "${JOB_APP_USER}[${JOB_APP}]/${APP_PWD}@${DB_TNS}"
-  fi
-}
-
 # sql_as_app : the script on stdin as the app schema
 sql_as_app() {
-  sqlplus -s -L "$(app_connect)"
+  sql_as "${JOB_APP}"
 }
 
 # query_as_app <select ...> : prints the single value, nothing else
@@ -360,20 +352,24 @@ SQL
   fi
 }
 
-# the overlay's files below <top> (db, apex, static, rest), relative to the overlay
+# the overlay's files below <top> (db, apex, static, plugin, rest), relative to the overlay
 overlay_files() {
-  (cd "${OVERLAY_DIR}" && find db apex static rest -type f 2> /dev/null) | LC_ALL=C sort
+  (cd "${OVERLAY_DIR}" && find db apex static plugin rest -type f 2> /dev/null) | LC_ALL=C sort
+}
+
+# the sed script that moves the overlay's folders to where PROJECT_MODE has them
+overlay_relocate() {
+  [[ ${JOB_MODE} == "FLEX" ]] || return 0
+  printf '%s\n' "s#^\\(apex\\|static\\|plugin\\)/#\\1/${JOB_APP}/${JOB_WORKSPACE}/#;s#^rest/#rest/${JOB_APP}/#"
 }
 
 # b4: the overlay rendered with dbFlow's token renderer (fixture_replace_tokens): folders in paths,
-# uppercase schemas in content. FLEX moves apex/, static/ and rest/ below the app schema (and the
-# workspace), as dbFlux expects them. Files are added, nothing generated is removed.
+# uppercase schemas in content. FLEX moves apex/, static/, plugin/ and rest/ below the app schema
+# (and the workspace), as dbFlux expects them. Files are added, nothing generated is removed.
 step_overlay() {
-  local rel target relocate="" ws_up
+  local rel target relocate ws_up
   ws_up="$(upper "${JOB_WORKSPACE}")"
-  if [[ ${JOB_MODE} == "FLEX" ]]; then
-    relocate="s|^apex/|apex/${JOB_APP}/${JOB_WORKSPACE}/|;s|^static/|static/${JOB_APP}/${JOB_WORKSPACE}/|;s|^rest/|rest/${JOB_APP}/|"
-  fi
+  relocate="$(overlay_relocate)"
   while IFS= read -r rel; do
     target="$(echo "${rel}" | sed -e "${relocate}" \
       | fixture_replace_tokens "${JOB_LAYOUT[0]}" "${JOB_LAYOUT[1]}" "${JOB_LAYOUT[2]}" "${JOB_WORKSPACE}" "${JOB_APP_ID}")" || return 1
@@ -386,17 +382,13 @@ step_overlay() {
 
 # the path of an overlay folder (apex/f__APPID__, rest/modules/demo) in the project
 overlay_target() {
-  local relocate=""
-  [[ ${JOB_MODE} != "FLEX" ]] || relocate="s|^apex/|apex/${JOB_APP}/${JOB_WORKSPACE}/|;s|^rest/|rest/${JOB_APP}/|"
-  echo "$1" | sed -e "${relocate}" -e "s/__APPID__/${JOB_APP_ID}/g"
+  echo "$1" | sed -e "$(overlay_relocate)" -e "s/__APPID__/${JOB_APP_ID}/g"
 }
 
-# b5: the APEX app into the job's workspace and the REST module, both as the app schema
-step_install_app_and_module() {
-  local app_dir module
-  app_dir="${PROJECT_DIR}/$(overlay_target apex/f__APPID__)"
-  echo "--- APEX app ${JOB_APP_ID} into ${JOB_WORKSPACE} (${app_dir#"${PROJECT_DIR}/"})"
-  (cd "${app_dir}" && sql_as_app <<SQL
+# install_fixture_app <app-dir> : installs the overlay's APEX app into the job's workspace as the app
+# schema. An app of that id is replaced, so a cell can bring the app back to the fixture's state.
+install_fixture_app() {
+  (cd "$1" && sql_as_app <<SQL
 whenever sqlerror exit failure
 begin
   apex_application_install.set_workspace(upper('${JOB_WORKSPACE}'));
@@ -408,22 +400,19 @@ end;
 exit
 SQL
   ) || return 1
-  [[ "$(query_as_system "select count(*) from apex_applications where application_id = ${JOB_APP_ID} and workspace = upper('${JOB_WORKSPACE}')")" == "1" ]] || {
-    echo "the APEX app ${JOB_APP_ID} is not in the workspace ${JOB_WORKSPACE}"
-    return 1
-  }
+  fixture_app_installed
+}
 
-  module="${PROJECT_DIR}/$(overlay_target rest/modules/demo)/demo.module.sql"
-  echo "--- REST module demo (${module#"${PROJECT_DIR}/"})"
-  sql_as_app <<SQL || return 1
-whenever sqlerror exit failure
-@${module}
-exit
-SQL
-  [[ "$(query_as_app "select count(*) from user_ords_modules where name = 'demo'")" == "1" ]] || {
-    echo "the REST module demo is not installed"
-    return 1
-  }
+# b5: the APEX app into the job's workspace and the REST module, both as the app schema
+step_install_app_and_module() {
+  local app_dir module_file
+  app_dir="${PROJECT_DIR}/$(overlay_target apex/f__APPID__)"
+  echo "--- APEX app ${JOB_APP_ID} into ${JOB_WORKSPACE} (${app_dir#"${PROJECT_DIR}/"})"
+  install_fixture_app "${app_dir}" || return 1
+
+  module_file="$(overlay_target rest/modules/demo)/demo.module.sql"
+  echo "--- REST module demo (${module_file})"
+  install_rest_module "${module_file}" && rest_module_installed
 }
 
 # b6: the values of the snapshots' placeholders for this job (levels B and C fill them in)
@@ -449,6 +438,8 @@ step_values() {
 
 BOOTSTRAP_OK=NO
 CELLS_RC=0
+CELL_SETUP=""
+CELL_CLIS=""
 
 # cell_replay <snapshot> [KEY=VALUE...] : replays test/snapshots/<snapshot>.json in the project
 cell_replay() {
@@ -472,6 +463,11 @@ skip_cell() {
   echo "SKIP - cell ${id}: ${title}: ${reason}"
 }
 
+skip_after_failed_bootstrap() {
+  ASSERT_RESULTS+=( "SKIP:$1:$2" )
+  echo "SKIP - cell $1: $2: the bootstrap failed"
+}
+
 # rest_overrides : prints the KEY=VALUE overrides of a REST cell, one per line. The REST snapshots
 # are of an OAuth project that talks https; the job's project has its own two settings in apply.env,
 # and the provider passes them as these keys. Nothing for a SQLNET job.
@@ -484,7 +480,10 @@ rest_overrides() {
 # run_cell <id> <title> <snapshot> [<check>...] : replays the snapshot (SQLNET: once per client of
 # SQLCLIS, DBFLOW_SQLCLI set to it), then runs each check function as its own step. A check sees
 # CELL_STARTED, the DB's sysdate before the replay (YYYYMMDDHH24MISS), and CELL_LOG, the replay's
-# output.
+# output. CELL_SETUP names a function that runs before every replay, as its own step: it prepares what the
+# replay needs (files, objects) and puts what the cell must change into another state, so a script that
+# does nothing fails its checks. CELL_CLIS are the clients to run with instead of SQLCLIS, for a script
+# that ignores DBFLOW_SQLCLI. Both stay set until the cell file empties them.
 run_cell() {
   local id=$1 title=$2 snapshot=$3
   shift 3
@@ -503,7 +502,7 @@ expect_replay() {
     reason="exit 0, but the script must fail"
   elif [[ ${expect} != "ok" && ${expect} != "fail" ]]; then
     reason="unknown expectation '${expect}' (ok or fail)"
-  elif ! sed 's/\x1b\[[0-9;]*m//g' "${CELL_LOG}" | grep -E -- "${regex}" > /dev/null; then
+  elif ! without_colors "${CELL_LOG}" | grep -E -- "${regex}" > /dev/null; then
     reason="exit ${rc} as expected, but no line matches ${regex}"
   fi
   [[ -n "${reason}" ]] || return 0
@@ -521,12 +520,11 @@ run_cell_expecting() {
   local id=$1 title=$2 snapshot=$3 expect=$4 regex=$5 extra=$6 cli check cell_id clis label entry
   shift 6
   if [[ ${BOOTSTRAP_OK} != "YES" ]]; then
-    ASSERT_RESULTS+=( "SKIP:${id}:${title}" )
-    echo "SKIP - cell ${id}: ${title}: the bootstrap failed"
+    skip_after_failed_bootstrap "${id}" "${title}"
     return 1
   fi
   clis="-"
-  [[ ${JOB_CONN} != "SQLNET" ]] || clis="${JOB_SQLCLIS}"
+  [[ ${JOB_CONN} != "SQLNET" ]] || clis="${CELL_CLIS:-${JOB_SQLCLIS}}"
   for cli in ${clis}; do
     cell_id="${id}"
     label="${title}"
@@ -542,6 +540,12 @@ run_cell_expecting() {
     for entry in ${extra}; do
       overrides+=("${entry}")
     done
+    if [[ -n "${CELL_SETUP:-}" ]]; then
+      if ! assert_step "${cell_id}.setup" "${label}: ${CELL_SETUP}" ok "${STEPS_DIR}/cell-${cell_id}.setup.log" "${CELL_SETUP}"; then
+        CELLS_RC=1
+        continue
+      fi
+    fi
     # last_ddl_time has whole seconds: after a second's pause, nothing done before the cell has
     # a time of CELL_STARTED or later
     sleep 1
@@ -563,16 +567,6 @@ run_cell_expecting() {
         "${STEPS_DIR}/cell-${cell_id}.${check}.log" "${check}" || CELLS_RC=1
     done
   done
-}
-
-# check helper: object_valid_since <owner> <name> <type> : the object is VALID and was compiled
-# during the cell (last_ddl_time not before CELL_STARTED)
-object_valid_since() {
-  local status
-  status="$(query_as_system "select status || '/' || case when last_ddl_time >= to_date('${CELL_STARTED}', 'YYYYMMDDHH24MISS') then 'NEW' else 'OLD' end
-    from dba_objects where owner = upper('$1') and object_name = upper('$2') and object_type = upper('$3')")"
-  echo "--- $1.$2 ($3): ${status:-missing}"
-  [[ "${status}" == "VALID/NEW" ]]
 }
 
 #########################################
@@ -620,4 +614,5 @@ main() {
   return "${rc}"
 }
 
-main
+# sourced, it only defines its functions (src/test/suite/b/levelCCells.test.ts)
+[[ "${BASH_SOURCE[0]}" != "$0" ]] || main

@@ -83,7 +83,6 @@ else
     set trimspool on
     set pagesize 0
     set linesize 5000
-    REM set long 100000000
     set longchunksize 32767
     set serveroutput on
     whenever sqlerror exit sql.sqlcode rollback
@@ -108,30 +107,5 @@ EOF
 
 fi
 
-if [[ -f "db/${DBFLOW_SCHEMA}.zip.base64" ]]; then
-  # if grep -q "ORA-20001:" "db/${DBFLOW_SCHEMA}.zip.base64"; then
-  if grep -q "ORA-.*:" "db/${DBFLOW_SCHEMA}.zip.base64"; then
-    printf "${CLR_REDBGR}Error detected on export${NC}\n"
-    tput setaf 9
-    cat "db/${DBFLOW_SCHEMA}.zip.base64"
-    tput setaf default
-
-    rm "db/${DBFLOW_SCHEMA}.zip.base64"
-    exit 1
-  else
-    printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Decoding exported schema file ... ${NC}\n"
-    base64 -d -i "db/${DBFLOW_SCHEMA}.zip.base64" > "db/${DBFLOW_SCHEMA}.zip"
-
-    # remove base64 garbage
-    rm "db/${DBFLOW_SCHEMA}.zip.base64"
-
-  fi
-
-  # unzip file content
-  if [[ -f "db/${DBFLOW_SCHEMA}.zip" ]]; then
-    printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported schema file ... ${NC}\n"
-    unzip -o "db/${DBFLOW_SCHEMA}.zip" -d "db/${DBFLOW_SCHEMA_NEW}"
-    rm "db/${DBFLOW_SCHEMA}.zip"
-    printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
-  fi
-fi
+# unpack_export stops the script when the client printed no readable archive
+unpack_export "db/${DBFLOW_SCHEMA}" "db/${DBFLOW_SCHEMA_NEW}" "schema file" || exit 1

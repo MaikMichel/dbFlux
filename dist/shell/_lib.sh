@@ -181,3 +181,78 @@ function print_rest_status_message() {
     "${label_color}" "${label}:" "${NC}" \
     "${message_color}" "${message}" "${NC}"
 }
+
+# move_upload_to_dist: the upload SQL file next to a static or plugin file (DBFLOW_WSPACE) is uploaded,
+# so it moves from src/ to dist/. Relative to the project, whose own path may hold a folder src/ too
+function move_upload_to_dist() {
+  local upload_file="${DBFLOW_WSPACE}.sql"
+  # split instead of ${upload_file/...}: the bash versions differ in how they read a quoted "\/"
+  local target="${upload_file%%/src/*}/dist/${upload_file#*/src/}"
+
+  mkdir -p "$(dirname "${target}")" && mv "${upload_file}" "${target}"
+}
+
+# the schema of a numbered schema folder: 02_demo_app -> demo_app (like stripNumericPrefix in SchemaFolder.ts)
+function strip_numeric_prefix() {
+  if [[ "$1" =~ ^[0-9]+_(.+)$ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+# unzip, but its exit code 1 is only a warning (an archive without entries is one)
+function unzip_tolerant() {
+  unzip "$@"
+  [[ $? -le 1 ]]
+}
+
+# unzip_export <zip> <folder> <what>: unzips an export into the folder. An export without files is
+# no error. `what` names the exported files in the output.
+function unzip_export() {
+  local zip_file="$1"
+  local folder="$2"
+  local what="$3"
+
+  # an archive without entries consists of its end record only
+  if [[ "$(head -c 4 "${zip_file}")" == $'PK\x05\x06' ]]; then
+    printf "${CLR_ORANGE}$(date '+%d.%m.%Y %H:%M:%S') >> Nothing found to export, no ${what} written${NC}\n"
+    return 0
+  fi
+
+  printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Unzipping exported ${what} ... ${NC}\n"
+  if ! unzip_tolerant -o "${zip_file}" -d "${folder}"; then
+    printf "${CLR_REDBGR}Error detected on unzipping the export${NC}\n"
+    return 1
+  fi
+  printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> export done${NC}\n"
+}
+
+# unpack_export <base> <folder> <what>: decodes the ZIP the SQL client printed as base64 into
+# <base>.zip.base64 and unzips it into the folder (unzip_export). When the client printed an ORA- error
+# or anything else that is no archive, its output is shown, the files in the folder stay and the
+# function fails.
+function unpack_export() {
+  local base="$1"
+  local folder="$2"
+  local what="$3"
+
+  if ! grep -q "ORA-.*:" "${base}.zip.base64"; then
+    printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> Decoding exported ${what} ... ${NC}\n"
+    if base64 -d -i "${base}.zip.base64" > "${base}.zip" && unzip_tolerant -tqq "${base}.zip" > /dev/null 2>&1; then
+      rm "${base}.zip.base64"
+      local export_rc=0
+      unzip_export "${base}.zip" "${folder}" "${what}" || export_rc=$?
+      rm "${base}.zip"
+      return ${export_rc}
+    fi
+    rm -f "${base}.zip"
+  fi
+
+  printf "${CLR_REDBGR}Error detected on export${NC}\n"
+  printf "%b" "${CLR_RED}"
+  cat "${base}.zip.base64"
+  printf "%b\n" "${NC}"
+  rm "${base}.zip.base64"
+  return 1
+}

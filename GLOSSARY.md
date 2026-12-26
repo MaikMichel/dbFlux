@@ -49,3 +49,7 @@ _Avoid_: mock server, stub API
 **Environment snapshot**:
 The recorded script and settings that dbFlux hands over for one database command in one connection mode. Level A checks that dbFlux still produces it; levels B and C run the script with it. It is the one place where the three test levels meet.
 _Avoid_: env fixture, golden file
+
+**Upload snapshot**:
+The recorded SQL file that dbFlux writes to upload a static or plugin file, with the minified versions in it. The environment snapshot of that command only names the file. Level A checks that dbFlux still writes it; level C runs it.
+_Avoid_: upload fixture, golden file

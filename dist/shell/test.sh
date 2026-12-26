@@ -28,6 +28,10 @@ done
 # non-zero exit when a connection fails
 test_failed=0
 
+# where the export puts the report: a bind variable of sqlplus, a PL/SQL variable that is printed in SQLcl
+content_target=":contents"
+[[ ${DBFLOW_SQLCLI} == "sqlplus" ]] || content_target="v_content"
+
 
 basefl=$(basename -- "${DBFLOW_FILE2TEST}")
 dirfl=$(dirname -- "${DBFLOW_FILE2TEST}")
@@ -37,7 +41,7 @@ base_package=${basefl}
 base_package=${base_package/\.$extension/}
 
 printf "${CLR_LBLUE}Connection:${NC}   ${WHITE}${DBFLOW_DBTNS}${NC}\n"
-printf "${CLR_LBLUE}Schemas:${NC}      ${WHITE}${CONN_ARRY[@]}${NC}\n"
+printf "${CLR_LBLUE}Schemas:${NC}      ${WHITE}${CONN_ARRY[*]}${NC}\n"
 
 if [[ "${basefl}" != "" ]]; then
 printf "${CLR_LBLUE}File:${NC}         ${WHITE}${basefl}${NC}\n"
@@ -97,7 +101,7 @@ if [[ "${DBFLOW_TARGET2COVER}" != "" ]]; then
     # PREPSTMT=":contents := to_base64(clob_to_blob(get_junit_full_xml()));"
     # if [[ -n ${DBFLOW_FILE2TEST} ]]; then
 
-    PREPSTMT=":contents := to_base64(clob_to_blob(get_coverage_part_html('${base_package}${DBFLOW_METHOD2TEST}', '${DBFLOW_TARGET2COVER}')));"
+    PREPSTMT="${content_target} := to_base64(clob_to_blob(get_coverage_part_html('${base_package}${DBFLOW_METHOD2TEST}', '${DBFLOW_TARGET2COVER}')));"
     # fi
 
     # the export itself
@@ -137,7 +141,6 @@ EOF
         set trimspool on
         set pagesize 0
         set linesize 5000
-        set long 100000000
         set longchunksize 32767
         set serveroutput on
         whenever sqlerror exit sql.sqlcode rollback
@@ -197,8 +200,6 @@ elif [[ ${DBFLOW_TESTOUTPUT} == "ANSI Console" ]]; then
     l_conn=${CONN_ARRY[$index]}
     l_pass=${CONN_PASSES[$index]}
 
-    printf "${CLR_LBLUE}Executing tests on Connection ${l_conn}@${DBFLOW_DBTNS} ${NC}\n" | tee -a ${full_log_file}
-
     # prepare output file
     log_file="console.log"
 
@@ -216,7 +217,7 @@ elif [[ ${DBFLOW_TESTOUTPUT} == "ANSI Console" ]]; then
     # full_log_file="$(pwd)/${log_file}"
     full_log_file="tests/results/${target_file}"
     [[ -d "tests/results" ]] || mkdir -p "tests/results"
-    [[ -f $full_log_file ]] && rm -f $full_log_file
+    printf "${CLR_LBLUE}Executing tests on Connection ${l_conn}@${DBFLOW_DBTNS} ${NC}\n" | tee ${full_log_file}
 
     ${DBFLOW_SQLCLI} -s -l ${l_conn}/"${l_pass}"@${DBFLOW_DBTNS} << EOF | tee -a ${full_log_file}
     $(
@@ -265,9 +266,9 @@ else
     [[ -f ${full_log_file/base64/html} ]] && rm -f ${full_log_file/base64/html}
 
     ## FullExport
-    PREPSTMT=":contents := to_base64(clob_to_blob(get_junit_full_xml()));"
+    PREPSTMT="${content_target} := to_base64(clob_to_blob(get_junit_full_xml()));"
     if [[ -n ${DBFLOW_FILE2TEST} ]]; then
-      PREPSTMT=":contents := to_base64(clob_to_blob(get_junit_part_xml('${base_package}${DBFLOW_METHOD2TEST}')));"
+      PREPSTMT="${content_target} := to_base64(clob_to_blob(get_junit_part_xml('${base_package}${DBFLOW_METHOD2TEST}')));"
     fi
 
     # the export itself
@@ -307,7 +308,6 @@ EOF
         set trimspool on
         set pagesize 0
         set linesize 5000
-        set long 100000000
         set longchunksize 32767
         set serveroutput on
         whenever sqlerror exit sql.sqlcode rollback

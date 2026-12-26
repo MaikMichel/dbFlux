@@ -1,15 +1,15 @@
 {
   "cell": "Export Plugin Files / SQLNET",
   "description": "dbFlow project, MULTI",
-  "file": "plugin/f18002/demo_plugin",
+  "file": "plugin/f18002/DEMO_PLUGIN",
   "script": "export_plugin_files.sh",
   "env": {
     "DBFLOW_DBPASS": "{{APP_PWD}}",
     "DBFLOW_DBTNS": "{{TNS}}",
     "DBFLOW_DBUSER": "demo_multi_depl[demo_multi_app]",
     "DBFLOW_EXP_APP_ID": "{{APP_ID}}",
-    "DBFLOW_EXP_PATH": "plugin/f{{APP_ID}}/demo_plugin/src",
-    "DBFLOW_EXP_PLG_ID": "demo_plugin",
+    "DBFLOW_EXP_PATH": "plugin/f{{APP_ID}}/DEMO_PLUGIN/src",
+    "DBFLOW_EXP_PLG_ID": "DEMO_PLUGIN",
     "DBFLOW_REST_APP_SCHEMA": "",
     "DBFLOW_REST_COMPILE_MAX_TIME": "120",
     "DBFLOW_REST_CONNECT_TIMEOUT": "10",

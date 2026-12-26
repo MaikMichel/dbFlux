@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import { IEnvironmentSnapshot, IScriptResult, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
-import { exportModes, exportProjects, IExportProject, pluginName, staticFileSource } from '../../helpers/exportProjects';
+import { exportModes, exportProjects, IExportProject, pluginFileName, pluginName, staticFileSource } from '../../helpers/exportProjects';
 import { createFakeSqlClient, IFakeSqlClient, ISqlClientCall, SqlClientScenario } from '../../helpers/fakeSqlClient';
 import { levelBClients, levelBPlaceholders, levelBValues, packageSpecSource } from '../../helpers/fixtureProjects';
 import { createScriptProject } from '../../helpers/testProject';
@@ -112,7 +112,7 @@ exportSuite('exportAPEXPlugin', 'Export APEX Plugin (export_plug.sh)', ctx => {
 	test('asks for the plugin id, then exports the plugin component with SQLcl', async () => {
 		const { p, project, run, calls, logon } = ctx();
 		// no earlier export: the fake client writes no new one, which would count as a failed export
-		fs.rmSync(path.join(project, p.pluginFolder, `${pluginName}.sql`));
+		fs.rmSync(path.join(project, p.pluginFolder, `${pluginFileName}.sql`));
 		const result = await run({ outputs: { 1: '4711\n' } });
 
 		assert.strictEqual(result.code, 0, out(result));
@@ -120,7 +120,7 @@ exportSuite('exportAPEXPlugin', 'Export APEX Plugin (export_plug.sh)', ctx => {
 		assert.strictEqual(c.length, 2, out(result));
 		assert.deepStrictEqual(c.map(call => call.name), ['sql', 'sql']);
 		assert.deepStrictEqual(c[0].argv, ['-S', '-L', logon]);
-		assert.match(c[0].stdin, new RegExp(`application_id = ''${p.appId}'' and name = ''${pluginName}''`));
+		assert.match(c[0].stdin, new RegExp(`application_id = ''${p.appId}'' and name = upper\\(''${pluginName}''\\)`));
 		assert.deepStrictEqual(c[1].argv, ['-s', '-l', logon]);
 		assert.match(c[1].stdin, new RegExp(`apex export -applicationid ${p.appId} -expcomponents PLUGIN:4711`));
 		assert.match(result.plain, /done exporting Plugin/);
@@ -135,7 +135,7 @@ exportSuite('exportAPEXPlugin', 'Export APEX Plugin (export_plug.sh)', ctx => {
 
 		assert.notStrictEqual(result.code, 0, out(result));
 		assert.match(result.plain, /failure during export of Plugin/);
-		assert.ok(fs.existsSync(path.join(project, p.pluginFolder, `${pluginName}.sql`)), 'previous export restored');
+		assert.ok(fs.existsSync(path.join(project, p.pluginFolder, `${pluginFileName}.sql`)), 'previous export restored');
 	});
 });
 
@@ -274,7 +274,7 @@ exportSuite('exportCurrentStaticFile', 'Export Static Application File (current)
 	}
 });
 
-const exportedPluginFile = { [`js/${pluginName}.js`]: 'console.log("exported plugin");\n' };
+const exportedPluginFile = { [`js/${pluginFileName}.js`]: 'console.log("exported plugin");\n' };
 
 exportSuite('exportPluginFiles', 'Export Plugin Files (export_plugin_files.sh)', ctx => {
 	for (const client of clients) {
@@ -288,7 +288,7 @@ exportSuite('exportPluginFiles', 'Export Plugin Files (export_plugin_files.sh)',
 			assert.strictEqual(c[0].name, client);
 			assert.deepStrictEqual(c[0].argv, ['-s', '-l', logon]);
 			assert.ok(c[0].stdin.includes(`to_base64(get_plugin_zip(p_app_id => ${p.appId}, p_plugin_name => '${pluginName}'));`), c[0].stdin);
-			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginName}.js`]);
+			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginFileName}.js`]);
 		});
 
 		test(`${client}: fails and shows the error when the export raises`, async () => {
@@ -312,8 +312,8 @@ exportSuite('exportCurrentPluginFile', 'Export Plugin File (current) (export_plu
 			assert.strictEqual(c.length, 1, out(result));
 			assert.strictEqual(c[0].name, client);
 			assert.deepStrictEqual(c[0].argv, ['-s', '-l', logon]);
-			assert.ok(c[0].stdin.includes(`to_base64(get_plugin_zip(p_app_id => ${p.appId}, p_plugin_name => '${pluginName}', p_file_name => 'js/${pluginName}.js'));`), c[0].stdin);
-			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginName}.js`]);
+			assert.ok(c[0].stdin.includes(`to_base64(get_plugin_zip(p_app_id => ${p.appId}, p_plugin_name => '${pluginName}', p_file_name => 'js/${pluginFileName}.js'));`), c[0].stdin);
+			assert.strictEqual(fs.readFileSync(path.join(project, p.pluginFile), 'utf8'), exportedPluginFile[`js/${pluginFileName}.js`]);
 		});
 
 		test(`${client}: fails and shows the error when the export raises`, async () => {
@@ -350,3 +350,69 @@ exportSuite('removeCurrentStaticFile', 'Remove Static Application File (current)
 		});
 	}
 });
+
+// the exports that print a ZIP as base64: what the client printed is no archive
+for (const { cell, title, file } of [
+	{ cell: 'exportSchema', title: 'Export DB Schema into Folder', file: (p: IExportProject) => p.packageSpec },
+	{ cell: 'exportStaticFiles', title: 'Export Static Application Files', file: (p: IExportProject) => p.staticFile },
+	{ cell: 'exportPluginFiles', title: 'Export Plugin Files', file: (p: IExportProject) => p.pluginFile },
+]) {
+	exportSuite(cell, `${title}, unreadable export`, ctx => {
+		for (const client of clients) {
+			test(`${client}: a readable export without files is no error and says that nothing was found`, async () => {
+				const { p, project, run } = ctx();
+				const before = fs.readFileSync(path.join(project, file(p)), 'utf8');
+				const result = await run({ client, outputs: { 1: base64Zip({}) } });
+
+				assert.strictEqual(result.code, 0, out(result));
+				assert.match(result.plain, /Nothing found to export/);
+				assert.doesNotMatch(out(result), /Error detected|UEsF|zipfile is empty|export done/);
+				assert.strictEqual(fs.readFileSync(path.join(project, file(p)), 'utf8'), before);
+			});
+
+			test(`${client}: fails, shows the output of the client and leaves the files alone`, async () => {
+				const { p, project, run } = ctx();
+				const before = fs.readFileSync(path.join(project, file(p)), 'utf8');
+				const result = await run({ client, outputs: { 1: 'Error: no logon possible.\n' } });
+
+				assert.notStrictEqual(result.code, 0, out(result));
+				assert.match(result.plain, /Error detected on export/);
+				assert.match(result.plain, /Error: no logon possible/);
+				assert.doesNotMatch(result.plain, /export done/);
+				assert.strictEqual(fs.readFileSync(path.join(project, file(p)), 'utf8'), before);
+				const left = (fs.readdirSync(project, { recursive: true }) as string[]).filter(f => /\.zip(\.base64)?$/.test(f));
+				assert.deepStrictEqual(left, []);
+			});
+		}
+	});
+}
+
+// the snapshot is the one of a picked application or module; "all" has * in its place (asserted in a/exports.snapshot.test.ts)
+for (const { cell, folder, env } of [
+	{ cell: 'exportAPEX', folder: 'apex/02_demo_flex_app/demo_flex_ws/f18003', env: { DBFLOW_APPID: '*', DBFLOW_APPFOLDER: 'apex' } },
+	{ cell: 'exportREST', folder: 'rest/02_demo_flex_app/modules/demo', env: { DBFLOW_RESTMODULE: '*', DBFLOW_MODULEFOLDER: 'rest/*/modules' } },
+]) {
+	suite(`Level B: ${cell}, all of a FLEX project with a numbered schema folder (fake SQL client)`, () => {
+		let project: string;
+		let sqlcli: IFakeSqlClient;
+
+		setup(() => {
+			project = createScriptProject({ [`${folder}/.gitkeep`]: '' });
+			sqlcli = createFakeSqlClient();
+		});
+
+		teardown(() => {
+			sqlcli.dispose();
+			fs.rmSync(project, { recursive: true, force: true });
+		});
+
+		test('connects as proxy[schema] without the number and exports into the numbered folder', async () => {
+			await runSnapshotScript(loadEnvironmentSnapshot(`${cell}.SQLNET.FLEX`), levelBPlaceholders(project, { APP_ID: '18003' }),
+				{ cwd: project, env: { ...sqlcli.env('success'), ...env, DBFLOW_DBUSER: 'demo_flex_depl[*]' } });
+
+			const calls = sqlcli.calls();
+			assert.deepStrictEqual(calls.map(call => call.argv), [['-s', '-l', `demo_flex_depl[demo_flex_app]/"${password}"@${tns}`]]);
+			assert.strictEqual(calls[0].cwd, path.join(project, path.dirname(folder)));
+		});
+	});
+}

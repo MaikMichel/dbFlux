@@ -3,7 +3,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { ConfigurationManager, focusProblemPanel } from "../helper/ConfigurationManager";
-import { getActiveFileUri, getApplicationIdFromApexPath, getPassword, getStaticReference, getWorkingFile, getWorkspaceRootPath, matchRuleShort, rtrim } from "../helper/utilities";
+import { getActiveFileUri, getApplicationIdFromPath, getPassword, getStaticReference, getWorkingFile, getWorkspaceRootPath, matchRuleShort, rtrim } from "../helper/utilities";
 import { AbstractBashTaskProvider, buildConnectionUser, getDBFolderPath, getDBSchemaFolders, getProjectInfos, IBashInfos, inferProjectMode, IProjectInfos } from "./AbstractBashTaskProvider";
 import { CompileTaskStore, setAdminPassword, setAdminUserName, setAppPassword } from "../stores/CompileTaskStore";
 import { commands, ExtensionContext, QuickPickItem, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
@@ -446,7 +446,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
 
               // Otherwise (not JS or CSS) simple upload the file
               const simpleUploader = new SimpleUploader(projectInfos.isFlexMode);
-              simpleUploader.genFile(fileName);
+              await simpleUploader.genFile(fileName);
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
               runCompileTask();
@@ -477,7 +477,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
 
               // Otherwise (not JS or CSS) simple upload the file
               const simpleUploader = new SimpleUploader(projectInfos.isFlexMode);
-              simpleUploader.genFile(fileName, true);
+              await simpleUploader.genFile(fileName, true);
 
               LoggingService.logDebug(`call the compile Task itself: "dbFlux: compileFile" to run generated files`);
               runCompileTask();
@@ -674,12 +674,16 @@ function configuredSchemaItems(projectInfos: IProjectInfos): QuickPickItem[] {
 }
 
 async function askForTargetAppID(file:string, isFlexMode:boolean): Promise<number|undefined> {
-  const sourceAppID = getApplicationIdFromApexPath(path.dirname(file), isFlexMode);
+  const sourceAppID = getApplicationIdFromPath(file, isFlexMode);
   const value:string | undefined = await window.showInputBox({ prompt: "Target APP ID", placeHolder: "Enter target APP ID", value: sourceAppID });
   return value ? Number.parseInt(value).valueOf() : undefined;
 }
 
 async function getTargetWorkspaceName(file:string, projectInfos:IProjectInfos): Promise<string|undefined> {
+  // rest_compile always imports into its own workspace, so a missing setting doesn't stop the import
+  if (projectInfos.dbConnMode === "REST") {
+    return projectInfos.restWorkspace ?? projectInfos.workspace ?? "";
+  }
   // when FlexMode from file
   if (projectInfos.isFlexMode){
     // */[static|apex]/scheman_name/workspace_name/f_with_app_id/src/*

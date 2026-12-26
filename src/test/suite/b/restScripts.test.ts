@@ -6,9 +6,13 @@ import { AddressInfo } from 'net';
 import * as os from 'os';
 import * as path from 'path';
 
+import {
+	apexExportFiles, apexInstallPath, pluginImagePath, pluginImageSource, reportSqlSource, restModulePath, restModuleSource, restReportSqlPath,
+	staticJsPath, staticJsSource,
+} from '../../helpers/compileCells';
 import { IScriptResult, loadEnvironmentSnapshot, runSnapshotScript } from '../../helpers/environmentSnapshot';
-import { IFakeResponse, IFakeRestCompile, IFakeRestCompileOptions, startFakeRestCompile } from '../../helpers/fakeRestCompile';
-import { exportProjects, pluginName, staticFileSource } from '../../helpers/exportProjects';
+import { IFakeResponse, IFakeRestCompile, IFakeRestCompileOptions, readZipEntries, startFakeRestCompile } from '../../helpers/fakeRestCompile';
+import { exportProjects, pluginFileName, pluginName, staticFileSource } from '../../helpers/exportProjects';
 import { packageSpecPath, packageSpecSource, tokenOnlyEnv } from '../../helpers/fixtureProjects';
 import { shellDir, snapshotDir } from '../../helpers/paths';
 import { createScriptProject } from '../../helpers/testProject';
@@ -29,6 +33,7 @@ const pluginSource = `${pluginFolder}/src`;
 
 interface IRestCell {
 	name: string;                          // the command: its snapshot is <name>.REST
+	variant?: string;                      // snapshot <name>.REST.<variant>
 	script: string;
 	endpoint: string;
 	files?: Record<string, string>;
@@ -37,12 +42,40 @@ interface IRestCell {
 	exported?: Record<string, string>;     // ... and the files the project holds afterwards
 }
 
+const uploadSql = 'set serveroutput on\nbegin\n  null;\nend;\n/\n';
+
 // "old" shows that a failed export changes nothing.
 const restCells: IRestCell[] = [
 	{
 		name: 'compileFile', script: 'rest_compile.sh', endpoint: 'compile',
 		files: { [packageSpecPath]: packageSpecSource },
 		params: { 'file-name': packageSpecPath },
+	},
+	{
+		name: 'compileFile', variant: 'install', script: 'rest_compile.sh', endpoint: 'impapp',
+		files: apexExportFiles(apexInstallPath, appId),
+		params: { 'target-app-id': appId },
+	},
+	{
+		name: 'compileFile', variant: 'rest-module', script: 'rest_compile.sh', endpoint: 'compile',
+		files: { [restModulePath]: restModuleSource },
+		params: { 'file-name': restModulePath },
+	},
+	{
+		name: 'compileFile', variant: 'report', script: 'rest_compile.sh', endpoint: 'compile',
+		files: { [restReportSqlPath]: reportSqlSource },
+		params: { 'file-name': restReportSqlPath },
+	},
+	// the source, and next to it the upload SQL file the command wrote
+	{
+		name: 'compileFile', variant: 'static-js', script: 'rest_compile.sh', endpoint: 'compile',
+		files: { [staticJsPath]: staticJsSource, [`${staticJsPath}.sql`]: uploadSql },
+		params: { 'file-name': `${staticJsPath}.sql` },
+	},
+	{
+		name: 'compileFile', variant: 'plugin-file', script: 'rest_compile.sh', endpoint: 'compile',
+		files: { [pluginImagePath]: pluginImageSource, [`${pluginImagePath}.sql`]: uploadSql },
+		params: { 'file-name': `${pluginImagePath}.sql` },
 	},
 	{
 		name: 'compileSchemas', script: 'rest_compile_schema.sh', endpoint: 'compileschema',
@@ -56,21 +89,21 @@ const restCells: IRestCell[] = [
 	},
 	{
 		name: 'exportAPEXPlugin', script: 'rest_export_plug.sh', endpoint: 'expplugin',
-		files: { [`${pluginFolder}/${pluginName}.sql`]: 'old' },
+		files: { [`${pluginFolder}/${pluginFileName}.sql`]: 'old' },
 		params: { 'app-id': appId, 'plugin-name': pluginName },
-		zip: { [`f${appId}.sql`]: 'new' }, exported: { [`${pluginFolder}/${pluginName}.sql`]: 'new' },
+		zip: { [`f${appId}.sql`]: 'new' }, exported: { [`${pluginFolder}/${pluginFileName}.sql`]: 'new' },
 	},
 	{
 		name: 'exportPluginFiles', script: 'rest_export_plugin_files.sh', endpoint: 'exppluginfiles',
 		files: { [pluginFile]: 'old' },
 		params: { 'app-id': appId, 'plugin-name': pluginName },
-		zip: { [`js/${pluginName}.js`]: 'new', 'css/more.css': 'more' }, exported: { [pluginFile]: 'new', [`${pluginSource}/css/more.css`]: 'more' },
+		zip: { [`js/${pluginFileName}.js`]: 'new', 'css/more.css': 'more' }, exported: { [pluginFile]: 'new', [`${pluginSource}/css/more.css`]: 'more' },
 	},
 	{
 		name: 'exportCurrentPluginFile', script: 'rest_export_plugin_files.sh', endpoint: 'exppluginfiles',
 		files: { [pluginFile]: 'old' },
-		params: { 'app-id': appId, 'plugin-name': pluginName, 'file-name': `js/${pluginName}.js` },
-		zip: { [`js/${pluginName}.js`]: 'new' }, exported: { [pluginFile]: 'new' },
+		params: { 'app-id': appId, 'plugin-name': pluginName, 'file-name': `js/${pluginFileName}.js` },
+		zip: { [`js/${pluginFileName}.js`]: 'new' }, exported: { [pluginFile]: 'new' },
 	},
 	{
 		name: 'exportStaticFiles', script: 'rest_export_static_files.sh', endpoint: 'expstatics',
@@ -109,7 +142,8 @@ const restCells: IRestCell[] = [
 		params: { 'app-id': appId, 'file-name': 'js/demo.js', 'file-ext': 'js' },
 	},
 ];
-const cellNamed = (name: string) => restCells.find(cell => cell.name === name)!;
+const cellNamed = (name: string, variant?: string) => restCells.find(cell => cell.name === name && cell.variant === variant)!;
+const snapshotOf = (cell: IRestCell) => `${cell.name}.REST${cell.variant ? `.${cell.variant}` : ''}`;
 const compileFile = cellNamed('compileFile');
 const compileSchema = cellNamed('compileSchemas');
 const exportApp = cellNamed('exportAPEX');
@@ -175,7 +209,7 @@ suite('Level B: REST scripts follow the Client contract', () => {
 			responses: { ...(cell.zip ? { [route]: { contentType: 'application/zip', body: storedZip(cell.zip) } } : {}), ...options.responses },
 		});
 		project = createScriptProject(cell.files ?? {});
-		return runSnapshotScript(loadEnvironmentSnapshot(`${cell.name}.REST`), {
+		return runSnapshotScript(loadEnvironmentSnapshot(snapshotOf(cell)), {
 			WORKSPACE: project, APP_ID: appId, REST_URL: server.sqlUrl, REST_TOKEN_URL: server.tokenUrl, REST_BASIC_B64: basicB64, REST_CLIENT_TOKEN: clientToken,
 		}, {
 			cwd: project,
@@ -198,18 +232,18 @@ suite('Level B: REST scripts follow the Client contract', () => {
 	};
 
 	test('every REST snapshot and every rest_*.sh script has a case here', () => {
-		assert.deepStrictEqual(restCells.map(cell => `${cell.name}.REST.json`).sort(),
+		assert.deepStrictEqual(restCells.map(cell => `${snapshotOf(cell)}.json`).sort(),
 			fs.readdirSync(snapshotDir).filter(file => file.split('.')[1] === 'REST').sort());
 		assert.deepStrictEqual([...new Set(restCells.map(cell => cell.script))].sort(),
 			fs.readdirSync(shellDir).filter(file => /^rest_.*\.sh$/.test(file)).sort());
 		for (const cell of restCells) {
-			assert.strictEqual(loadEnvironmentSnapshot(`${cell.name}.REST`).script, cell.script, cell.name);
+			assert.strictEqual(loadEnvironmentSnapshot(snapshotOf(cell)).script, cell.script, cell.name);
 		}
 	});
 
 	for (const cell of restCells) {
 		for (const { auth, oauth } of authModes) {
-			suite(`${cell.name} (${cell.script}) / ${auth}`, () => {
+			suite(`${snapshotOf(cell)} (${cell.script}) / ${auth}`, () => {
 				test('sends the credentials of the mode and every parameter under its hyphen name', async () => {
 					const result = await run(cell, oauth);
 
@@ -392,6 +426,60 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 	});
 
+	suite('Compile current File, the other sub-paths', () => {
+		const payload = () => server.requestsTo('POST compile')[0];
+
+		for (const [variant, source, dist, reference] of [
+			['static-js', staticJsPath, `static/f${appId}/dist/js/demo.js.sql`, '#APP_FILES#js/demo#MIN#.js'],
+			['plugin-file', pluginImagePath, `plugin/f${appId}/DEMO_PLUGIN/dist/demo_plugin.png.sql`, '#PLUGIN_FILES#demo_plugin.png'],
+		]) {
+			const cell = cellNamed('compileFile', variant);
+
+			test(`${variant}: sends the upload SQL file, moves it to dist and prints the reference`, async () => {
+				const result = await run(cell, false);
+
+				assert.strictEqual(result.code, 0, output(result));
+				assert.deepStrictEqual(readZipEntries(payload().body), [{ name: `${source}.sql`, content: uploadSql }]);
+				assertProjectFiles({ [dist]: uploadSql, [source]: cell.files![source] });
+				assert.ok(!fs.existsSync(path.join(project, `${source}.sql`)), 'the upload SQL file is moved');
+				assert.ok(result.plain.includes(`Reference file by using: ${reference}`), output(result));
+			});
+
+			test(`${variant}: a failed upload leaves the upload SQL file in src`, async () => {
+				const result = await run(cell, false, {}, answering(cell, { fixture: 'post-compile-error.json' }));
+
+				assert.notStrictEqual(result.code, 0, output(result));
+				assertProjectFiles(cell.files!);
+				assert.ok(!fs.existsSync(path.join(project, dist)));
+				assert.doesNotMatch(result.plain, /Reference file/);
+			});
+		}
+
+		const install = cellNamed('compileFile', 'install');
+
+		test('install.sql: imports the files it includes, as they are, into the chosen application', async () => {
+			const result = await run(install, false, { DBFLOW_TARGET_APP_ID: '4711' });
+
+			assert.strictEqual(result.code, 0, output(result));
+			assert.match(result.plain, /Successful/);
+			const [request] = server.requestsTo('POST impapp');
+			assert.strictEqual(request.headers['target-app-id'], '4711');
+			assert.strictEqual(request.headers['content-type'], 'text/plain');
+			const folder = path.posix.dirname(apexInstallPath);
+			assert.strictEqual(request.body.toString(), install.files![`${folder}/application/set_environment.sql`] + install.files![`${folder}/application/pages/page_00001.sql`]);
+		});
+
+		test('install.sql: stops before any request when an included file is missing, or nothing is included', async () => {
+			for (const content of ['@@application/missing.sql\n', 'prompt nothing\n']) {
+				const result = await run({ ...install, files: { [apexInstallPath]: content } }, false);
+
+				assert.notStrictEqual(result.code, 0, output(result));
+				assert.match(result.plain, content.includes('missing') ? /application\/missing\.sql does not exist/ : /includes no file/);
+				assert.strictEqual(server.requests.length, 0);
+			}
+		});
+	});
+
 	suite('compile problems', () => {
 		const compiled = (...entries: object[]): IFakeResponse => ({ body: { success: true, file_name: packageSpecPath, log_results: entries } });
 
@@ -452,11 +540,9 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 
 		test('Compile Schemas shows the errors of the schema without failing the task', async () => {
-			const result = await run(compileSchema, true, {}, answering(compileSchema, { body: { success: true, errors: [
-				{ attribute: 'ERROR', typeid: 'PLS-00201', fileinfo: 'db/demo/sources/packages/a.pkb:3:5', errtext: 'identifier must be declared' },
-			] } }));
+			const result = await run(compileSchema, true, {}, answering(compileSchema, { fixture: 'post-compileschema-problems.json' }));
 			assert.strictEqual(result.code, 0, output(result));
-			assert.match(result.plain, /^ERROR PLS-00201 db\/demo\/sources\/packages\/a\.pkb:3:5 identifier must be declared$/m);
+			assert.match(result.plain, /^ERROR PLS-00103 db\/demo\/sources\/packages\/demo_pkg\.pks:3:1 Encountered the symbol "END" when expecting/m);
 			assert.doesNotMatch(result.plain, /Successful/);
 		});
 
@@ -543,6 +629,14 @@ suite('Level B: REST scripts follow the Client contract', () => {
 
 		// the export scripts that unzip into a folder of the project
 		for (const cell of restCells.filter(c => ['expschema', 'expstatics', 'exppluginfiles'].includes(c.endpoint))) {
+			test(`${cell.name}: a readable archive without files is no error and says that nothing was found`, async () => {
+				const result = await run(cell, false, {}, answering(cell, { contentType: 'application/zip', body: storedZip({}) }));
+				assert.strictEqual(result.code, 0, output(result));
+				assert.match(result.plain, /Nothing found to export/);
+				assert.doesNotMatch(output(result), /Error detected|zipfile is empty|export done/);
+				assertProjectFiles(cell.files!);
+			});
+
 			test(`${cell.name}: a broken archive or a refused export is no success and leaves the files alone`, async () => {
 				for (const [answer, message] of [
 					[{ contentType: 'application/zip', body: 'no zip' }, 'Error detected on unzipping the export'],

@@ -30,6 +30,9 @@ settings+=( "    set pagesize 9999" )
 settings+=( "    set trim on" )
 settings+=( "    set sqlblanklines on" )
 
+# a trigger file that can't be opened (SP2-0310) is no SQL error: without this the client goes on and exits 0
+trigger_settings=( "whenever oserror exit failure" "${settings[@]}" )
+
 # define setting for writing output to file
 call_settings=()
 call_settings+=( "set verify off" )
@@ -40,7 +43,8 @@ call_settings+=( "set trimout on" )
 call_settings+=( "set trimspool on" )
 call_settings+=( "set pagesize 0" )
 call_settings+=( "set linesize 5000" )
-call_settings+=( "set long 100000000" )
+# only SQL*Plus prints a clob: SQLcl would write a warning about this LONG setting into the output
+[[ ${DBFLOW_SQLCLI} != "sqlplus" ]] || call_settings+=( "set long 100000000" )
 call_settings+=( "set longchunksize 32767" )
 call_settings+=( "whenever sqlerror exit sql.sqlcode rollback" )
 
@@ -238,11 +242,16 @@ else
   fi
 
   if [[ ${DBFLOW_MOVEYN} == "YES" ]]; then
-    target=${DBFLOW_FILE/\/src\//\/dist\/}
-    target_dir=$(dirname "${target}")
-    mkdir -p "${target_dir}"
-    mv "${DBFLOW_FILE}" "${target}"
+    move_upload_to_dist
   fi
+
+  failed_triggers=0
+
+  # trigger_failed <what>: reports a failed trigger, the others still run
+  trigger_failed() {
+    printf "${CLR_REDBGR}Error when $1${NC}\n"
+    failed_triggers=$((failed_triggers + 1))
+  }
 
   # the lists are separated by °; it is replaced by the unit separator before splitting, because
   # IFS='°' splits at each of its two bytes when bash runs in the C locale
@@ -289,6 +298,12 @@ else
       )
 
 EOF
+      if [[ $? -ne 0 ]]; then
+        # the file holds the error message, not a script
+        cat "${tfiles[$i]}"
+        trigger_failed "calling ${methods[$i]}"
+        continue
+      fi
 
       # remove first line when empty (happening on sqlcl)
       sed -i~ -e '2,$b' -e '/^$/d;' ${tfiles[$i]}
@@ -297,7 +312,7 @@ EOF
       printf "${CLR_LBLUE}Running File: ${tfiles[$i]}${NC}\n"
       ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
-        for element in "${settings[@]}"
+        for element in "${trigger_settings[@]}"
         do
           echo "$element"
         done
@@ -307,6 +322,9 @@ EOF
       )
 
 EOF
+      if [[ $? -ne 0 ]]; then
+        trigger_failed "running ${tfiles[$i]}"
+      fi
       done
 
     echo
@@ -323,7 +341,7 @@ EOF
       # echo "Conn $i: ${connection[$i]}}"
       ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
-        for element in "${settings[@]}"
+        for element in "${trigger_settings[@]}"
         do
           echo "$element"
         done
@@ -333,6 +351,9 @@ EOF
       )
 
 EOF
+      if [[ $? -ne 0 ]]; then
+        trigger_failed "running ${files[$i]}"
+      fi
 
     done
 
@@ -343,4 +364,7 @@ EOF
     printf "${CLR_LBLUE}${DBFLOW_ADDITIONAL_OUTPUT}${NC}\n"
   fi
   echo
+
+  # every trigger has run, a failed one fails the task
+  [[ ${failed_triggers} -eq 0 ]] || exit 1
 fi

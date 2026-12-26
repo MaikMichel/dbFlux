@@ -14,57 +14,71 @@ initialize_session;
 
 ######################################################
 
-basefl=$(basename -- "${DBFLOW_FILE}")
 basepath=$(pwd)
-extension="${basefl##*.}"
 MDATE=`date +%Y-%m-%dT%H:%M:%S%z`
 
 
+# expand_includes <SQL file> <target file> [<true>]: appends the content of the files the SQL file
+# includes with @@ (relative to its folder) to the target file. The other lines of the SQL file are
+# appended too, except with true: install.sql of an application only includes.
+function expand_includes() {
+  local sql_file=$1
+  local target_file=$2
+  local includes_only=$3
+  local line
+  local include_path
+
+  # most files of an application include nothing, and some are large
+  if [[ "${includes_only}" != "true" ]] && ! grep -q '@@' "${sql_file}"; then
+    awk 1 "${sql_file}" >> "${target_file}"
+    return
+  fi
+
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    if [[ "${line}" =~ ^[[:space:]]*@@([^[:space:]\;]+) ]]; then
+      include_path="$(dirname "${sql_file}")/${BASH_REMATCH[1]}"
+      if [[ ! -f "${include_path}" ]]; then
+        print_rest_status_message "error" "Error" "included SQL file ${include_path} does not exist"
+        return 1
+      fi
+      expand_includes "${include_path}" "${target_file}" || return 1
+    elif [[ "${includes_only}" != "true" ]]; then
+      printf '%s\n' "${line}" >> "${target_file}"
+    fi
+  done < "${sql_file}"
+}
+
+# imports the application of an install.sql with the target ID, into the workspace and the schema of
+# rest_compile: its Client contract takes no other target
+function import_app_rest() {
+  local install_file=$1
+  local target_app_id=$2
+  local payload_file
+
+  payload_file="$(mktemp "${TMPDIR:-/tmp}/dbflux-rest-import.XXXXXX")" || return 1
+  if ! expand_includes "${install_file}" "${payload_file}" true; then
+    rm -f "${payload_file}"
+    return 1
+  fi
+  if [[ ! -s "${payload_file}" ]]; then
+    rm -f "${payload_file}"
+    print_rest_status_message "error" "Error" "${install_file} includes no file, so it is no exported application"
+    return 1
+  fi
+
+  print_rest_status_message "info" "Running" "Import of ${install_file} as application ${target_app_id}"
+  rest_post_json "impapp" "${payload_file}" "target-app-id:${target_app_id}"
+  local rest_rc=$?
+  rm -f "${payload_file}"
+  return ${rest_rc}
+}
+
 function run_sql_file_rest() {
-  local targetschema=$1
-  local sql_file=$2
-  local use_embeded=$3
+  local sql_file=$1
 
   if [[ ! -f "${sql_file}" ]]; then
     print_rest_status_message "error" "Error" "SQL file ${sql_file} does not exist"
     return 1
-  fi
-
-  if [[ ${use_embeded} == "true" ]]; then
-    print_rest_status_message "info" "Parsing" "Calling included SQL files from ${sql_file}"
-    local line
-    local include_file
-    local include_path
-    local include_has_embedded
-    local include_base
-    local counter=0
-    include_base=$(dirname "${sql_file}")
-
-    while IFS= read -r line; do
-      if [[ "${line}" =~ ^[[:space:]]*@@([^[:space:];]+) ]]; then
-        include_file="${BASH_REMATCH[1]}"
-        include_path="${include_base}/${include_file}"
-
-        if [[ -f "${include_path}" ]]; then
-          counter=$((counter+1))
-          if grep -Eq '^[[:space:]]*@@([^[:space:];]+)' "${include_path}"; then
-            include_has_embedded=true
-          else
-            include_has_embedded=false
-          fi
-
-          run_sql_file_rest "${targetschema}" "${include_path}" "${include_has_embedded}"
-          if [[ $? -ne 0 ]]; then
-            return 1
-          fi
-        else
-          print_rest_status_message "error" "Error" "included SQL file ${include_path} does not exist"
-          return 1
-        fi
-      fi
-    done < "${sql_file}"
-
-    return 0
   fi
 
   if ! command -v zip >/dev/null 2>&1; then
@@ -114,12 +128,22 @@ function run_sql_file_rest() {
 print_rest_status_message "info" "Sourcefile" "${DBFLOW_WSPACE}"
 print_rest_status_message "info" "OS-Time" "${MDATE}"
 
-run_sql_file_rest "${REST_APP_SCHEMA}" "${DBFLOW_WSPACE}" false
+if [[ ${DBFLOW_TARGET_APP_ID:-0} -gt 0 ]]; then
+  import_app_rest "${DBFLOW_WSPACE}" "${DBFLOW_TARGET_APP_ID}"
+elif [[ ${DBFLOW_MOVEYN} == "YES" ]]; then
+  # a static or plugin file: the SQL file next to it uploads it
+  run_sql_file_rest "${DBFLOW_WSPACE}.sql" && move_upload_to_dist
+else
+  run_sql_file_rest "${DBFLOW_WSPACE}"
+fi
 REST_RC=$?
 if [[ ${REST_RC} -eq 0 ]]; then
   if [[ ${REST_ERRORS_FOUND} -eq 0 ]]; then
     echo
     print_rest_success_message
+  fi
+  if [[ -n ${DBFLOW_ADDITIONAL_OUTPUT} ]]; then
+    printf "${CLR_LBLUE}${DBFLOW_ADDITIONAL_OUTPUT}${NC}\n"
   fi
 fi
 exit ${REST_RC}

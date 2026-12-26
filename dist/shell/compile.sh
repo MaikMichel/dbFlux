@@ -25,9 +25,34 @@ while [[ -n "${pass_rest}" ]]; do
 done
 failed_connections=0
 
+# the folder of a connection's schema (demo, or demo_app of proxy[demo_app]) below the db folder, which
+# the problem lines name. A folder may be numbered (02_demo_app). With several, the first one that holds
+# files counts (dbFlow's project generator adds an empty one); without any it is the schema
+schema_folder() {
+  local schema=$1 path name folder=""
+  if [[ ${schema} == *"["* ]]; then
+    schema="${schema#*[}"
+    schema="${schema%]}"
+  fi
+  schema="$(printf '%s' "${schema}" | tr '[:upper:]' '[:lower:]')"
+  for path in "${DBFLOW_DB_FOLDER}/${schema}" "${DBFLOW_DB_FOLDER}"/[0-9]*_*; do
+    [[ -d "${path}" ]] || continue
+    name="$(basename "${path}")"
+    [[ "${name}" == "${schema}" || "$(strip_numeric_prefix "${name}" | tr '[:upper:]' '[:lower:]')" == "${schema}" ]] || continue
+    folder="${folder:-${name}}"
+    # a hidden file only keeps the folder (.gitkeep)
+    if [[ -n "$(find "${path}" -type f ! -name '.*' | head -n 1)" ]]; then
+      folder="${name}"
+      break
+    fi
+  done
+  printf '%s' "${folder:-${schema}}"
+}
+
 for index in "${!CONN_ARRY[@]}"; do
   l_conn=${CONN_ARRY[$index]}
   l_pass=${CONN_PASSES[$index]}
+  l_folder="${DBFLOW_DB_FOLDER}/$(schema_folder "${l_conn}")"
 
   printf "${CLR_LBLUE}Compiling Connection ${l_conn}@${DBFLOW_DBTNS} ${NC}\n"
   ${DBFLOW_SQLCLI} -s -l ${l_conn}/"${l_pass}"@${DBFLOW_DBTNS} << EOF
@@ -90,20 +115,18 @@ Begin
                                     replace(substr(text, 1, instr(text, ':', 1, 1) -1), ' ') errtype,
                                     replace(substr(text, instr(text, ': ', 1, 1) + 2), chr(10), ' ') errtext,
                                     case
-                                      when type = 'PACKAGE BODY' and exists(select 1 from user_source where text like '% --%/%suite%' escape '/') then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/tests/packages/'||lower(name)||'.pkb'
-                                      when type = 'PACKAGE'      and exists(select 1 from user_source where text like '% --%/%suite%' escape '/') then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/tests/packages/'||lower(name)||'.pks'
-                                      when type = 'PACKAGE BODY' and lower(name) not like 'test/_%' escape '/' then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/sources/packages/'||lower(name)||'.pkb'
-                                      when type = 'PACKAGE'      and lower(name) not like 'test/_%' escape '/' then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/sources/packages/'||lower(name)||'.pks'
-                                      when type = 'TYPE BODY' and exists(select 1 from user_source where text like '% --%/%suite%' escape '/') then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/tests/types/'||lower(name)||'.tpb'
-                                      when type = 'TYPE'      and exists(select 1 from user_source where text like '% --%/%suite%' escape '/') then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/tests/types/'||lower(name)||'.tps'
-                                      when type = 'TYPE BODY' and lower(name) not like 'test/_%' escape '/' then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/sources/types/'||lower(name)||'.tpb'
-                                      when type = 'TYPE'      and lower(name) not like 'test/_%' escape '/' then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/sources/types/'||lower(name)||'.tps'
-                                      when type = 'FUNCTION'     then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/sources/functions/'||lower(name)||'.sql'
-                                      when type = 'PROCEDURE'    then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/sources/procedures/'||lower(name)||'.sql'
-                                      when type = 'VIEW'         then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/views/'||lower(name)||'.sql'
-                                      when type = 'TRIGGER'      then '${DBFLOW_DB_FOLDER}/'||lower(user)||'/sources/triggers/'||lower(name)||'.sql'
+                                      when type = 'PACKAGE BODY' and exists(select 1 from user_source s where s.name = ue.name and s.type = 'PACKAGE' and instr(replace(lower(s.text), ' '), '--%suite') > 0) then '${l_folder}/tests/packages/'||lower(name)||'.pkb'
+                                      when type = 'PACKAGE'      and exists(select 1 from user_source s where s.name = ue.name and s.type = 'PACKAGE' and instr(replace(lower(s.text), ' '), '--%suite') > 0) then '${l_folder}/tests/packages/'||lower(name)||'.pks'
+                                      when type = 'PACKAGE BODY' then '${l_folder}/sources/packages/'||lower(name)||'.pkb'
+                                      when type = 'PACKAGE'      then '${l_folder}/sources/packages/'||lower(name)||'.pks'
+                                      when type = 'TYPE BODY'    then '${l_folder}/sources/types/'||lower(name)||'.tpb'
+                                      when type = 'TYPE'         then '${l_folder}/sources/types/'||lower(name)||'.tps'
+                                      when type = 'FUNCTION'     then '${l_folder}/sources/functions/'||lower(name)||'.sql'
+                                      when type = 'PROCEDURE'    then '${l_folder}/sources/procedures/'||lower(name)||'.sql'
+                                      when type = 'VIEW'         then '${l_folder}/views/'||lower(name)||'.sql'
+                                      when type = 'TRIGGER'      then '${l_folder}/sources/triggers/'||lower(name)||'.sql'
                                     end wsfile
-                               from user_errors
+                               from user_errors ue
                               where attribute in ('ERROR', '${DBFLOW_SQL_WARNING_STRING}')
                                 and message_number not in (${DBFLOW_SQL_WARNING_EXCLUDE})
                                 and name not like 'BIN$%' -- exclude trash
