@@ -226,6 +226,17 @@ suite('Scaffolding commands', function () {
 			assert.ok(read('db/_setup/users/01_create_demo_flex_logic.sql').includes('demo_flex_logic'));
 			assert.deepStrictEqual([...inputs!.run.shown[0].items!].sort(), ['apex', 'db', 'rest', 'static']);
 		});
+
+		test('FLEX: Add Schema with a numbered folder name: the user script names the schema without the number', async () => {
+			writeProject('FLEX', { 'db/_setup/users/00_create_demo_flex_depl.sql': '' });
+			await runCommand(registerAddSchemaCommand, { inputBox: ['03_demo_flex_logic'], quickPick: items => items.filter(item => item.label === 'db') });
+
+			const script = 'db/_setup/users/01_create_03_demo_flex_logic.sql';
+			await waitUntil(() => exists(script), () => 'no user script');
+			assert.ok(exists('db/03_demo_flex_logic/sources/packages'));
+			assert.match(read(script), /^create user demo_flex_logic NO AUTHENTICATION/m);
+			assert.doesNotMatch(read(script), /03_demo_flex_logic/);
+		});
 	});
 
 	suite('Add Custom Trigger Run', () => {

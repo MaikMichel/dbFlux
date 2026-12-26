@@ -60,7 +60,7 @@ Static and plugin files are uploaded by an SQL file that dbFlux writes before th
 
 | File | Cells |
 |---|---|
-| `compileFile.sh` | Compile current File: packages in every mode, `db/_setup`, reports, REST modules, `install.sql` of an application, static and plugin files, a compile error as a problem line, an upload that fails, a wrong client token |
+| `compileFile.sh` | Compile current File: packages in every mode, `db/_setup`, reports, REST modules, `install.sql` of an application, static and plugin files, a compile error as a problem line, a missing `@` include, an upload that fails, a wrong client token |
 | `compileSchemas.sh` | Compile selected Schemas: SQLNET in every mode and REST, invalid objects and problem lines |
 | `exports.sh` | The export commands and Remove Static Application File: SQLNET in every mode and REST |
 | `runTrigger.sh` | Run trigger for current File: SQLNET in every mode, a missing trigger file |
