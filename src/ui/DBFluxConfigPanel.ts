@@ -1,14 +1,14 @@
 import * as fs from "fs";
 import * as Handlebars from "handlebars";
 import * as path from "path";
-import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window } from "vscode";
+import { commands, ExtensionContext, Uri, ViewColumn, Webview, WebviewPanel, window } from "vscode";
 import { applyRestSettings, getDBFlowMode, getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
 import { refuseCommand } from "../helper/ModeGuard";
 import { requireRestServer } from "../helper/RestApiUtils";
 import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
 import { LoggingService } from "../helper/LoggingService";
 import { getWorkspaceRootPath } from "../helper/utilities";
-import { createProjectFolders, hasProjectStructure, ProjectFolderType } from "../wizards/InitializeProjectWizard";
+import { createProjectFolders, hasProjectStructure, ISetupScriptOptions, ProjectFolderType, setupScriptsProblem, writeSetupScripts } from "../wizards/InitializeProjectWizard";
 
 export class DBFluxConfigPanel {
   private static currentPanel?: DBFluxConfigPanel;
@@ -141,7 +141,9 @@ export class DBFluxConfigPanel {
       }
     }
 
-    await this.offerProjectStructure(msg);
+    // an unchanged password is sent as mask, the scripts need the stored one
+    const dbAppPwd = msg.dbAppPwd === PWD_MASK ? await context.secrets.get(prefix + "dbFlux_DB_APP_PWD") : msg.dbAppPwd;
+    await this.offerProjectStructure({ ...msg, dbAppPwd });
 
     const applied = await refreshActiveProjectInfos(context);
     const sel = await window.showInformationMessage(applied ? "dbFlux: Configuration saved and applied." : "dbFlux: Configuration saved.", "Reload Window");
@@ -166,7 +168,8 @@ export class DBFluxConfigPanel {
 
   /**
    * Pure configuration changes must not touch the file tree. Only if the project
-   * folders do not exist yet (initialization), the user is offered to create them.
+   * folders do not exist yet (initialization), the user is offered to create them, with the scripts
+   * that create the database users and the workspace. REST needs none: its schema and workspace exist.
    */
   private async offerProjectStructure(msg: any, rootPath: string = getWorkspaceRootPath()): Promise<void> {
     const projectName = (msg.projectName ?? "").toLowerCase();
@@ -183,9 +186,22 @@ export class DBFluxConfigPanel {
     const projectType = typeByMode[msg.projectMode] ?? "SingleSchema";
     const lower = (value?: string) => (value ?? "").toLowerCase() || undefined;
 
+    const scripts: ISetupScriptOptions = {
+      projectType,
+      dbAppUser: (msg.dbAppUser ?? "").trim(),
+      dbAppPwd:  msg.dbAppPwd ?? "",
+      schemas:   projectType === "MultiSchema"
+        ? [["dataSchema", "_data"], ["logicSchema", "_logic"], ["appSchema", "_app"]].map(([field, suffix]) => lower(msg[field]) ?? projectName + suffix)
+        : [],
+      workspace: (msg.workspace ?? "").trim()
+    };
+    const problem = restMode ? undefined : setupScriptsProblem(scripts);
+    const withScripts = "Create folders and setup scripts";
+
     const sel = await window.showInformationMessage(
-      "dbFlux: The project folder structure does not exist yet. Create it now?",
-      "Create folders"
+      "dbFlux: The project folder structure does not exist yet. Create it now?"
+        + (problem ? ` The scripts that create the users and the workspace can't be written: ${problem}. To get them, correct this and save again before you create the folders.` : ""),
+      ...(restMode || problem ? [] : [withScripts]), "Create folders"
     );
     if (sel) {
       createProjectFolders(rootPath, {
@@ -196,7 +212,20 @@ export class DBFluxConfigPanel {
         dataSchema:  lower(msg.dataSchema),
         logicSchema: lower(msg.logicSchema)
       });
-      window.showInformationMessage(`dbFlux: Folder structure for '${projectName}' created.`);
+      if (sel !== withScripts) {
+        window.showInformationMessage(`dbFlux: Folder structure for '${projectName}' created.`);
+        return;
+      }
+
+      const installFile = writeSetupScripts(scripts);
+      window.showWarningMessage(
+        `dbFlux: Folder structure and setup scripts for '${projectName}' created. ${installFile} runs all scripts as admin user. Attention: it drops existing users with the same names!`,
+        "Open install.sql"
+      ).then(open => {
+        if (open) {
+          window.showTextDocument(Uri.file(path.join(rootPath, installFile)));
+        }
+      });
     }
   }
 

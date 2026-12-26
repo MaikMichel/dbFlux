@@ -74,7 +74,7 @@ Connection modes:
 
 ### Wizards
 
-`src/wizards/` uses `MultiStepInput` (wrapping VS Code `createQuickPick`/`createInputBox`) for sequential input collection. `InitializeProjectWizard.ts` handles dbFlux project setup; `InitializeDBFlowProjectWizard.ts` produces wizard state that is passed as `wiz_*` env vars to `create_dbflow.sh`.
+`src/wizards/` uses `MultiStepInput` (wrapping VS Code `createQuickPick`/`createInputBox`) for sequential input collection. Projects are not set up by a wizard: Initialize and Configure Project structure open a config panel (`src/ui/DBFluxConfigPanel.ts`, `src/ui/DBFlowConfigPanel.ts`). The dbFlux panel offers to create the folders and the setup scripts (users, workspace, `install.sql`) with the helpers in `InitializeProjectWizard.ts`; the dbFlow panel passes its values as `wiz_*` env vars to `create_dbflow.sh`.
 
 ### Configuration
 
@@ -93,7 +93,7 @@ All business logic for DB interaction lives in `dist/shell/`. TypeScript provide
 | `src/provider/CompileTaskProvider.ts` | Most complex provider; handles both SQLNET and REST compile |
 | `src/helper/ConfigurationManager.ts` | Typed accessors for all `dbFlux.*` settings |
 | `src/helper/utilities.ts` | Path helpers, `getPassword()`, env file parsing |
-| `src/wizards/InitializeProjectWizard.ts` | dbFlux project init; defines `dbFolderDef` folder structure |
+| `src/wizards/InitializeProjectWizard.ts` | Folders and setup scripts of a new dbFlux project; defines `dbFolderDef` folder structure |
 
 ## Testing
 

@@ -24,18 +24,6 @@ export function isTokenOnly(projectInfos: { dbConnMode: string | undefined, rest
   return projectInfos.dbConnMode === "REST" && projectInfos.restUsesOauth === false;
 }
 
-export interface RestCredentials {
-  label: string;
-  description: string;
-  usesOauth: string;     // the REST_USES_OAUTH value
-}
-
-// the REST credentials the initialization wizards offer
-export const REST_CREDENTIALS: RestCredentials[] = [
-  { label: "OAuth", description: "installed with install.sql", usesOauth: "TRUE" },
-  { label: "Client token only", description: "installed with install_no_oauth.sql", usesOauth: "FALSE" },
-];
-
 // what the config panels show instead of a stored secret; sent back it means unchanged
 export const SECRET_MASK = "••••••••";
 

@@ -4,7 +4,7 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { QuickPickItem, window, ExtensionContext, Uri, workspace, commands, ViewColumn } from 'vscode';
+import { window, ExtensionContext, Uri, workspace, commands } from 'vscode';
 import { createDirectoryPath, getWorkspaceRootPath, showInformationProgress } from '../helper/utilities';
 import * as path from "path";
 
@@ -14,13 +14,9 @@ import * as Handlebars from "handlebars";
 import { getDBFlowMode, IProjectInfos } from '../provider/AbstractBashTaskProvider';
 import { existsSync, mkdirSync, readdirSync, renameSync } from 'fs';
 import { CompileTaskStore } from '../stores/CompileTaskStore';
-import { MultiStepInput } from './InputFlowAction';
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { refuseCommand, refuseInRestMode } from '../helper/ModeGuard';
-import { installScriptFor, saveInstallScript } from '../helper/RestInstallScript';
-import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from '../helper/RestSettings';
 import { stripNumericPrefix } from '../helper/SchemaFolder';
-import { buildRestUrls, defaultOrdsAlias, ordsAliasError, splitRestUrls } from '../helper/RestUrls';
 
 
 
@@ -151,561 +147,6 @@ export const restFolderDef = [{
 }];
 
 
-/**
- * A multi-step input using window.createQuickPick() and window.createInputBox().
- *
- * This first part uses the helper class `MultiStepInput` that wraps the API for the multi-step case.
- */
-export async function initializeProjectWizard(context: ExtensionContext) {
-
-  interface State {
-    title: string;
-    step: number;
-    totalSteps: number;
-
-    connectionMode: QuickPickItem;
-    projectName: string;
-    projectType: QuickPickItem;
-    dbConnection: string;
-    dbAdminUser: string;
-    dbAppPwd: string;
-
-    restPrerequisiteConfirmed?: boolean;
-    restWorkspace: string;
-    restAppSchema: string;
-    restUrlPrefix: string;
-    restOrdsAlias: string;
-    restAppIdMap: string;
-    restUsesOauth: string;
-    restOauthBasicB64: string;
-    restClientToken: string;
-
-    createWorkspace: QuickPickItem;
-    developerName: string;
-    apexSchemaName: string;
-  }
-
-  async function collectInputs() {
-    const state = {} as Partial<State>;
-    state.projectName = "";
-    if (workspace.workspaceFolders) {
-      state.projectName   = context.workspaceState.get("dbFlux_PROJECT") || "";
-      state.dbConnection  = context.workspaceState.get("dbFlux_DB_TNS") || "";
-      state.dbAdminUser   = context.workspaceState.get("dbFlux_DB_ADMIN_USER") || "";
-      state.apexSchemaName = context.workspaceState.get("dbFlux_APEX_USER") || "";
-      state.restWorkspace = context.workspaceState.get("dbFlux_REST_WORKSPACE") || "";
-      state.restAppSchema = context.workspaceState.get("dbFlux_REST_APP_SCHEMA") || "";
-      state.restAppIdMap  = context.workspaceState.get("dbFlux_REST_APP_ID_MAP") || "";
-      const { prefix, alias } = splitRestUrls({
-        restSqlUrl:        context.workspaceState.get("dbFlux_REST_SQL_URL") || "",
-        restOauthTokenUrl: context.workspaceState.get("dbFlux_REST_OAUTH_TOKEN_URL") || "",
-      });
-      state.restUrlPrefix = prefix;
-      state.restOrdsAlias = alias;
-    }
-
-    if (state.projectName.length === 0) {
-      state.projectName = getWorkspaceRootPath().split("/").pop();
-    }
-
-    await MultiStepInput.run(input => inputProjectName(input, state));
-    return state as State;
-  }
-
-  const title = 'Initialize Project';
-
-  async function inputProjectName(input: MultiStepInput, state: Partial<State>) {
-    state.projectName = await input.showInputBox({
-      title,
-      step: 1,
-      totalSteps: 7,
-      value: state.projectName || '',
-      prompt: 'Choose a Name for your project, this will be part of schema name[s] -',
-      validate: validateRequiredValueOnlyNumbersAlphaUScore,
-      shouldResume: shouldResume
-    });
-    return (input: MultiStepInput) => pickConnectionMode(input, state);
-  }
-
-  async function pickConnectionMode(input: MultiStepInput, state: Partial<State>) {
-    const modes = [{label: "SQLNET"}, {label: "REST"}];
-    state.connectionMode = await input.showQuickPick({
-      title,
-      step: 2,
-      totalSteps: 7,
-      placeholder: 'Pick a connection mode',
-      items: modes,
-      activeItem: state.connectionMode || modes[0],
-      shouldResume: shouldResume,
-      canSelectMany: false
-    });
-
-    if (state.connectionMode.label === "REST") {
-      commands.executeCommand('dbFlux.showRESTCompileGuide');
-      return (input: MultiStepInput) => confirmRESTPrerequisite(input, state);
-    }
-    return (input: MultiStepInput) => pickProjectType(input, state);
-  }
-
-  async function pickProjectType(input: MultiStepInput, state: Partial<State>) {
-    const projectTypes = await getAvailableProjectTypes();
-    state.projectType = await input.showQuickPick({
-      title,
-      step: 3,
-      totalSteps: 7,
-      placeholder: 'Pick a type',
-      items: projectTypes,
-      activeItem: state.projectType || projectTypes[0],
-      shouldResume: shouldResume,
-      canSelectMany: false
-    });
-
-    return (input: MultiStepInput) => inputConnection(input, state);
-  }
-
-  async function inputConnection(input: MultiStepInput, state: Partial<State>) {
-    state.dbConnection = await input.showInputBox({
-      title,
-      step: 4,
-      totalSteps: 7,
-      value: state.dbConnection || 'localhost:1521/xepdb1',
-      prompt: 'Enter connection string (localhost:1521/xepdb1)',
-      validate: validateValueIsRequiered,
-      shouldResume: shouldResume
-    });
-
-    return (input: MultiStepInput) => inputAppPwd(input, state);
-  }
-
-  async function inputAppPwd(input: MultiStepInput, state: Partial<State>) {
-    const appUserName = (state.projectType?.label==="SingleSchema")?state.projectName:state.projectName+"_depl";
-    state.dbAppPwd = await input.showInputBox({
-      title,
-      step: 5,
-      totalSteps: 7,
-      value: state.dbAppPwd || '',
-      prompt: `Enter password of user ${appUserName} (creation of user scripts) `,
-      validate: validateValueIsRequiered,
-      shouldResume: shouldResume,
-      password: true
-    });
-
-    return (input: MultiStepInput) => inputAdminName(input, state);
-  }
-
-  async function inputAdminName(input: MultiStepInput, state: Partial<State>) {
-    state.dbAdminUser = await input.showInputBox({
-      title,
-      step: 6,
-      totalSteps: 7,
-      value: state.dbAdminUser || 'sys',
-      prompt: 'Enter name of an Admin-User (sys, admin, ...)',
-      validate: validateValueNotRequiered,
-      shouldResume: shouldResume
-    });
-
-    if (state.projectType?.label !== "FlexSchema") {
-      return (input: MultiStepInput) => inputCreateWorkspace(input, state);
-    }
-  }
-
-  // REST-specific steps
-
-  async function confirmRESTPrerequisite(input: MultiStepInput, state: Partial<State>) {
-    const answers = [
-      { label: "Yes – I have my credentials ready" },
-      { label: "No – I need to install the endpoint first" }
-    ];
-    const choice = await input.showQuickPick({
-      title,
-      step: 3,
-      totalSteps: 11,
-      placeholder: 'Have you already installed the REST endpoint in your APEX workspace?',
-      items: answers,
-      activeItem: answers[0],
-      shouldResume: shouldResume,
-      canSelectMany: false
-    });
-    if (choice.label.startsWith("Yes")) {
-      state.restPrerequisiteConfirmed = true;
-      return (input: MultiStepInput) => inputRestWorkspace(input, state);
-    }
-    // "No" → return undefined → MultiStepInput chain ends
-  }
-
-  async function inputRestWorkspace(input: MultiStepInput, state: Partial<State>) {
-    state.restWorkspace = await input.showInputBox({
-      title,
-      step: 4,
-      totalSteps: 11,
-      value: state.restWorkspace || state.projectName || '',
-      prompt: 'Enter REST target workspace',
-      validate: validateValueIsRequiered,
-      shouldResume: shouldResume
-    });
-    return (input: MultiStepInput) => inputRestAppSchema(input, state);
-  }
-
-  async function inputRestAppSchema(input: MultiStepInput, state: Partial<State>) {
-    state.restAppSchema = await input.showInputBox({
-      title,
-      step: 5,
-      totalSteps: 11,
-      value: state.restAppSchema || state.projectName || '',
-      prompt: 'Enter REST target app schema',
-      validate: validateValueIsRequiered,
-      shouldResume: shouldResume
-    });
-    return (input: MultiStepInput) => inputRestUrlPrefix(input, state);
-  }
-
-  async function inputRestUrlPrefix(input: MultiStepInput, state: Partial<State>) {
-    state.restUrlPrefix = await input.showInputBox({
-      title,
-      step: 6,
-      totalSteps: 11,
-      value: state.restUrlPrefix || '',
-      prompt: 'Enter REST URL prefix (e.g. https://oracleapex.com/ords)',
-      validate: validateValueIsRequiered,
-      shouldResume: shouldResume
-    });
-    return (input: MultiStepInput) => inputRestOrdsAlias(input, state);
-  }
-
-  async function inputRestOrdsAlias(input: MultiStepInput, state: Partial<State>) {
-    state.restOrdsAlias = (await input.showInputBox({
-      title,
-      step: 7,
-      totalSteps: 11,
-      value: state.restOrdsAlias || defaultOrdsAlias(state.restAppSchema!),
-      prompt: 'Enter ORDS alias, the URL mapping of the app schema (<prefix>/<alias>/dbflow/deploy)',
-      validate: async (alias: string) => ordsAliasError(alias),
-      shouldResume: shouldResume
-    })).trim();
-    return (input: MultiStepInput) => inputRestAppIdMap(input, state);
-  }
-
-  async function inputRestAppIdMap(input: MultiStepInput, state: Partial<State>) {
-    state.restAppIdMap = await input.showInputBox({
-      title,
-      step: 8,
-      totalSteps: 11,
-      value: state.restAppIdMap || '',
-      prompt: 'Enter REST app ID mapping source:target [,source:target] (optional)',
-      validate: validateValueNotRequiered,
-      shouldResume: shouldResume
-    });
-    return (input: MultiStepInput) => pickRestCredentials(input, state);
-  }
-
-  async function pickRestCredentials(input: MultiStepInput, state: Partial<State>) {
-    const stored = restUsesOauth(state.restUsesOauth ?? context.workspaceState.get("dbFlux_REST_USES_OAUTH")) ? "TRUE" : "FALSE";
-    state.restUsesOauth = await input.showQuickPick({
-      title,
-      step: 9,
-      totalSteps: 11,
-      placeholder: 'Pick the credentials the REST endpoint was installed with',
-      items: REST_CREDENTIALS,
-      activeItem: REST_CREDENTIALS.find(c => c.usesOauth === stored),
-      shouldResume: shouldResume,
-      canSelectMany: false
-    }).then(value => (value as RestCredentials).usesOauth);
-
-    if (state.restUsesOauth === "FALSE") {
-      return (input: MultiStepInput) => inputRestClientToken(input, state);
-    }
-    return (input: MultiStepInput) => inputRestOauthBasicB64(input, state);
-  }
-
-  async function inputRestOauthBasicB64(input: MultiStepInput, state: Partial<State>) {
-    state.restOauthBasicB64 = await input.showInputBox({
-      title,
-      step: 10,
-      totalSteps: 11,
-      value: state.restOauthBasicB64 || '',
-      prompt: 'Enter REST OAuth Basic B64 value (base64-encoded client_id:client_secret)',
-      validate: validateValueIsRequiered,
-      shouldResume: shouldResume,
-      password: true
-    });
-    return (input: MultiStepInput) => inputRestClientToken(input, state);
-  }
-
-  async function inputRestClientToken(input: MultiStepInput, state: Partial<State>) {
-    state.restClientToken = await input.showInputBox({
-      title,
-      step: 11,
-      totalSteps: 11,
-      value: state.restClientToken || '',
-      prompt: 'Enter the client token: the REST_CLIENT_TOKEN value of the install output [leave blank to keep the stored one]',
-      validate: validateValueNotRequiered,
-      shouldResume: shouldResume,
-      password: true
-    });
-  }
-
-  async function inputCreateWorkspace(input: MultiStepInput, state: Partial<State>) {
-    const answers = [{label:"Yes",}, {label:"No"}];
-    state.createWorkspace = await input.showQuickPick({
-      title,
-      step: 6,
-      totalSteps: 6,
-      placeholder: 'Would you like to create workspace script?',
-      items: answers,
-      activeItem: answers[0],
-      shouldResume: shouldResume,
-      canSelectMany: false
-    });
-
-    if (state.createWorkspace && state.createWorkspace.label === "Yes") {
-      return (input: MultiStepInput) => inputDevAdminName(input, state);
-    }
-  }
-
-  async function inputDevAdminName(input: MultiStepInput, state: Partial<State>) {
-    state.developerName = await input.showInputBox({
-      title,
-      step: 7,
-      totalSteps: 7,
-      value: 'wsadmin',
-      prompt: 'Enter name of workspace user (Admin/Developer) you want to create',
-      validate: validateValueIsRequiered,
-      shouldResume: shouldResume
-    });
-  }
-
-  function shouldResume() {
-    // Could show a notification with the option to resume.
-    return new Promise<boolean>(() => {
-      // noop
-    });
-  }
-
-  async function validateValueIsRequiered(name: string) {
-    return (name === undefined || name.length === 0) ? 'Value is required' : undefined;
-  }
-
-  async function validateRequiredValueOnlyNumbersAlphaUScore(name: string) {
-    return (name === undefined || name.length === 0) ? 'Value is required' : (!name.toLowerCase().match(/^[0-9a-z_]+$/)) ? 'Value not a valid schema name' : undefined;
-  }
-
-  async function validateValueNotRequiered() {
-    return undefined;
-  }
-
-
-
-
-  const state = await collectInputs();
-
-  if (state.connectionMode?.label === "REST" && !state.restPrerequisiteConfirmed) {
-    window.showInformationMessage(
-      "Re-run 'Initialize Project structure' once you have the credentials from the REST endpoint installation."
-    );
-    return;
-  }
-
-  function createFolders(state: State) {
-    if (workspace.workspaceFolders) {
-      createProjectFolders(workspace.workspaceFolders[0].uri.fsPath, {
-        projectName: state.projectName,
-        projectType: state.projectType.label as ProjectFolderType,
-        restMode: state.connectionMode?.label === "REST"
-      });
-    }
-  }
-
-  // REST mode forces SingleSchema folder structure
-  if (state.connectionMode?.label === "REST") {
-    state.projectType = {label: "SingleSchema"};
-  }
-
-  createFolders(state);
-
-  const fcontent = {
-    "title" : "dbFlux - Initialization summary",
-    "files" : [],
-    "userFile": "",
-    "installFile": ""
-  };
-
-  async function writeUserScritps(state: State) {
-    if (!workspace.workspaceFolders) {
-      return;
-    }
-    if (state.connectionMode?.label === "REST") {
-      if (workspace.workspaceFolders) {
-        const root = workspace.workspaceFolders[0].uri.fsPath;
-        const script = installScriptFor(restUsesOauth(state.restUsesOauth));
-        const relPath = path.join("db", "_setup", "rest-compile", script);
-        try {
-          await saveInstallScript(root, script, path.join(root, relPath));
-          (fcontent.files as string[]).push(relPath);
-          fcontent.installFile = relPath;
-        } catch (err: unknown) {
-          window.showWarningMessage(`dbFlux: Could not save ${script}: ${err instanceof Error ? err.message : String(err)}`);
-        }
-      }
-      return;
-    }
-    if (workspace.workspaceFolders) {
-
-      const gitIgnore = path.resolve(workspace.workspaceFolders![0].uri.fsPath, ".gitignore");
-      setLine(gitIgnore, '**/dist');
-
-      if (state.projectType.label === "SingleSchema"){
-        // write schema-user
-        const singleUserFile = writeSingleUserCreationScript(state.projectName, state.dbAppPwd);
-        setLine(gitIgnore, singleUserFile);
-        (fcontent.files as string[]).push(singleUserFile);
-
-      } else {
-        // write proxy-user of MultiSchema and FlexSchema
-        const proxyFile = writeProxyUserCreationScript(state.projectName, state.dbAppPwd);
-        setLine(gitIgnore, proxyFile);
-        (fcontent.files as string[]).push(proxyFile);
-
-        // write schema users
-        if (state.projectType.label === "MultiSchema") {
-          const schemas = [`${state.projectName}_data`, `${state.projectName}_logic`, `${state.projectName}_app`];
-          schemas.forEach((schema, index) => {
-            (fcontent.files as string[]).push(writeUserCreationScript(index, schema, state.projectName));
-          });
-        }
-
-      }
-
-
-      // Workspace und initialen WSUser erstellen
-      if (state.createWorkspace && state.createWorkspace.label === "Yes") {
-        const schema_name = state.projectType.label !== "SingleSchema" ? state.projectName + "_app" : state.projectName;
-        // Create Folder if not exists
-        (fcontent.files as string[]).push(writeCreateWorkspaceScript(state.projectName, schema_name));
-
-        // Create Workspace Admin
-        (fcontent.files as string[]).push(writeCreateWorkspaceAdminScript(state.projectName, state.developerName, schema_name));
-      }
-
-
-      // write Summary Installation File
-      {
-        fcontent.installFile = `${ConfigurationManager.getDBFolderName()}/_setup/install.sql`;
-        const userFile = path.resolve(workspace.workspaceFolders![0].uri.fsPath, fcontent.installFile);
-
-        // create a install.sql
-        writeInstallSQLFile((fcontent.files as string[]), userFile);
-
-      }
-
-    }
-  }
-
-  function getWebviewContent(content:any, state: State) {
-    let templateName = "welcome.tmpl.html";
-    if (state.connectionMode?.label === "REST") {
-      templateName = "welcomeRest.tmpl.html";
-    } else if (state.projectType.label === "FlexSchema") {
-      templateName = "welcomeFlex.tmpl.html";
-    }
-    const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", templateName).split(path.sep).join('/'), "utf8"));
-    return template({ ...content, usesOauth: restUsesOauth(state.restUsesOauth) });
-  }
-
-  function openWebView(state: State) {
-    const panel = window.createWebviewPanel(
-                        'openWebview', // Identifies the type of the webview. Used internally
-                        fcontent.title, // Title of the panel displayed to the user
-                        ViewColumn.One, // Editor column to show the new webview panel in.
-                        { // Enable scripts in the webview
-                          enableScripts: true, //Set this to true if you want to enable Javascript.
-                          enableCommandUris: true
-                        },
-
-                  );
-
-
-    panel.webview.onDidReceiveMessage(async message => {
-      if (message.command === "open") {
-        if (workspace.workspaceFolders) {
-          const filePath = path.join(workspace.workspaceFolders[0].uri.fsPath, Uri.parse(message.link).path);
-
-          const uri = Uri.file(filePath);
-          await window.showTextDocument(uri);
-        }
-      }
-  });
-
-    // And get the special URI to use with the webview
-    // const cssURI = panel.webview.asWebviewUri(onDiskPath);
-    fcontent.userFile = fcontent.files[fcontent.files.length-1];
-    panel.webview.html = getWebviewContent(fcontent, state);
-  }
-
-  async function writeConfigFiles(state: State) {
-    if (workspace.workspaceFolders) {
-      context.workspaceState.update("dbFlux_mode", "dbFlux");
-      context.workspaceState.update("dbFlux_PROJECT", state.projectName.toLowerCase());
-
-      const isRest = state.connectionMode?.label === "REST";
-      context.workspaceState.update("dbFlux_CONN_MODE", isRest ? "REST" : "SQLNET");
-
-      if (isRest) {
-        const { restSqlUrl, restOauthTokenUrl } = buildRestUrls(state.restUrlPrefix, state.restOrdsAlias);
-        context.workspaceState.update("dbFlux_REST_WORKSPACE",      state.restWorkspace);
-        context.workspaceState.update("dbFlux_REST_APP_SCHEMA",     state.restAppSchema);
-        context.workspaceState.update("dbFlux_REST_SQL_URL",        restSqlUrl);
-        context.workspaceState.update("dbFlux_REST_OAUTH_TOKEN_URL", restOauthTokenUrl);
-        context.workspaceState.update("dbFlux_REST_APP_ID_MAP",     state.restAppIdMap || "");
-        context.workspaceState.update("dbFlux_REST_USES_OAUTH",     state.restUsesOauth);
-        // token-only mode asks for no Basic B64
-        if (state.restOauthBasicB64) {
-          await context.secrets.store(getWorkspaceRootPath()+"|dbFlux_REST_OAUTH_BASIC_B64", state.restOauthBasicB64);
-        }
-        if (state.restClientToken) {
-          await context.secrets.store(getWorkspaceRootPath()+"|dbFlux_REST_CLIENT_TOKEN", state.restClientToken.trim());
-        }
-
-        context.workspaceState.update("dbFlux_PROJECT_MODE", "SINGLE");
-        context.workspaceState.update("dbFlux_APP_SCHEMA", state.projectName.toLowerCase());
-        context.workspaceState.update("dbFlux_WORKSPACE", state.projectName.toLowerCase());
-      } else {
-        context.workspaceState.update("dbFlux_DB_TNS", state.dbConnection);
-        if (state.projectType.label === "SingleSchema") {
-          context.workspaceState.update("dbFlux_DB_APP_USER", state.projectName.toLowerCase());
-        } else {
-          context.workspaceState.update("dbFlux_DB_APP_USER", state.projectName.toLowerCase() + "_depl");
-        }
-
-        await context.secrets.store(getWorkspaceRootPath()+"|dbFlux_DB_APP_PWD", state.dbAppPwd);
-        context.workspaceState.update("dbFlux_DB_ADMIN_USER", state.dbAdminUser);
-
-        if (state.projectType.label === "MultiSchema") {
-          context.workspaceState.update("dbFlux_PROJECT_MODE", "MULTI");
-          context.workspaceState.update("dbFlux_DATA_SCHEMA", state.projectName.toLowerCase() + "_data");
-          context.workspaceState.update("dbFlux_LOGIC_SCHEMA", state.projectName.toLowerCase() + "_logic");
-          context.workspaceState.update("dbFlux_APP_SCHEMA", state.projectName.toLowerCase() + "_app");
-        } else if (state.projectType.label === "SingleSchema") {
-          context.workspaceState.update("dbFlux_PROJECT_MODE", "SINGLE");
-          context.workspaceState.update("dbFlux_APP_SCHEMA", state.projectName.toLowerCase());
-        } else if (state.projectType.label === "FlexSchema") {
-          context.workspaceState.update("dbFlux_PROJECT_MODE", "FLEX");
-        }
-
-        context.workspaceState.update("dbFlux_WORKSPACE", state.projectName.toLowerCase());
-        context.workspaceState.update("dbFlux_APEX_USER", state.apexSchemaName?.toUpperCase() ?? "");
-      }
-    }
-  }
-
-  await writeConfigFiles(state);
-  await writeUserScritps(state);
-  openWebView(state);
-  commands.executeCommand("dbFlux.reloadExtension");
-
-
-  window.showInformationMessage(`Application structure for '${state.projectName}' successfully created`);
-}
-
 export type ProjectFolderType = "SingleSchema" | "MultiSchema" | "FlexSchema";
 
 export interface IProjectFolderOptions {
@@ -716,6 +157,65 @@ export interface IProjectFolderOptions {
   appSchema?: string;
   dataSchema?: string;
   logicSchema?: string;
+}
+
+export interface ISetupScriptOptions {
+  projectType: ProjectFolderType;
+  /** SINGLE: the schema owner, otherwise the proxy user of the schemas */
+  dbAppUser: string;
+  dbAppPwd: string;
+  /** MULTI: data, logic, app */
+  schemas: string[];
+  /** Without a name no workspace scripts are written */
+  workspace: string;
+}
+
+/**
+ * Why no setup scripts can be written with these settings, undefined if they can.
+ * The names end up in "drop user" statements and in file names, so only plain ones are taken.
+ */
+export function setupScriptsProblem(options: ISetupScriptOptions): string | undefined {
+  if (!options.dbAppUser || !options.dbAppPwd) {
+    return "the app user and its password are needed";
+  }
+  const users = [options.dbAppUser, ...options.schemas].map(name => stripNumericPrefix(name).toLowerCase());
+  if (users.some(name => !/^[a-z][a-z0-9_$#]*$/.test(name)) || !/^[\w-]*$/.test(options.workspace)) {
+    return "a user, schema or workspace name has characters that are not allowed";
+  }
+  if (new Set(users).size !== users.length) {
+    return "the app user and the schemas must have different names";
+  }
+  return undefined;
+}
+
+/**
+ * Writes the scripts that create the database users and the APEX workspace to _setup, and install.sql
+ * that runs them all. Needs the folders of createProjectFolders. Returns the path of install.sql.
+ */
+export function writeSetupScripts(options: ISetupScriptOptions): string {
+  const setupFolder = `${ConfigurationManager.getDBFolderName()}/_setup`;
+  const single = options.projectType === "SingleSchema";
+  const appUser = options.dbAppUser.toLowerCase();
+
+  // the script of the app user holds its password: ignored by git before it is written
+  const gitIgnore = path.join(getWorkspaceRootPath(), ".gitignore");
+  setLine(gitIgnore, `${setupFolder}/users/${single ? "01" : "00"}_create_${appUser}.sql`);
+
+  const files = [single
+    ? writeSingleUserCreationScript(appUser, options.dbAppPwd)
+    : writeProxyUserCreationScript(appUser, options.dbAppPwd)];
+  options.schemas.forEach((schema, index) => files.push(writeUserCreationScript(index, schema, appUser)));
+
+  // FLEX has no schema yet: Add Schema and Add Workspace write their scripts
+  const workspaceSchema = single ? appUser : options.schemas[options.schemas.length - 1];
+  if (options.workspace && workspaceSchema) {
+    files.push(writeCreateWorkspaceScript(options.workspace, stripNumericPrefix(workspaceSchema)));
+    files.push(writeCreateWorkspaceAdminScript(options.workspace, "wsadmin", stripNumericPrefix(workspaceSchema)));
+  }
+
+  const installFile = `${setupFolder}/install.sql`;
+  writeInstallSQLFile(files, installFile);
+  return installFile;
 }
 
 /**
@@ -782,39 +282,30 @@ export function createProjectFolders(rootPath: string, options: IProjectFolderOp
   createDirectoryPath(folderDef, "/", rootPath);
 }
 
-export async function getAvailableProjectTypes(): Promise<QuickPickItem[]> {
-  return [
-    {label: "FlexSchema",
-     description: "Schemas defined by folder names. Connection with a proxy user prefixed with depl."},
-    {label: "MultiSchema",
-     description: "3 Schemas Tier (data, logic, app). All prefixed with project-name. Connection with a proxy user prefixed with depl."},
-    {label: "SingleSchema",
-    description: "One Schema, named by project-name. Connection with Schema-Owner."}
-  ];
+// @@ is relative to install.sql, so it runs from any folder
+function writeInstallSQLFile(files: string[], installFile: string) {
+  const setupFolder = path.posix.dirname(installFile);
+  const content = files.map(file => `@@${path.posix.relative(setupFolder, file)}\n`).join("");
+  fs.writeFileSync(path.join(getWorkspaceRootPath(), installFile), content);
 }
 
-function writeInstallSQLFile(files:string[], userFile: string) {
-  let content = "";
-  files.forEach(file => {
-    content += `@@${file}\n`;
-  });
-
-  fs.writeFileSync(userFile, content);
-
+// noEscape: the templates are SQL, the HTML escaping of Handlebars would change a password like a&b
+function renderSqlTemplate(templateName: string, values: Record<string, string>): string {
+  const file = path.resolve(__dirname, "..", "..", "dist", "templates", templateName);
+  return Handlebars.compile(fs.readFileSync(file, "utf8"), { noEscape: true })(values);
 }
 
 export function writeCreateWorkspaceAdminScript(workspaceName:string, workspaceAdminName:string, primaryWorkspaceSchema:string):string {
   {
     const relativeFile = `${ConfigurationManager.getDBFolderName()}/_setup/workspaces/${workspaceName}/create_01_user_${workspaceAdminName}.sql`;
     const userFile = path.resolve(workspace.workspaceFolders![0].uri.fsPath, relativeFile);
-    const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "create_workspace_user.tmpl.sql").split(path.sep).join(path.posix.sep), "utf8"));
-    const content = {
+        const content = {
       "app_schema": primaryWorkspaceSchema,
       "workspace": workspaceName,
       "user_name": workspaceAdminName,
     };
 
-    fs.writeFileSync(userFile, template(content));
+    fs.writeFileSync(userFile, renderSqlTemplate("create_workspace_user.tmpl.sql", content));
 
     return relativeFile;
   }
@@ -834,44 +325,31 @@ export function writeCreateWorkspaceScript(workspaceName:string, primaryWorkspac
   {
     const relativeFile = `${relativePath}/create_00_workspace.sql`;
     const workspaceFile = path.resolve(workspace.workspaceFolders![0].uri.fsPath, relativeFile);
-    const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "create_workspace.tmpl.sql").split(path.sep).join(path.posix.sep), "utf8"));
-    const content = {
+        const content = {
       "app_schema": primaryWorkspaceSchema,
       "workspace": workspaceName
     };
 
-    fs.writeFileSync(workspaceFile, template(content));
+    fs.writeFileSync(workspaceFile, renderSqlTemplate("create_workspace.tmpl.sql", content));
     return relativeFile;
   }
 }
 
-function writeProxyUserCreationScript(projectName:string, proxyPassword:string) : string {
-  const relativeFile = `${ConfigurationManager.getDBFolderName()}/_setup/users/00_create_${projectName}_depl.sql`;
-  const proxyUser = path.resolve(workspace.workspaceFolders![0].uri.fsPath, relativeFile);
-  const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "user_proxy.tmpl.sql").split(path.sep).join(path.posix.sep), "utf8"));
-  const content = {
-    "proxy_user": `${projectName}_depl`,
-    "db_app_pwd": proxyPassword
-  };
-
-  fs.writeFileSync(proxyUser, template(content));
+function writeProxyUserCreationScript(proxyUser: string, proxyPassword: string): string {
+  const relativeFile = `${ConfigurationManager.getDBFolderName()}/_setup/users/00_create_${proxyUser}.sql`;
+  fs.writeFileSync(path.join(getWorkspaceRootPath(), relativeFile),
+    renderSqlTemplate("user_proxy.tmpl.sql", { "proxy_user": proxyUser, "db_app_pwd": proxyPassword }));
   return relativeFile;
 }
 
-function writeSingleUserCreationScript(projectName:string, singlePassword:string) : string {
-  const relativeFile = `${ConfigurationManager.getDBFolderName()}/_setup/users/01_create_${projectName}.sql`;
-  const schemaUser = path.resolve(workspace.workspaceFolders![0].uri.fsPath, relativeFile);
-  const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "user_single_app.tmpl.sql").split(path.sep).join(path.posix.sep), "utf8"));
-  const content = {
-    "data_schema": `${projectName}`,
-    "db_app_pwd": singlePassword
-  };
-
-  fs.writeFileSync(schemaUser, template(content));
+function writeSingleUserCreationScript(user: string, password: string): string {
+  const relativeFile = `${ConfigurationManager.getDBFolderName()}/_setup/users/01_create_${user}.sql`;
+  fs.writeFileSync(path.join(getWorkspaceRootPath(), relativeFile),
+    renderSqlTemplate("user_single_app.tmpl.sql", { "data_schema": user, "db_app_pwd": password }));
   return relativeFile;
 }
 
-export function writeUserCreationScript(index: number, schema: string, projectName: string) {
+export function writeUserCreationScript(index: number, schema: string, proxyUser: string) {
   let idx = index+1;
 
   // when addionally add schema, this will be -1
@@ -881,14 +359,13 @@ export function writeUserCreationScript(index: number, schema: string, projectNa
 
   const relativeFile = `${ConfigurationManager.getDBFolderName()}/_setup/users/0${idx}_create_${schema}.sql`;
   const schemaUser = path.resolve(workspace.workspaceFolders![0].uri.fsPath, relativeFile);
-  const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "user_default.tmpl.sql").split(path.sep).join(path.posix.sep), "utf8"));
-  const content = {
+    const content = {
     // the folder may be numbered (03_logic), the schema is not
     "data_schema": stripNumericPrefix(schema),
-    "proxy_user": `${projectName}_depl`,
+    "proxy_user": proxyUser,
   };
 
-  fs.writeFileSync(schemaUser, template(content));
+  fs.writeFileSync(schemaUser, renderSqlTemplate("user_default.tmpl.sql", content));
   return relativeFile;
 }
 
@@ -973,10 +450,8 @@ export function getFilesForInstallSQL() {
 export function rewriteInstall() {
   {
     const installFile = `${ConfigurationManager.getDBFolderName()}/_setup/install.sql`;
-    const userFile = path.resolve(workspace.workspaceFolders![0].uri.fsPath, installFile);
-    if (existsSync(userFile)) {
-
-      writeInstallSQLFile(getFilesForInstallSQL(), userFile);
+    if (existsSync(path.join(getWorkspaceRootPath(), installFile))) {
+      writeInstallSQLFile(getFilesForInstallSQL(), installFile);
     }
 
   }

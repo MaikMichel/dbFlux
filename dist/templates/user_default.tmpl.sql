@@ -1,4 +1,4 @@
-set define '^'
+set define off
 set verify off
 
 
