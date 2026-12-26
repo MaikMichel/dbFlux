@@ -48,8 +48,9 @@ print_missing_files() {
     name="${BASH_REMATCH[3]:-${BASH_REMATCH[4]}}"
     # a substitution variable is only known to the client
     [[ "${name}" != *[\&^]* ]] || continue
-    # @@ is relative to the including file, the client adds .sql to a name without an extension
-    [[ "${BASH_REMATCH[1]}" != "@@" || "${name}" == /* ]] || name="$(dirname -- "${file}")/${name}"
+    # sqlplus looks for @@ next to the including file only when the name has no folder, else in the current
+    # folder like @; the client adds .sql to a name without an extension
+    [[ "${BASH_REMATCH[1]}" != "@@" || "${name}" == */* ]] || name="$(dirname -- "${file}")/${name}"
     [[ "$(basename -- "${name}")" == *.* ]] || name="${name}.sql"
     if [[ ! -f "${name}" ]]; then
       printf "${CLR_RED}Missing file:${NC} %s (%s:%s)\n" "${name}" "${file}" "${number}"

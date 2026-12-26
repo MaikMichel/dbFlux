@@ -65,10 +65,12 @@ suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () 
 	test('sqlplus: names the missing files with the line that includes them', async () => {
 		// sqlplus ends with 1 and the text of the OS alone
 		const files: Record<string, string> = {
-			[snapshot.file!]: 'prompt start\n@db/there.sql\n@@beside\n  START "db/with blank.sql" p1\n@db/^variable..sql\nselect \'a@b.sql\' from dual;\n',
+			[snapshot.file!]: 'prompt start\n@db/there.sql\n@@beside\n  START "db/with blank.sql" p1\n@db/^variable..sql\n@@sub/below.sql\nselect \'a@b.sql\' from dual;\n',
 			'db/there.sql': '@db/nested.sql;\n',
 		};
 		Object.entries(files).forEach(([file, content]) => fs.writeFileSync(path.join(project, file), content));
+		fs.mkdirSync(path.join(project, path.dirname(snapshot.file!), 'sub'));
+		fs.writeFileSync(path.join(project, path.dirname(snapshot.file!), 'sub', 'below.sql'), 'prompt below\n');
 		const missing = async (cli: string) => (await runSnapshotScript(snapshot, levelBPlaceholders(project),
 			{ cwd: project, env: { ...sqlcli.env('success'), DBFLOW_SQLCLI: cli, FAKE_SQLCLI_EXIT: '1' } })).plain.split('\n').filter(line => line.startsWith('Missing file:'));
 
@@ -77,6 +79,8 @@ suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () 
 			'Missing file: db/nested.sql (db/there.sql:1)',
 			`Missing file: ${path.join(path.dirname(compiled), 'beside.sql')} (${compiled}:3)`,
 			`Missing file: db/with blank.sql (${compiled}:4)`,
+			// @@ with a folder: from the current folder, although the file is there next to the including one
+			`Missing file: sub/below.sql (${compiled}:6)`,
 		]);
 		// SQLcl names the file itself
 		assert.deepStrictEqual(await missing('sql'), []);

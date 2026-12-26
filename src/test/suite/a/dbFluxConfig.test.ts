@@ -128,8 +128,8 @@ suite('Level A: dbFlux configuration panel', function () {
 				assert.ok(fs.readFileSync(file(withPassword), 'utf8').includes(`identified by "${probe.dbAppPwd}"`), 'the password is written as entered');
 				assert.ok(fs.readFileSync(file('.gitignore'), 'utf8').split(/\r?\n/).includes(withPassword));
 				assert.match(driver.run.warnings.join(), /drops existing users/);
-				for (const [, include] of fs.readFileSync(file('db/_setup/install.sql'), 'utf8').matchAll(/^@@(.+)$/gm)) {
-					assert.ok(fs.existsSync(file(`db/_setup/${include}`)), include);
+				for (const [, include] of fs.readFileSync(file('db/_setup/install.sql'), 'utf8').matchAll(/^@([^@].*)$/gm)) {
+					assert.ok(fs.existsSync(file(include)), include);
 				}
 			});
 		}
@@ -139,7 +139,7 @@ suite('Level A: dbFlux configuration panel', function () {
 			const { panel } = await openPanel();
 			await panel.send({ ...probes.MULTI, projectMode: 'FLEX' });
 
-			assert.strictEqual(fs.readFileSync(file('db/_setup/install.sql'), 'utf8'), '@@users/00_create_dbflux_probe_depl.sql\n');
+			assert.strictEqual(fs.readFileSync(file('db/_setup/install.sql'), 'utf8'), '@db/_setup/users/00_create_dbflux_probe_depl.sql\n');
 			assert.deepStrictEqual(fs.readdirSync(file('db/_setup/workspaces')), []);
 		});
 

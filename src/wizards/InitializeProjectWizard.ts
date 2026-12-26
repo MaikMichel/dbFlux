@@ -282,10 +282,10 @@ export function createProjectFolders(rootPath: string, options: IProjectFolderOp
   createDirectoryPath(folderDef, "/", rootPath);
 }
 
-// @@ is relative to install.sql, so it runs from any folder
+// @ with the path from the project root, where dbFlux starts the client. @@ with a folder in the name is no
+// alternative: sqlplus takes it from the current folder, SQLcl from the folder of install.sql.
 function writeInstallSQLFile(files: string[], installFile: string) {
-  const setupFolder = path.posix.dirname(installFile);
-  const content = files.map(file => `@@${path.posix.relative(setupFolder, file)}\n`).join("");
+  const content = files.map(file => `@${file}\n`).join("");
   fs.writeFileSync(path.join(getWorkspaceRootPath(), installFile), content);
 }
 
