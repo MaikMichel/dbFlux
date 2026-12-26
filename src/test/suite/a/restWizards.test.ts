@@ -113,6 +113,30 @@ suite('Level A: REST steps of the initialization wizards (#30)', function () {
 		});
 	}
 
+	test('dbFlux: the URLs are built from the ORDS alias, by default the lowercase app schema, and offered again', async () => {
+		const urls = (context: ReturnType<typeof fakeContext>) => ['dbFlux_REST_SQL_URL', 'dbFlux_REST_OAUTH_TOKEN_URL'].map(key => context.workspaceState.get(key));
+		const offered = (prompt: string) => inputs.run.shown.find(s => s.prompt?.startsWith(prompt))?.value;
+		const own = { ...answers };
+		const context = fakeContext({}, {});
+		try {
+			Object.assign(answers, { 'Enter REST target workspace': 'other_ws', 'Enter REST target app schema': 'DEMO_APP' });
+			answer('OAuth');
+			await initializeProjectWizard(context);
+			assert.deepStrictEqual(urls(context), ['https://ords.example/ords/demo_app/dbflow/deploy', 'https://ords.example/ords/demo_app/oauth/token']);
+
+			inputs.dispose();
+			answers['Enter ORDS alias'] = 'myalias';
+			answer('OAuth');
+			await initializeProjectWizard(context);
+			assert.deepStrictEqual(['Enter REST URL prefix', 'Enter ORDS alias'].map(offered), ['https://ords.example/ords', 'demo_app']);
+			assert.deepStrictEqual(urls(context), ['https://ords.example/ords/myalias/dbflow/deploy', 'https://ords.example/ords/myalias/oauth/token']);
+			assert.strictEqual(context.workspaceState.get('dbFlux_REST_WORKSPACE'), 'other_ws');
+		} finally {
+			delete answers['Enter ORDS alias'];
+			Object.assign(answers, own);
+		}
+	});
+
 	test('dbFlux: a failed download of the install script is reported and leaves no file', async () => {
 		releaseStatus = 404;
 		answer('OAuth');

@@ -16,7 +16,7 @@
 - New: REST connection mode is selectable in the dbFlux and dbFlow initialization wizards, including the REST compile install guide
 - New: REST compile shows the `log_results` table with ISO timestamps
 - New: Webview configuration panel for dbFlow projects (shows a hint when the project mode is not saved yet)
-- New: #67 dbFlow config panel has a field for the ORDS alias: the REST URLs are built from prefix and alias instead of prefix and workspace name. The default for a new project is the lowercase app schema
+- New: #67 dbFlow config panel has a field for the ORDS alias: the REST URLs are built from prefix and alias instead of prefix and workspace name. The default for a new project is the lowercase app schema. Initialize dbFlux Project asks for the alias too
 - New: `VAR_LIST` substitutions are expanded during SQL compilation
 - New: Synonyms folder is created when initializing a dbFlux project
 - New: SINGLE over SQLNET warns once per session when the schema folder differs from `DB_APP_USER` and `DB_APP_USER` still holds a proxy grant to a user of that name (leftover proxy setup, `user_proxies`). The objects are created in `DB_APP_USER`; the compile still runs

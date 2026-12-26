@@ -5,7 +5,7 @@ import * as dotenv from "dotenv";
 import { commands, ExtensionContext, ViewColumn, Webview, WebviewPanel, window, workspace } from "vscode";
 import { decodePassword, encodedPasswordAssignmentValue, enteredAssignmentValue, envAssignmentValue, expressionAssignmentValue, expressionText, readEnvFile as readBashEnvFile, toExpression } from "../helper/EnvFile";
 import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
-import { defaultOrdsAlias, IRestUrlInputs, resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
+import { defaultOrdsAlias, IRestUrlInputs, ordsAliasError, resolveRestUrls, splitRestUrls } from "../helper/RestUrls";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { refreshActiveProjectInfos, resolveProjectMode } from "../provider/AbstractBashTaskProvider";
 import type { State } from "../provider/GenerateDBFlowProjectProvider";
@@ -325,8 +325,9 @@ export class DBFlowConfigPanel {
         ? "REST mode requires REST URLs, workspace, app schema, and OAuth Basic B64."
         : "REST mode requires REST URL, workspace, and app schema.";
     }
-    if (state.connMode === "REST" && /[\s/?#]/.test(state.restOrdsAlias)) {
-      return "The ORDS alias is one part of the URL: no blanks and none of / ? #.";
+    const aliasError = ordsAliasError(state.restOrdsAlias);
+    if (state.connMode === "REST" && aliasError) {
+      return aliasError;
     }
     if (state.connMode === "REST" && state.restUsesOauth === "TRUE"
         && (!state.restOauthTokenUrl || !environmentWins("REST_OAUTH_BASIC_B64", state.restOauthBasicB64))) {
