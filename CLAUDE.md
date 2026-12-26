@@ -104,6 +104,7 @@ Tests use Mocha (TDD) + `@vscode/test-electron`. Run them with `npm test`; they 
 - `src/test/helpers/`: shared helpers. `test/` at the repo root holds assets level C reads too: `test/snapshots/` (environment snapshots), `test/fakes/sqlcli/`, `test/fakes/rest_compile/`.
 - `test/c/`: level C, bash, not part of `npm test`: `DBFLOW_HOME=<dbFlow checkout> test/c/run.sh <job>` runs the scripts in dbFlow's runner container against a real DB at the dbFlow ref in `test/dbflow.ref`. Its jobs use the schema names of the level A fixture projects, and its overlay is `test/fixtures/c/`. See `test/c/README.md`.
 - Every database command gets one environment snapshot per connection mode: level A compares the provider's script and `DBFLOW_*` env with it (`assertEnvironmentSnapshot`), level B replays it (`runSnapshotScript`). A changed snapshot fails until it's rewritten with `npm run test:update-snapshots`.
+- Static and plugin uploads also have an upload snapshot in `test/snapshots/upload/`: the SQL file dbFlux writes for them. Level A compares it (`assertUploadSnapshot`), level C runs it; `npm run test:update-snapshots` rewrites it.
 - `src/test/suite/index.ts` runs level A before level B and skips compiled tests whose source is gone.
 
 ## Conventions
