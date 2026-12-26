@@ -16,6 +16,7 @@
 - New: REST connection mode is selectable in the dbFlux and dbFlow initialization wizards, including the REST compile install guide
 - New: REST compile shows the `log_results` table with ISO timestamps
 - New: Webview configuration panel for dbFlow projects (shows a hint when the project mode is not saved yet)
+- New: #67 dbFlow config panel has a field for the ORDS alias: the REST URLs are built from prefix and alias instead of prefix and workspace name. The default for a new project is the lowercase app schema
 - New: `VAR_LIST` substitutions are expanded during SQL compilation
 - New: Synonyms folder is created when initializing a dbFlux project
 - New: SINGLE over SQLNET warns once per session when the schema folder differs from `DB_APP_USER` and `DB_APP_USER` still holds a proxy grant to a user of that name (leftover proxy setup, `user_proxies`). The objects are created in `DB_APP_USER`; the compile still runs
@@ -27,7 +28,7 @@
 - Fix: Schema secrets no longer end up in the app password; schema passwords are resolved case-insensitively and take precedence
 - Fix: Files in `db/_setup` connect with the admin credentials
 - Fix: Saving the dbFlow config panel keeps hand-maintained settings
-- Fix: #30 REST - saving the dbFlow config panel keeps `REST_SQL_URL` and `REST_OAUTH_TOKEN_URL` unless the prefix or the workspace is changed. New token URLs contain the ORDS alias (`<prefix>/<alias>/oauth/token`), as the install script prints them
+- Fix: #30 REST - saving the dbFlow config panel keeps `REST_SQL_URL` and `REST_OAUTH_TOKEN_URL` unless the prefix or the ORDS alias is changed. New token URLs contain the ORDS alias (`<prefix>/<alias>/oauth/token`), as the install script prints them
 - Fix: REST - HTTP errors without JSON body fail the run, `^NAME` is expanded longest first, the entered API key is used, no more `undefined` credentials and credentials are no longer logged
 - Fix: REST - Basic auth for the OAuth token flow, SQL compile payloads are sent as zip, SQL CLI check is skipped in REST mode
 - Fix: dbFlow config panel - values with blanks or brackets (a path, a `(DESCRIPTION=...)` connection) are written quoted to `apply.env`

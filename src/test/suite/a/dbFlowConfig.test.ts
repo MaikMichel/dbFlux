@@ -122,6 +122,17 @@ suite('Level A: dbFlow configuration panel', function () {
 		assert.strictEqual(e.wiz_rest_app_id_map, '1000:2000');
 	});
 
+	test('Initialize (REST) builds the URLs from the ORDS alias, not from the workspace', async () => {
+		const panel = await openPanel();
+		await panel.send({ ...restInitMessage, restOrdsAlias: 'myalias' });
+		const [task] = await driver.waitForTasks();
+
+		const urls = [`${restUrlPrefix}/myalias/dbflow/deploy`, `${restUrlPrefix}/myalias/oauth/token`];
+		assert.deepStrictEqual([env(task).wiz_rest_sql_url, env(task).wiz_rest_oauth_token_url], urls);
+		assert.deepStrictEqual([line(read('apply.env'), 'REST_SQL_URL'), line(read('apply.env'), 'REST_OAUTH_TOKEN_URL')], [`REST_SQL_URL=${urls[0]}`, `REST_OAUTH_TOKEN_URL=${urls[1]}`]);
+		assert.strictEqual(env(task).wiz_rest_workspace, 'demo');
+	});
+
 	test('Environment only passes env_only=YES', async () => {
 		const panel = await openPanel();
 		await panel.send({ ...sqlnetInitMessage, generateMode: 'envOnly' });
@@ -271,7 +282,7 @@ suite('Level A: dbFlow configuration panel', function () {
 			const urls = () => ['REST_SQL_URL', 'REST_OAUTH_TOKEN_URL'].flatMap(assignments);
 			// the value a field of the rendered page has: the page sends it back when nothing is changed
 			const field = (panel: IFakeWebviewPanel, id: string) => new RegExp(`id="${id}" value="([^"]*)"`).exec(panel.html())![1];
-			const shown = (panel: IFakeWebviewPanel) => ({ ...unchanged, restWorkspace: field(panel, 'restWorkspace'), restUrlPrefix: field(panel, 'restUrlPrefix') });
+			const shown = (panel: IFakeWebviewPanel) => ({ ...unchanged, restWorkspace: field(panel, 'restWorkspace'), restUrlPrefix: field(panel, 'restUrlPrefix'), restOrdsAlias: field(panel, 'restOrdsAlias') });
 
 			for (const [name, lines, prefix] of [
 				['with an ORDS alias that is not the workspace', installed, base],
@@ -314,20 +325,45 @@ suite('Level A: dbFlow configuration panel', function () {
 			test('a prefix entered for URLs that cannot be split replaces them', async () => {
 				const panel = await openRestProject(urlLines('https://gw.example/deploy', 'https://login.example/token'));
 				await panel.send({ ...shown(panel), restUrlPrefix: base });
-				assert.deepStrictEqual(urls(), Object.values(urlLines(`${base}/DEMO/dbflow/deploy`, `${base}/DEMO/oauth/token`)));
+				assert.deepStrictEqual(urls(), Object.values(urlLines(`${base}/demo/dbflow/deploy`, `${base}/demo/oauth/token`)));
 			});
 
-			test('a changed workspace rebuilds the URLs that were built from it, and leaves another alias alone', async () => {
-				let panel = await openRestProject(urlLines(`${base}/DEMO/dbflow/deploy`, `${base}/oauth/token`));
-				await panel.send({ ...shown(panel), restWorkspace: 'OTHER' });
-				assert.deepStrictEqual(urls(), Object.values(urlLines(`${base}/OTHER/dbflow/deploy`, `${base}/OTHER/oauth/token`)));
-				panel.dispose();
+			test('the alias field shows the alias of the URLs, a changed one is written to both', async () => {
+				const panel = await openRestProject(installed);
+				assert.strictEqual(field(panel, 'restOrdsAlias'), 'myalias');
 
-				webviews.panels.length = 0;
-				panel = await openRestProject(installed);
-				await panel.send({ ...shown(panel), restWorkspace: 'OTHER' });
-				assert.deepStrictEqual(assignments('REST_WORKSPACE'), ['REST_WORKSPACE=OTHER']);
+				await panel.send({ ...shown(panel), restOrdsAlias: ' other ' });
+				assert.deepStrictEqual(urls(), Object.values(urlLines(`${base}/other/dbflow/deploy`, `${base}/other/oauth/token`)));
+			});
+
+			test('a changed workspace or app schema leaves the URLs alone, also when they hold the workspace name', async () => {
+				const lines = urlLines(`${base}/DEMO/dbflow/deploy`, `${base}/oauth/token`);
+				const panel = await openRestProject(lines);
+				await panel.send({ ...shown(panel), restWorkspace: 'OTHER', restAppSchema: 'OTHER_APP' });
+
+				assert.deepStrictEqual(['REST_WORKSPACE', 'REST_APP_SCHEMA'].flatMap(assignments), ['REST_WORKSPACE=OTHER', 'REST_APP_SCHEMA=OTHER_APP']);
+				assert.deepStrictEqual(urls(), Object.values(lines));
+			});
+
+			test('an emptied alias is unchanged, one with a slash or a blank is refused', async () => {
+				const panel = await openRestProject(installed);
+				await panel.send({ ...shown(panel), restOrdsAlias: '' });
 				assert.deepStrictEqual(urls(), Object.values(installed));
+
+				panel.posted.length = 0;
+				for (const restOrdsAlias of ['a/b', 'a b', 'a?b']) {
+					await panel.send({ ...shown(panel), restOrdsAlias });
+				}
+				assert.deepStrictEqual(panel.posted, Array(3).fill({ type: 'saveResult', success: false, message: 'The ORDS alias is one part of the URL: no blanks and none of / ? #.' }));
+				assert.deepStrictEqual(urls(), Object.values(installed));
+			});
+
+			test('a project without URLs offers the lowercase app schema as alias', async () => {
+				const panel = await openRestProject({ REST_SQL_URL: '', REST_OAUTH_TOKEN_URL: '', REST_APP_SCHEMA: 'REST_APP_SCHEMA=DEMO_APP' });
+				assert.strictEqual(field(panel, 'restOrdsAlias'), 'demo_app');
+
+				await panel.send({ ...shown(panel), restUrlPrefix: base, restAppSchema: 'NEW_APP', restOrdsAlias: '' });
+				assert.deepStrictEqual(urls(), Object.values(urlLines(`${base}/new_app/dbflow/deploy`, `${base}/new_app/oauth/token`)));
 			});
 
 			test('turning OAuth on adds only the missing token URL', async () => {

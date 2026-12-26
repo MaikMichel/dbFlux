@@ -10,7 +10,13 @@ export interface IRestUrls {
 // the values the user edits instead of the URLs
 export interface IRestUrlInputs {
   restUrlPrefix: string;
-  restWorkspace: string;
+  restOrdsAlias: string;
+}
+
+// The alias of a project without REST URLs. dbFlow's setup.sh defaults to the same: ORDS maps a schema to its
+// lowercase name unless told otherwise.
+export function defaultOrdsAlias(appSchema: string): string {
+  return appSchema.trim().toLowerCase();
 }
 
 const trimPrefix = (prefix: string) => prefix.trim().replace(/\/+$/, "");
@@ -34,22 +40,16 @@ export function splitRestUrls(urls: IRestUrls): { prefix: string, alias: string 
   return token ? { prefix: token[1], alias: token[2] } : { prefix: urlStem, alias: undefined };
 }
 
-// The URLs to store. Existing ones stay exactly as they are, unless the user changed the prefix or the workspace
-// (`shown`: what the user was offered, `entered`: what came back). Only an alias that is the workspace name
-// follows a changed workspace; any other alias is the one ORDS knows and is kept.
+// The URLs to store. Existing ones stay exactly as they are, unless the user changed the prefix or the alias
+// (`shown`: what the user was offered, `entered`: what came back).
 export function resolveRestUrls(existing: IRestUrls, shown: IRestUrlInputs, entered: IRestUrlInputs, usesOauth: boolean): IRestUrls {
   const prefix = trimPrefix(entered.restUrlPrefix);
   if (!prefix) {
     return existing;
   }
 
-  const existingAlias = splitRestUrls(existing).alias;
-  const alias = existingAlias === undefined || existingAlias === shown.restWorkspace ? entered.restWorkspace : existingAlias;
-  const built = buildRestUrls(prefix, alias);
-
-  const prefixChanged = prefix !== trimPrefix(shown.restUrlPrefix);
-  const aliasChanged = entered.restWorkspace !== shown.restWorkspace && alias !== existingAlias;
-  if (prefixChanged || aliasChanged) {
+  const built = buildRestUrls(prefix, entered.restOrdsAlias);
+  if (prefix !== trimPrefix(shown.restUrlPrefix) || entered.restOrdsAlias !== shown.restOrdsAlias) {
     return built;
   }
 
