@@ -25,8 +25,39 @@ while [[ -n "${pass_rest}" ]]; do
   pass_rest="${pass_rest#*°}"
 done
 
-# non-zero exit when a connection fails
+# non-zero exit when a connection or a test fails
 test_failed=0
+
+# report_failed_tests <connection> <failed> <errored> : a failed test, or one that ended with an error,
+# fails the task; the other connections still run
+report_failed_tests() {
+  [[ "${2:-0}" -eq 0 && "${3:-0}" -eq 0 ]] && return 0
+  test_failed=1
+  printf "${CLR_REDBGR}Tests failed on ${1}: ${2:-0} failed, ${3:-0} errored${NC}\n"
+}
+
+# check_console_log <connection> <file> : the summary line of utPLSQL ("3 tests, 1 failed, 0 errored, ...");
+# without one an Oracle error means that the tests did not run at all (the client still exits 0)
+check_console_log() {
+  local plain summary
+  plain="$(sed $'s/\x1b\\[[0-9;]*m//g' "$2")"
+  summary="$(grep -E '^ *[0-9]+ tests, [0-9]+ failed, [0-9]+ errored' <<< "${plain}" | tail -n 1)"
+  if [[ "${summary}" =~ ([0-9]+)\ failed,\ ([0-9]+)\ errored ]]; then
+    report_failed_tests "$1" "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
+  elif grep -qE '(ORA|PLS|SP2)-[0-9]+' <<< "${plain}"; then
+    test_failed=1
+    printf "${CLR_REDBGR}Tests did not run on ${1}${NC}\n"
+  fi
+}
+
+# check_junit_xml <connection> <file> : the totals in the root element of the JUnit report
+check_junit_xml() {
+  local root failed=0 errored=0
+  root="$(grep -oE '<testsuites[^>]*>' "$2" | head -n 1)"
+  [[ "${root}" =~ [[:space:]]failures=\"([0-9]+)\" ]] && failed="${BASH_REMATCH[1]}"
+  [[ "${root}" =~ [[:space:]]errors=\"([0-9]+)\" ]] && errored="${BASH_REMATCH[1]}"
+  report_failed_tests "$1" "${failed}" "${errored}"
+}
 
 # where the export puts the report: a bind variable of sqlplus, a PL/SQL variable that is printed in SQLcl
 content_target=":contents"
@@ -230,6 +261,7 @@ elif [[ ${DBFLOW_TESTOUTPUT} == "ANSI Console" ]]; then
 
 EOF
     [[ ${PIPESTATUS[0]} -eq 0 ]] || test_failed=1
+    check_console_log "${l_conn}" "${full_log_file}"
 
     echo
   done
@@ -336,6 +368,7 @@ EOF
       else
         base64 -d -i "${full_log_file}" > "${full_log_file/base64/xml}"
         printf "${CLR_GREEN}$(date '+%d.%m.%Y %H:%M:%S') >> done ${NC}\n"
+        check_junit_xml "${l_conn}" "${full_log_file/base64/xml}"
       fi
     fi
 

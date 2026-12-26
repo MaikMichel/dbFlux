@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Level C cells of the three utPLSQL commands (sourced by test/c/lib/job.sh, see its cell API): "Execute
 # utPLSQL tests", "Execute utPLSQL test with current Package" and "Execute utPLSQL code coverage for
-# current Package". A failing test is a result, not a failed task: the script exits 0 and the report
-# shows it. Only a connection or an export that fails makes the task fail.
+# current Package". A failing test makes the task fail, and the report shows it. Code coverage is the
+# exception: its report has no test results.
 # shellcheck disable=SC2034 # CELL_SETUP is read by run_cell (lib/job.sh)
 
 UTPLSQL_RESULTS=tests/results
@@ -86,6 +86,7 @@ cleanup_suite() {
 
 cells_utplsql() {
   local mode="${JOB_MODE}" tests="Execute utPLSQL tests" package="Execute utPLSQL test with current Package"
+  local failed="^Tests failed on .*: 1 failed, 0 errored"
   # SQLNET-only commands
   [[ ${JOB_CONN} == "SQLNET" ]] || return 0
 
@@ -105,10 +106,13 @@ cells_utplsql() {
   fi
 
   CELL_SETUP=prepare_failing_suite
-  run_cell "executeTests.SQLNET.${mode}.failing" "${tests}, ${mode}: a failing test is reported" "executeTests.SQLNET.${mode}" check_console_log_failed
-  run_cell "executeTestPackage.SQLNET.${mode}.failing" "${package}, ${mode}: a failing test is reported" "executeTestPackage.SQLNET.${mode}" check_console_log_failed
+  run_cell_expecting "executeTests.SQLNET.${mode}.failing" "${tests}, ${mode}: a failing test fails the task" \
+    "executeTests.SQLNET.${mode}" fail "${failed}" "" check_console_log_failed
+  run_cell_expecting "executeTestPackage.SQLNET.${mode}.failing" "${package}, ${mode}: a failing test fails the task" \
+    "executeTestPackage.SQLNET.${mode}" fail "${failed}" "" check_console_log_failed
   if [[ ${JOB} == "sqlnet-single" ]]; then
-    run_cell executeTests.SQLNET.html-report.failing "${tests}, HTML Report: a failing test is reported" executeTests.SQLNET.html-report check_junit_failed
+    run_cell_expecting executeTests.SQLNET.html-report.failing "${tests}, HTML Report: a failing test fails the task" \
+      executeTests.SQLNET.html-report fail "${failed}" "" check_junit_failed
   fi
 
   CELL_SETUP=prepare_coverage
