@@ -32,7 +32,8 @@ Using this extension enables you to develop Oracle Database and APEX application
 - Automatic run snippet on new files
 - [**Split or join files**](#split-and-join-files 'Jump to Split and Join Files '), when content is seperated with "-- File: "
 - [**Initialize project**](#initialize-project 'Jump to Initialize project') so you can just work
-- Addionaly Support for dbFlow and XCL projects
+- Works with [dbFlow](https://github.com/MaikMichel/dbFlow) projects
+- [**Connect over REST**](#rest-connection-mode 'Jump to REST connection mode') when there is no SQL*Net access to the database
 - [**Lock and unlock Files**](#lock-and-unlock-files 'Jump to Lock and unlock Files'), so you can't accidentally delete changes allready made by another person
 - [**Export APEX Static Application Files**](#export-apex-static-application-files 'Jump to Export APEX Static Application Files') to static folder
 
@@ -50,6 +51,8 @@ Using this extension enables you to develop Oracle Database and APEX application
 
 
 
+> **Upgrading from 5.x?** Read [Upgrading to 6.0.0](docs/migrating.md#upgrading-to-600) first.
+
 ## Prerequisites
 
 - **dbFlux** is based on VSCode Tasks/Build System and uses bash commands under the hood to speek to your SQLcli (SQLPlus and/or SQLcl). So on Windows you have to use Git-Bash or similar to have a *`bash`* execuable in path available
@@ -59,22 +62,62 @@ Using this extension enables you to develop Oracle Database and APEX application
 ## A bit of theory
 ### Project Configuration
 
-**dbFlux** knows 3 types of project configurations:
+**dbFlux** knows 2 types of project configurations:
 
 | Mode       | Description
 |------------|------------------------------------------------------
-| **dbFlux** | In dbFlux mode, the configuration of the project is managed internally by **dbFlux** itself. For this you simply have to execute the command: `dbFlux: Initialize Project structure`. In this case the settings are internally managed by **dbFlux** via VSCode.
+| **dbFlux** | In dbFlux mode, the configuration of the project is managed internally by **dbFlux** itself. For this you simply have to execute the command: `dbFlux: Initialize Project structure (dbFlux)`. In this case the settings are internally managed by **dbFlux** via VSCode.
 | **dbFLow** | In dbFLow mode, the project structure and the respective connection data are read via the dbFlow configuration files (build.env and apply.env).
-| **xcl**    | In xcl mode, the project structure and the respective connection data are read via the xcl configuration files (xcl.yml and .xcl/env.env).
 
 
 The Mode which dbFlux is using, will be display inside the statusbar with a little database icon in front. By Clicking on this item the configuration files will be opened or the configuration will be printed to the output panel when mode is dbFlux.
 
 ![Toolbar show dbFlux-Mode](images/doc_toolbar_dbflux_mode.png)
 
+### Configuration panels
+
+Both project types are configured in a panel. `dbFlux: Initialize Project structure` opens it in a new project, `dbFlux: Configure Project structure` in an existing one. Each exists as `(dbFlux)` and `(dbFlow)`.
+
+- **dbFlux:** the panel stores the settings in VS Code and passwords in its secret storage. Empty required fields are marked, but the panel saves anyway. If the project has no `db` folder yet, it offers to create the folders. In REST mode, **Test Connection** checks the URLs and credentials.
+- **dbFlow:** the panel writes `build.env` and `apply.env`. Lines you maintain by hand stay as they are. **Save & Initialize** also runs dbFlow's setup, which generates the project.
+
+Saved settings apply at once. Stored passwords and tokens are never shown.
+
+### Project mode detection
+
+A project is SINGLE, MULTI or FLEX (see [**Project Structure**](#project-structure 'Project Structure')). When no mode is stored, dbFlux detects it from the schema folders under `db`:
+
+| Schema folders | Detected mode
+|----------------|---------------
+| one, named like the app schema | SINGLE
+| three, named like the data, logic and app schemas | MULTI
+| none | by the configured schemas: three different ones MULTI, two FLEX, otherwise SINGLE
+| anything else | FLEX
+
+A leading number (`010_data`) is ignored. The detected mode is not saved on its own: the configuration panel shows a hint until you save it.
+
 ### REST connection mode
 
-Besides a SQL*Net connection (`SQLNET`), a project can connect through ORDS (`REST`, using the server side rest_compile package). REST projects are always SingleSchema. The following commands need a SQL*Net connection, so they are hidden in REST projects and refuse to run when called anyway (keybinding or `executeCommand`):
+Besides a SQL*Net connection (`SQLNET`), a project can connect through ORDS (`REST`). dbFlux then needs no Oracle client; it uses `curl`, and the server side package rest_compile of dbFlow 4.0.0 or newer (`api_level` 4) must be installed. REST projects are always SingleSchema.
+
+To set it up:
+
+1. Run `dbFlux: Show REST Compile Installation Guide` and install rest_compile in the database as described there.
+2. Open the configuration panel, choose the connection mode `REST` and enter the values the install script printed:
+
+| Setting | Value
+|---------|-------
+| `REST_SQL_URL` | `https://<host>/ords/<alias>/dbflow/deploy`
+| `REST_CLIENT_TOKEN` | the client token, needed for every request. The script prints it only once
+| `REST_OAUTH_TOKEN_URL` | `https://<host>/ords/<alias>/oauth/token`, only with OAuth
+| `REST_OAUTH_BASIC_B64` | base64 of `client_id:client_secret`, only with OAuth
+| `REST_USES_OAUTH` | `FALSE` when rest_compile was installed with `install_no_oauth.sql`
+| `REST_PROXY` | optional, what `curl --proxy` takes
+| `REST_ALLOW_HTTP` | `TRUE` allows `http://` URLs, which send the credentials unencrypted
+
+`<alias>` is the ORDS alias of the schema, not the name of the workspace. The dbFlow panel asks for the URL prefix and the alias and builds both URLs. The environment variables `REST_CLIENT_TOKEN`, `REST_OAUTH_BASIC_B64` and `REST_ALLOW_HTTP` win over the stored values. The timeouts are in the settings `dbFlux.restCompile.*`. More about the server side is in dbFlow's [REST mode](https://github.com/MaikMichel/dbFlow/blob/4.0.0/docs/rest-mode.md) guide.
+
+The following commands need a SQL*Net connection, so they are hidden in REST projects and refuse to run when called anyway (keybinding or `executeCommand`):
 
 - `dbFlux: Execute utPLSQL tests`, `Execute utPLSQL test with current Package` and `Execute utPLSQL code coverage for current Package`
 - `dbFlux: Run SQLcl` and `dbFlux: Run SQL+`
@@ -160,9 +203,9 @@ Each schemafolder inside **db** folder except `_setup` is build with the same st
 ## Initialize project [#](#features 'Jumpt back to Features')
 
 
-To work with **dbFlux** you must either have an existing **dbFlow** or **xlc** project opened.
-*BUT* sometimes you don't need CI/CD tools to support your development process. Therefore you are now able to create the desired folder structure by just triggering the command: `dbFlux: Initialize project structure`. During the initialization you will have to enter some information about the project and the database connection. Additionally you have to define the project type (see [**Project Structure**](#project-structure 'Project Structure ')). The corresponding users, as well as scripts to create the APEX workspace and initial workspace users will be created automatically by **dbFlux**. **dbFlux** collects all these scripts in the file `db/_setup/install.sql`, so you don't have to install all files manually.
-> If you use FlexMode, you have to create Schemas (Command: `dbFlux: Add Schema`) and Workspace Folders (Command: Add `dbFlux: Workspace`) first. Again, **dbFlux** collects all corresponding scripts in the file `db/_setup/install.sql` where you can apply your changes in one go.
+To work with **dbFlux** you can open an existing **dbFlow** project.
+*BUT* sometimes you don't need CI/CD tools to support your development process. Therefore you can create the desired folder structure with the command: `dbFlux: Initialize Project structure (dbFlux)`. It opens the [configuration panel](#configuration-panels), where you enter the project, its type (see [**Project Structure**](#project-structure 'Project Structure ')) and the database connection. After saving, **dbFlux** offers to create the folders. The database users and the APEX workspace must exist; to have their scripts generated, use `dbFlux: Initialize Project structure (dbFlow)`.
+> If you use FlexMode, you have to create Schemas (Command: `dbFlux: Add Schema`) and Workspace Folders (Command: Add `dbFlux: Workspace`) first. **dbFlux** writes the scripts that create them to `db/_setup/users` and `db/_setup/workspaces`. If the project has a `db/_setup/install.sql`, it is updated to run them all.
 
 
 <p align="center">
@@ -185,7 +228,7 @@ To work with **dbFlux** you must either have an existing **dbFlow** or **xlc** p
 
 ### Reset Password
 
-If you have a **dbFlux** project configuration and you have not entered a password during initialization wizard steps, you will always be asked for a password per VSCode session. So you only have to enter it once. If you give an invalid password you have the ability to reset it by using command: `dbFlux: Reset password`. Once executed you will be prompted on next use.
+If you have a **dbFlux** project configuration and you have not entered a password in the configuration panel, you will always be asked for a password per VSCode session. So you only have to enter it once. If you give an invalid password you have the ability to reset it by using command: `dbFlux: Reset password`. Once executed you will be prompted on next use.
 
 #### Special characters in passwords
 
@@ -631,11 +674,18 @@ When gathering additional infos about running dbFlux, you alway have the option 
 | dbFlux.removeConfiguration                  | Remove dbFlux configuration from workspace                        |
 | dbFlux.initializeProject                    | Initialize Project structure (dbFlux)                             |
 | dbFlux.initialize.dbFlow.Project            | Initialize Project structure (dbFlow)                             |
+| dbFlux.configureProject                     | Configure Project structure (dbFlux)                              |
+| dbFlux.configure.dbFlow.Project             | Configure Project structure (dbFlow)                              |
+| dbFlux.showRESTCompileGuide                 | Show REST Compile Installation Guide                              |
 | dbFlux.resetPassword                        | Reset password                                                    |
 | &nbsp;                                      |                                                                   |
 | dbFlux.addFeatureSet                        | Add FeatureSet as SubModule                                       |
 | dbFlux.syncFeatureSet                       | Sync FeatureSet from SubModule                                    |
 
+
+# Contributing
+
+How to build dbFlux and run its tests is described in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 # Contributors or Influencers &#x1F64F;&#x2764;
 
