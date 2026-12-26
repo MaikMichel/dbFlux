@@ -32,6 +32,33 @@ settings+=( "    set pagesize 9999" )
 settings+=( "    set trim on" )
 settings+=( "    set sqlblanklines on" )
 
+# print_missing_files <file> [<depth>] : the files that <file> includes (@, @@, start) and that are not there,
+# also through other included files. "whenever oserror exit" makes sqlplus end with the text of the OS alone,
+# without the name of the file (SQLcl names it)
+print_missing_files() {
+  local file=$1 depth=${2:-0} line number=0 name
+  local include='^[[:space:]]*(@@?|[Ss][Tt][Aa][Rr][Tt][[:space:]]+)[[:space:]]*("([^"]+)"|([^"[:space:];]+))'
+  if [[ ! -f "${file}" ]]; then
+    printf "${CLR_RED}Missing file:${NC} %s\n" "${file}"
+    return
+  fi
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    number=$((number + 1))
+    [[ "${line}" =~ ${include} ]] || continue
+    name="${BASH_REMATCH[3]:-${BASH_REMATCH[4]}}"
+    # a substitution variable is only known to the client
+    [[ "${name}" != *[\&^]* ]] || continue
+    # @@ is relative to the including file, the client adds .sql to a name without an extension
+    [[ "${BASH_REMATCH[1]}" != "@@" || "${name}" == /* ]] || name="$(dirname -- "${file}")/${name}"
+    [[ "$(basename -- "${name}")" == *.* ]] || name="${name}.sql"
+    if [[ ! -f "${name}" ]]; then
+      printf "${CLR_RED}Missing file:${NC} %s (%s:%s)\n" "${name}" "${file}" "${number}"
+    elif [[ ${depth} -lt 10 ]]; then
+      print_missing_files "${name}" $((depth + 1))
+    fi
+  done < "${file}"
+}
+
 # define setting for writing output to file
 call_settings=()
 call_settings+=( "set verify off" )
@@ -229,8 +256,13 @@ EOF
 
 fi
 
-if [ $? -ne 0 ]
+compile_rc=$?
+if [ ${compile_rc} -ne 0 ]
 then
+  # 1: "whenever oserror exit failure"
+  if [[ ${compile_rc} -eq 1 && ${DBFLOW_SQLCLI} == "sqlplus" ]]; then
+    print_missing_files "${DBFLOW_FILE}"
+  fi
   printf "${CLR_REDBGR}Error when executing ${DBFLOW_FILE} ${NC}\n"
   echo
   exit 1

@@ -280,7 +280,7 @@ prepare_missing_include() {
   printf 'prompt level C: before\n@dist/level_c_not_there.sql\nprompt level C: after\n' > "${PROJECT_DIR}/${MISSING_INCLUDE_FILE}"
 }
 
-# the client stops at the missing file
+# the client stops at the missing file, and the output names it
 check_stopped_at_missing_include() {
   log_has "${CELL_LOG}" "level C: before" || return 1
   if grep -q "level C: after" "${CELL_LOG}"; then
@@ -300,7 +300,7 @@ cells_compileFile() {
 
       CELL_SETUP=prepare_missing_include
       run_cell_expecting compileFile.SQLNET.missing-include "${sqlnet}: a missing file included with @ fails" \
-        compileFile.SQLNET fail "SP2-0310" \
+        compileFile.SQLNET fail "level_c_not_there\.sql" \
         "DBFLOW_FILE=${PROJECT_DIR}/${MISSING_INCLUDE_FILE} DBFLOW_WSPACE=${MISSING_INCLUDE_FILE}" check_stopped_at_missing_include
       CELL_SETUP=""
       cell_step compileFile.SQLNET.missing-include.cleanup "remove the file" remove_project_files "${MISSING_INCLUDE_FILE}"

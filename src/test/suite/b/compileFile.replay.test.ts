@@ -62,6 +62,26 @@ suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () 
 		assert.strictEqual(result.code, 1, result.plain);
 	});
 
+	test('sqlplus: names the missing files with the line that includes them', async () => {
+		// sqlplus ends with 1 and the text of the OS alone
+		const files: Record<string, string> = {
+			[snapshot.file!]: 'prompt start\n@db/there.sql\n@@beside\n  START "db/with blank.sql" p1\n@db/^variable..sql\nselect \'a@b.sql\' from dual;\n',
+			'db/there.sql': '@db/nested.sql;\n',
+		};
+		Object.entries(files).forEach(([file, content]) => fs.writeFileSync(path.join(project, file), content));
+		const missing = async (cli: string) => (await runSnapshotScript(snapshot, levelBPlaceholders(project),
+			{ cwd: project, env: { ...sqlcli.env('success'), DBFLOW_SQLCLI: cli, FAKE_SQLCLI_EXIT: '1' } })).plain.split('\n').filter(line => line.startsWith('Missing file:'));
+
+		const compiled = path.join(project, snapshot.file!);
+		assert.deepStrictEqual(await missing('sqlplus'), [
+			'Missing file: db/nested.sql (db/there.sql:1)',
+			`Missing file: ${path.join(path.dirname(compiled), 'beside.sql')} (${compiled}:3)`,
+			`Missing file: db/with blank.sql (${compiled}:4)`,
+		]);
+		// SQLcl names the file itself
+		assert.deepStrictEqual(await missing('sql'), []);
+	});
+
 	test('reports a failing client run', async () => {
 		const result = await run('ora');
 
