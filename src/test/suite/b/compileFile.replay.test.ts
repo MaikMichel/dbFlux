@@ -52,6 +52,16 @@ suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () 
 		assert.ok(result.plain.includes(sqlcli.cannedOutput('pls').split('\n')[0]), result.plain);
 	});
 
+	test('fails when a file to run does not exist', async () => {
+		// the fake opens the files on its stdin only; a file included by the compiled one is a level C cell
+		fs.rmSync(path.join(project, snapshot.file!));
+		const result = await run('success');
+
+		assert.match(result.plain, /SP2-0310/);
+		assert.match(result.plain, /Error when executing/);
+		assert.strictEqual(result.code, 1, result.plain);
+	});
+
 	test('reports a failing client run', async () => {
 		const result = await run('ora');
 

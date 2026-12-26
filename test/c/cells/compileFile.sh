@@ -273,6 +273,22 @@ cell_problem_line() {
   cell_step "${id}.cleanup" "drop demo_broken_pkg" drop_object "${JOB_APP}" package demo_broken_pkg
 }
 
+MISSING_INCLUDE_FILE=dist/level_c_missing_include.sql
+
+prepare_missing_include() {
+  mkdir -p "${PROJECT_DIR}/dist" || return 1
+  printf 'prompt level C: before\n@dist/level_c_not_there.sql\nprompt level C: after\n' > "${PROJECT_DIR}/${MISSING_INCLUDE_FILE}"
+}
+
+# the client stops at the missing file
+check_stopped_at_missing_include() {
+  log_has "${CELL_LOG}" "level C: before" || return 1
+  if grep -q "level C: after" "${CELL_LOG}"; then
+    echo "the file went on after the missing include"
+    return 1
+  fi
+}
+
 cells_compileFile() {
   local sqlnet="Compile current File / SQLNET" rest="Compile current File / REST"
   CELL_SETUP=prepare_drop_demo_pkg
@@ -281,6 +297,13 @@ cells_compileFile() {
       run_cell compileFile.SQLNET "${sqlnet}: demo_pkg.pks" compileFile.SQLNET check_demo_pkg_valid
       run_cell compileFile.SQLNET.dbFlux-single "${sqlnet}: demo_pkg.pks of a dbFlux project" compileFile.SQLNET.dbFlux-single check_demo_pkg_valid
       cell_problem_line compileFile.SQLNET.problems "${sqlnet}" compileFile.SQLNET
+
+      CELL_SETUP=prepare_missing_include
+      run_cell_expecting compileFile.SQLNET.missing-include "${sqlnet}: a missing file included with @ fails" \
+        compileFile.SQLNET fail "SP2-0310" \
+        "DBFLOW_FILE=${PROJECT_DIR}/${MISSING_INCLUDE_FILE} DBFLOW_WSPACE=${MISSING_INCLUDE_FILE}" check_stopped_at_missing_include
+      CELL_SETUP=""
+      cell_step compileFile.SQLNET.missing-include.cleanup "remove the file" remove_project_files "${MISSING_INCLUDE_FILE}"
 
       CELL_SETUP=prepare_setup_file
       run_cell compileFile.SQLNET.setup "${sqlnet}: a file in db/_setup" compileFile.SQLNET.setup check_role_created_by_sys

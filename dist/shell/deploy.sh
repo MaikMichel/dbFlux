@@ -23,15 +23,14 @@ printf "${CLR_LBLUE}OS-Time:${NC}     ${WHITE}${MDATE}${NC}\n"
 # define settings array
 settings=()
 settings+=( "WHENEVER SQLERROR EXIT SQL.SQLCODE" )
+# a file that can't be opened (SP2-0310) is no SQL error: without this the client goes on and exits 0
+settings+=( "WHENEVER OSERROR EXIT FAILURE" )
 settings+=( "    set linesize 2500" )
 settings+=( "    set tab off" )
 settings+=( "    set serveroutput on" )
 settings+=( "    set pagesize 9999" )
 settings+=( "    set trim on" )
 settings+=( "    set sqlblanklines on" )
-
-# a trigger file that can't be opened (SP2-0310) is no SQL error: without this the client goes on and exits 0
-trigger_settings=( "whenever oserror exit failure" "${settings[@]}" )
 
 # define setting for writing output to file
 call_settings=()
@@ -312,7 +311,7 @@ EOF
       printf "${CLR_LBLUE}Running File: ${tfiles[$i]}${NC}\n"
       ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
-        for element in "${trigger_settings[@]}"
+        for element in "${settings[@]}"
         do
           echo "$element"
         done
@@ -341,7 +340,7 @@ EOF
       # echo "Conn $i: ${connection[$i]}}"
       ${DBFLOW_SQLCLI} -s -l "${connection[$i]}" << EOF
       $(
-        for element in "${trigger_settings[@]}"
+        for element in "${settings[@]}"
         do
           echo "$element"
         done

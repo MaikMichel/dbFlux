@@ -19,6 +19,7 @@ import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { refuseCommand, refuseInRestMode } from '../helper/ModeGuard';
 import { installScriptFor, saveInstallScript } from '../helper/RestInstallScript';
 import { REST_CREDENTIALS, RestCredentials, restUsesOauth } from '../helper/RestSettings';
+import { stripNumericPrefix } from '../helper/SchemaFolder';
 import { buildRestUrls } from '../helper/RestUrls';
 
 
@@ -862,7 +863,8 @@ export function writeUserCreationScript(index: number, schema: string, projectNa
   const schemaUser = path.resolve(workspace.workspaceFolders![0].uri.fsPath, relativeFile);
   const template = Handlebars.compile(fs.readFileSync(path.resolve(__dirname, "..", "..", "dist", "templates", "user_default.tmpl.sql").split(path.sep).join(path.posix.sep), "utf8"));
   const content = {
-    "data_schema": schema,
+    // the folder may be numbered (03_logic), the schema is not
+    "data_schema": stripNumericPrefix(schema),
     "proxy_user": `${projectName}_depl`,
   };
 

@@ -42,6 +42,8 @@
 - Fix: utPLSQL code coverage and the HTML Report had no content with SQLcl
 - Fix: Custom trigger calls with SQLcl: the generated file keeps its line breaks and long lines
 - Fix: A custom trigger run or call that fails, or whose file is missing, now fails the task (the other triggers still run), and the error text of a failed call is no longer run as a script
+- Fix: #71 Compile current File over SQL*Net fails and stops when a file included with `@` is missing; before, the rest of the file ran and the task was green
+- Fix: #70 Add Schema with a numbered folder name (`03_logic`): the user script creates the schema without the number
 - Fix: Uploading a static or plugin file that fails (e.g. the app or the plugin does not exist) now fails the task and leaves the upload file in place
 - Fix: FLEX - Compile current File on a plugin file failed (`plugin/<schema>/<workspace>/f<id>/...` was not understood)
 - Fix: Uploading a static or plugin file: the plugin folder is matched case-insensitively, like Export Plugin Files does (Export APEX Plugin too), a subfolder may have the name of the plugin, and the upload file goes to `dist/` of the project also when the project itself lies below a folder named `src`
