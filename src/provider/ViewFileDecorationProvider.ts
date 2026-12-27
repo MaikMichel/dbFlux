@@ -6,7 +6,7 @@ import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { rtrim } from '../helper/utilities';
 import { getProjectInfos, IProjectInfos } from './AbstractBashTaskProvider';
 import { homedir } from 'os';
-import { basename } from 'path';
+import { basename, relative } from 'path';
 import { LoggingService } from '../helper/LoggingService';
 
 export class ViewFileDecorationProvider implements FileDecorationProvider, Disposable {
@@ -106,11 +106,26 @@ export class ViewFileDecorationProvider implements FileDecorationProvider, Dispo
 }
 
 
+// Only the files of the project below db/ and static/ are locked (#15). The button in the dbLock view
+// runs the command whatever the current file is, so the enablement in package.json is not enough.
+function isLockable(file: string): boolean {
+  const root = workspace.workspaceFolders?.[0].uri.fsPath;
+  if (root === undefined) {
+    return false;
+  }
+  const relativeFile = relative(root, file).replace(/\\/g, "/");
+  return [ConfigurationManager.getDBFolderName(), "static"].some(folder => relativeFile.startsWith(`${folder}/`));
+}
+
 export function registerLockCurrentFileCommand(projectInfos: IProjectInfos, decoProvider: ViewFileDecorationProvider) {
   return commands.registerCommand("dbFlux.lockCurrentFile", async () => {
 
 
     if (window.activeTextEditor !== undefined) {
+      if (!isLockable(window.activeTextEditor.document.uri.fsPath)) {
+        window.showWarningMessage(`dbFlux: Only files in ${ConfigurationManager.getDBFolderName()}/ and static/ can be locked`);
+        return;
+      }
 
       const relativeFile = workspace.asRelativePath(window.activeTextEditor.document.uri);
       LoggingService.logInfo(`locking file ${relativeFile}`);

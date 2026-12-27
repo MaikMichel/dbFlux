@@ -64,5 +64,5 @@ These tasks reported success although something had gone wrong. They now fail, s
 ### Also check
 
 - After this update there is no "dbFlux was updated" message, because 5.x stored its version where an update removes it. The message works again from 6.0.0 on.
-- The snippets need an extension that provides the language `plsql`, see [Prerequisites](../README.md#prerequisites).
+- The snippets you type yourself (`dbf.tbl.*`) need an extension that provides the language `plsql`, see [Prerequisites](../README.md#prerequisites).
 - Commands that need SQL*Net are hidden in REST projects and refuse to run there, see [REST connection mode](../README.md#rest-connection-mode).

@@ -222,8 +222,7 @@
 			},
 			{
 				"view": "dbflux.dblock.treeview",
-				"contents": "No locked files have been found. [learn more](https://github.com/MaikMichel/dbFlux#lock-and-unlock-files).\n[Lock current file](command:dbFlux.lockCurrentFile)",
-				"enablement": "!dbLockEnabled"
+				"contents": "No locked files have been found. [learn more](https://github.com/MaikMichel/dbFlux#lock-and-unlock-files).\n[Lock current file](command:dbFlux.lockCurrentFile)"
 			}
 		],
 		"views": {
@@ -603,7 +602,7 @@
 				"command": "dbFlux.unlockCurrentFile",
 				"title": "Unlock current File",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && dbLockEnabled && (resourceDirname =~ /^.*(\\\\|\\/)db(\\\\|\\/).+$/ || resourceDirname =~ /^.*(\\\\|\\/)static(\\\\|\\/).+$/)"
+				"enablement": "inDbFlowProject && dbLockEnabled"
 			},
 			{
 				"command": "dbFlux.refreshLockedFiles",
