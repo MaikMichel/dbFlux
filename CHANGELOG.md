@@ -42,7 +42,8 @@
 - Fix: #30 REST - credentials are no longer visible in the process list
 - Fix: #30 REST - of an HTML error page (ORDS answers a wrong URL or a refused access token with one of 450 KB) only the text is shown
 - Fix: Connection config is validated in dbFlux project mode
-- Fix: #15 Button does not run the command when the file is not underneath db or static
+- Fix: #15 dbLock locks only files of the project below `db/` and `static/`; the button in the dbLock view says so for any other file. Unlock current File is offered for every file, so a lock set by accident can be removed
+- Fix: #16 A new, empty file is filled with the snippet dbFlux ships for its object type also without a PL/SQL extension, and never the file that was open before
 - Fix: Wrap log commands no longer fail without an active editor
 - Fix: utPLSQL code coverage and the HTML Report had no content with SQLcl
 - Fix: Custom trigger calls with SQLcl: the generated file keeps its line breaks and long lines

@@ -11,6 +11,7 @@ import { registerCompileFileCommand } from '../../../provider/CompileTaskProvide
 import { registerLockCurrentFileCommand, registerregisterRefreshLockedFiles, registerUnLockCurrentFileCommand, ViewFileDecorationProvider } from '../../../provider/ViewFileDecorationProvider';
 import { DBLockTreeView } from '../../../ui/DBLockTreeView';
 import { CommandDriver } from '../../helpers/commandDriver';
+import { extensionManifest } from '../../helpers/manifest';
 import { dbFlowSqlnetSingle, packageSpecPath } from '../../helpers/fixtureProjects';
 import {
 	clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, testWorkspaceRoot, waitUntil, writeProjectFiles,
@@ -137,6 +138,43 @@ suite('dbLock', () => {
 		assert.strictEqual(deletes[0].headers.mandant, 'mandant-token');
 		assert.deepStrictEqual(driver.run.infos, ['File unlocked']);
 		assert.deepStrictEqual(driver.run.errors, []);
+	});
+
+	test('#15 Lock current File refuses a file that is not below db/ or static/ of the project', async () => {
+		const files = ['.vscode/settings.json', 'build.env', 'other/db/demo/file.sql', 'dbx/file.sql'];
+		writeProjectFiles(testWorkspaceRoot(), Object.fromEntries(files.slice(2).map(f => [f, '-- x\n'])));
+		writeProjectFiles(testWorkspaceRoot(), { '.vscode/settings.json': '{}\n' });
+		const handler = await driver.register(async ctx => registerLockCurrentFileCommand(await getProjectInfos(ctx), decoProvider));
+		for (const file of files) {
+			await openInEditor(testWorkspaceRoot(), file);
+			await handler();
+		}
+		assert.deepStrictEqual(stub.of('POST'), []);
+		assert.deepStrictEqual(driver.run.warnings, files.map(() => 'dbFlux: Only files in db/ and static/ can be locked'));
+	});
+
+	test('#15 Lock current File takes a file below static/', async () => {
+		stub.answer = r => r.method === 'POST' ? { body: { message: 'File locked' } } : { body: { items: [] } };
+		writeProjectFiles(testWorkspaceRoot(), { 'static/f100/src/js/app.js': '// x\n' });
+		await openInEditor(testWorkspaceRoot(), 'static/f100/src/js/app.js');
+		const handler = await driver.register(async ctx => registerLockCurrentFileCommand(await getProjectInfos(ctx), decoProvider));
+		await handler();
+		assert.strictEqual(stub.of('POST').length, 1);
+		assert.deepStrictEqual(driver.run.warnings, []);
+	});
+
+	test('#15 Unlock current File removes the lock of a file outside db/ and static/', async () => {
+		stub.answer = r => r.method === 'DELETE' ? { body: { message: 'File unlocked' } } : { body: { items: [] } };
+		writeProjectFiles(testWorkspaceRoot(), { '.vscode/settings.json': '{}\n' });
+		await openInEditor(testWorkspaceRoot(), '.vscode/settings.json');
+		const handler = await driver.register(async ctx => registerUnLockCurrentFileCommand(await getProjectInfos(ctx), decoProvider));
+		await handler();
+		assert.strictEqual(stub.of('DELETE').length, 1);
+
+		// the button in the view is never disabled, and Unlock is offered whatever the current file is
+		const manifest = extensionManifest();
+		assert.strictEqual(manifest.contributes.viewsWelcome.find((w: { view: string }) => w.view === 'dbflux.dblock.treeview').enablement, undefined);
+		assert.strictEqual(manifest.contributes.commands.find((c: { command: string }) => c.command === 'dbFlux.unlockCurrentFile').enablement, 'inDbFlowProject && dbLockEnabled');
 	});
 
 	test('Lock / Unlock current File without an editor do nothing', async () => {

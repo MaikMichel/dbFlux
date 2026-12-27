@@ -4,11 +4,10 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { existsSync, readFileSync } from 'fs';
 import * as path from "path";
 import { QuickPickItem, window, workspace } from 'vscode';
 import { dbFolderDef } from './InitializeProjectWizard';
-import { writeWorkspaceSnippet } from './WorkspaceSnippets';
+import { shippedSnippetBody, writeWorkspaceSnippet } from './WorkspaceSnippets';
 import { MultiStepInput } from './InputFlowAction';
 import { toFlatPropertyMap } from '../helper/utilities';
 
@@ -137,22 +136,8 @@ async function getSnippText(snippetKey:string) {
 
   // no selection, or no editor at all
   if (!text) {
-    // read snippet file from extension itself
-    const extentionSnippetFile = path.resolve(__dirname, "..", "..", "snippets", "snippets.json").split(path.sep).join(path.posix.sep);
-
-    if (existsSync(extentionSnippetFile)) {
-      // parse it
-      const targetSnippetContent = JSON.parse(readFileSync(extentionSnippetFile).toString());
-
-      // try to find then key
-      if (targetSnippetContent["dbflux-" + snippetKey] !== undefined) {
-        const snippet = targetSnippetContent["dbflux-" + snippetKey];
-        text = snippet.body.join("\n");
-      }
-    }
+    text = shippedSnippetBody("dbflux-" + snippetKey) ?? text;
   }
-
-
 
   return { text, type: editor?.document.languageId };
 }

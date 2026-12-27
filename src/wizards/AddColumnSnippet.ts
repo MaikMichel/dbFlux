@@ -1,8 +1,6 @@
 import { window } from "vscode";
 import { MultiStepInput } from "./InputFlowAction";
-import { writeWorkspaceSnippet } from "./WorkspaceSnippets";
-import * as path from "path";
-import { existsSync, readFileSync } from 'fs';
+import { shippedSnippetBody, writeWorkspaceSnippet } from "./WorkspaceSnippets";
 
 interface State {
   title:               string;
@@ -69,22 +67,8 @@ async function getSnippText() {
   let text = editor?.document.getText(editor.selection);
 
   if (text?.length === 0) {
-    // read snippet file from extension itself
-    const extentionSnippetFile = path.resolve(__dirname, "..", "..", "snippets", "snippets.json").split(path.sep).join(path.posix.sep);
-
-    if (existsSync(extentionSnippetFile)) {
-      // parse it
-      const targetSnippetContent = JSON.parse(readFileSync(extentionSnippetFile).toString());
-
-      // try to find then key
-      if (targetSnippetContent["dbflux-column-output"] !== undefined) {
-        const snippet = targetSnippetContent["dbflux-column-output"];
-        text = snippet.body.join("\n");
-      }
-    }
+    text = shippedSnippetBody("dbflux-column-output") ?? text;
   }
-
-
 
   return { text, type: editor?.document.languageId };
 }

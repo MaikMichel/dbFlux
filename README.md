@@ -57,7 +57,7 @@ Using this extension enables you to develop Oracle Database and APEX application
 
 - **dbFlux** is based on VSCode Tasks/Build System and uses bash commands under the hood to speek to your SQLcli (SQLPlus and/or SQLcl). So on Windows you have to use Git-Bash or similar to have a *`bash`* execuable in path available
 - **dbFlux** uses *`SQLcl`* to export Oracle APEX Applications and ORDS Moduls. So you have to have sql in path availably. Optionally you have the possibility to use *`SQLPlus`* as your standard SQLcli. This has the advantage that building or compiling the files for the database is much faster than using sqlcl, because no Java VM has to be started.
-- The snippets shipped with **dbFlux** (e.g. `dbf.tbl.*` and the object-type snippets) are registered for the language `plsql`. VS Code itself doesn't know this language, so install an extension that provides it, for example [PL/SQL](https://marketplace.visualstudio.com/items?itemName=xyz.plsql-language) (`xyz.plsql-language`). Without it, the snippets are not available.
+- The snippets shipped with **dbFlux** that you type yourself (`dbf.tbl.*`) are registered for the language `plsql`. VS Code itself doesn't know this language, so install an extension that provides it, for example [PL/SQL](https://marketplace.visualstudio.com/items?itemName=xyz.plsql-language) (`xyz.plsql-language`). Without it, these snippets are not available. The object-type snippets for new files work without it.
 
 ## A bit of theory
 ### Project Configuration
@@ -573,6 +573,8 @@ In FlexSchema mode, dbFlux also offers you the command `dbFlux: Add Schema`. Wit
 > feature is in preview - things might change
 
 You can enable this feature within the settings for `Rest APIEnabled`. You can find the implementation for an ORDS-REST endpoint at (https://github.com/MaikMichel/dbLock). You have to install it accordingly. It is sufficient to execute the installation file in a schema of your choice. At the end of the installation a token will be displayed. This token has to be added in addition to the URL under which this REST service is now accessible in settings as well. (`Rest APIToken`, `Rest APIUrl`)
+
+Only files of the project below `db/` and `static/` can be locked.
 
 
 ## Add FeatureSet as SubModule [#](#features 'Jumpt back to Features')

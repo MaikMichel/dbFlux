@@ -4,12 +4,13 @@
  *  Licensed under the MIT License. See License.txt in the project root for license information.
  *--------------------------------------------------------------------------------------------*/
 
-import { QuickPickItem, window, Uri, workspace, commands, TextDocument } from 'vscode';
+import { QuickPickItem, window, Uri, workspace, commands, Position, SnippetString, TextDocument, TextEditor } from 'vscode';
 import { matchRuleShort, showInformationProgress, stripSuffix, toFlatPropertyMap } from '../helper/utilities';
 import * as path from "path";
 import { existsSync, mkdirSync, PathLike, readdirSync, writeFileSync } from 'fs';
 import { MultiStepInput } from './InputFlowAction';
 import { dbFolderDef } from './InitializeProjectWizard';
+import { shippedSnippetBody, workspaceSnippetBody } from './WorkspaceSnippets';
 import { execSync } from 'child_process';
 import { LoggingService } from '../helper/LoggingService';
 import { ConfigurationManager } from '../helper/ConfigurationManager';
@@ -190,57 +191,76 @@ export async function getAvailableObjectTypes(): Promise<QuickPickItem[]> {
   return [{label: ""}];
 }
 
-export function callSnippet(wsPath:string, document:TextDocument, prefix:string|undefined = undefined) {
-
-  // do we have a document
-  if ( document && document.uri && document.uri.scheme === 'file' ) {
-
-    // is document new / empty
-    if ( document.getText().length === 0 ) {
-      const file        = document.fileName;
-
-      const wsPathComponents   = path.normalize(wsPath).split(path.sep);
-      const filePathComponents = path.normalize(file).split(path.sep);
-
-      let restComponents     = filePathComponents.slice(wsPathComponents.length + 2);
-      restComponents.pop();
-
-      // insice static is another deep level
-      if (matchRuleShort(file.replace(/\\/g, '/'), '*/static/*/src/*')) {
-        restComponents = restComponents.slice(restComponents.length -2 );
-      }
-
-      const snippetName = (prefix?prefix+'-':'') + restComponents.join('-') + path.parse(file).ext;
-
-      LoggingService.logInfo(`snippetName to look for: ${snippetName}`);
-
-      commands.executeCommand('editor.action.selectAll').then( function () {
-        commands.executeCommand('editor.action.insertSnippet',
-          { name: snippetName }).then( function () {
-
-            const editor = window.activeTextEditor;
-
-            // nothing happend? Ok, maybe we have a snippet
-            if (editor && editor.document) {
-              if (editor.document.getText() !== "") {
-                if (prefix === undefined) {
-                  showInformationProgress(`Your snippet ${snippetName} was applied.`);
-                } else {
-                  window.showInformationMessage(`dbFlux snippet ${snippetName} was applied. See help if you want to remove it by your own.`);
-                }
-              } else {
-                if (prefix === undefined) {
-                  callSnippet(wsPath, document, 'dbflux');
-                }
-              }
-            }
-          });
-      });
-
-    }
+// Fills a new, empty file with the snippet of its object type: views.sql for db/<schema>/views/emp_v.sql.
+// A snippet of the user wins over the one dbFlux ships (dbflux-views.sql).
+export async function callSnippet(wsPath: string, document: TextDocument, showTimeout = 5000): Promise<void> {
+  if (document.uri.scheme !== 'file' || document.getText().length > 0) {
+    return;
   }
 
+  const file = document.fileName;
+  const wsPathComponents = path.normalize(wsPath).split(path.sep);
 
+  let restComponents = path.normalize(file).split(path.sep).slice(wsPathComponents.length + 2);
+  restComponents.pop();
+
+  // inside static is another deep level
+  if (matchRuleShort(file.replace(/\\/g, '/'), '*/static/*/src/*')) {
+    restComponents = restComponents.slice(restComponents.length - 2);
+  }
+
+  const snippetName = restComponents.join('-') + path.parse(file).ext;
+  LoggingService.logInfo(`snippetName to look for: ${snippetName}`);
+
+  // The document is opened before its editor is shown. Until then the previous file is the active one,
+  // and the snippet would go there.
+  const editor = await editorOf(document, showTimeout);
+  if (editor === undefined || document.getText().length > 0) {
+    return;
+  }
+
+  const insert = (body: string) => editor.insertSnippet(new SnippetString(body), new Position(0, 0));
+
+  // the user's snippets can be in any snippet file: dbFlux reads the one it writes to, VS Code looks up the
+  // others and inserts into the active editor
+  const ownBody = workspaceSnippetBody(wsPath, snippetName);
+  if (ownBody !== undefined) {
+    await insert(ownBody);
+  } else {
+    await commands.executeCommand('editor.action.insertSnippet', { name: snippetName });
+  }
+  if (document.getText().length > 0) {
+    showInformationProgress(`Your snippet ${snippetName} was applied.`);
+    return;
+  }
+
+  // VS Code finds the shipped snippets only in files of the language plsql, which .sql and .pks files are not
+  // without a PL/SQL extension (#16). So dbFlux inserts them itself.
+  const body = shippedSnippetBody(`dbflux-${snippetName}`);
+  if (body !== undefined && document.getText().length === 0 && await insert(body)) {
+    window.showInformationMessage(`dbFlux snippet dbflux-${snippetName} was applied. See help if you want to remove it by your own.`);
+  }
+}
+
+// the editor of the document once it is the active one; undefined when it isn't shown within the timeout
+function editorOf(document: TextDocument, timeout: number): Promise<TextEditor | undefined> {
+  const active = () => window.activeTextEditor?.document === document ? window.activeTextEditor : undefined;
+  if (active()) {
+    return Promise.resolve(active());
+  }
+  return new Promise(resolve => {
+    const done = (editor: TextEditor | undefined) => {
+      clearTimeout(timer);
+      listener.dispose();
+      resolve(editor);
+    };
+    const timer = setTimeout(() => done(undefined), timeout);
+    const listener = window.onDidChangeActiveTextEditor(() => {
+      if (active()) {
+        done(active());
+      }
+    });
+  });
 }
 
 export async function createTableDDL() {
