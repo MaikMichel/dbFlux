@@ -32,6 +32,16 @@ _Avoid_: report folder, report template folder
 The SQL file dbFlux generates from one report file and the template of its report type, placed where the user picks. Compiling it is a separate, later step by the user; generating it compiles nothing.
 _Avoid_: report SQL, templated report
 
+## Documentation
+
+**Tutorial**:
+A guided lesson that takes a reader who is new to dbFlux from start to finish through one topic with the sample project. Every step says what the reader should see.
+_Avoid_: walkthrough, demo
+
+**Guide**:
+A short how-to for one task, for a reader who already has a project and knows what they want to do.
+_Avoid_: tutorial, how-to page
+
 ## Testing
 
 **Command coverage**:
