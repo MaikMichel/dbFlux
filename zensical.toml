@@ -5,6 +5,12 @@ site_url = "https://maikmichel.github.io/dbFlux/"
 docs_dir = "docs/site"
 nav = [
   { "Start" = "index.md" },
+  { "Tutorials" = [
+    { "Your first project" = "tutorials/first-project.md" },
+  ] },
+  { "Guides" = [
+    { "Compile files and schemas" = "guides/compile.md" },
+  ] },
   { "Migrating" = "migrating.md" },
 ]
 
@@ -51,6 +57,7 @@ quote = "octicons/quote-16"
 toc_depth = 3
 [project.markdown_extensions.pymdownx.caret]
 [project.markdown_extensions.pymdownx.details]
+[project.markdown_extensions.pymdownx.keys]
 [project.markdown_extensions.pymdownx.mark]
 [project.markdown_extensions.pymdownx.tilde]
 [project.markdown_extensions.pymdownx.tasklist]
