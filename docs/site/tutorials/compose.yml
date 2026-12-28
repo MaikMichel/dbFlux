@@ -13,6 +13,7 @@
 
 name: dbflux-tutorials
 
+# both images must have the same tag
 services:
   # the ORDS image looks for the database under this name
   db:
