@@ -1,0 +1,13 @@
+{
+  "name": "dbflux-pictures",
+  "private": true,
+  "type": "module",
+  "description": "Takes the pictures of the docs site and the README (CONTRIBUTING.md, \"Pictures\")",
+  "scripts": {
+    "start": "node run.mjs"
+  },
+  "dependencies": {
+    "@vscode/test-electron": "^2.5.2",
+    "playwright-core": "^1.57.0"
+  }
+}

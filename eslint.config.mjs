@@ -14,6 +14,18 @@ export default defineConfig(
     },
   },
   {
+    // the picture script: ES modules, window is the page Playwright drives
+    files: ["scripts/pictures/**/*.mjs"],
+    languageOptions: {
+      globals: {
+        console: "readonly",
+        process: "readonly",
+        setTimeout: "readonly",
+        window: "readonly",
+      },
+    },
+  },
+  {
     // plain Node.js (CommonJS) helper scripts, e.g. scripts/generate-icon-theme.js
     files: ["scripts/**/*.js"],
     languageOptions: {
