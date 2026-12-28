@@ -32,11 +32,16 @@ CLR_LVIOLETE="${ESC}${BSE_LVIOLETE}"        # Green
 lsourced="TRUE"
 
 function initialize_session() {
-  # TODO: Make that as Option, so that user of dbFlux can user there own
-  # set default params
-  export NLS_LANG="GERMAN_GERMANY.AL32UTF8"
+  # Language and territory of the user's own NLS_LANG win. The default has English messages and the
+  # German number and date formats the scripts expect. The files are UTF-8, so the character set is fixed.
+  local nls="${NLS_LANG:-}"
+  nls="${nls%%.*}"
+  export NLS_LANG="${nls:-AMERICAN_GERMANY}.AL32UTF8"
   export NLS_DATE_FORMAT="DD.MM.YYYY HH24:MI:SS"
-  export LANG="de_DE.utf8"
+  case "${LANG:-}" in
+    *[Uu][Tt][Ff]-8 | *[Uu][Tt][Ff]8) ;;
+    *) export LANG="en_US.UTF-8" ;;
+  esac
 
   export CUSTOM_JDBC="-XX:+TieredCompilation -XX:TieredStopAtLevel=1"
   export JAVA_TOOL_OPTIONS="-Duser.language=en -Duser.region=US -Dfile.encoding=UTF-8"

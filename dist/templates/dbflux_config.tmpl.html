@@ -171,8 +171,8 @@
         <option value="MULTI"  {{#if projectModeIsMulti}}selected{{/if}}>MultiSchema</option>
         <option value="FLEX"   {{#if projectModeIsFlex}}selected{{/if}}>FlexSchema</option>
       </select>
-      {{#if projectModeDetected}}<div class="hint">Not saved yet: detected from the schema folders under db/. Check it and save to keep it.</div>{{/if}}
     </div>
+    {{#if projectModeDetected}}<div class="hint">Not saved yet: detected from the schema folders under db/. Check it and save to keep it.</div>{{/if}}
 
     <div class="form-row">
       <label for="workspace">APEX Workspace</label>
@@ -182,18 +182,18 @@
     <!-- App schema — hidden in FLEX mode -->
     <div id="row-app-schema" class="form-row" {{#if projectModeIsFlex}}style="display:none"{{/if}}>
       <label for="appSchema">App Schema</label>
-      <input type="text" id="appSchema" value="{{appSchema}}">
+      <input type="text" id="appSchema" value="{{appSchema}}" data-required>
     </div>
 
     <!-- MULTI-only schema fields -->
     <div id="section-multi-schemas" {{#unless projectModeIsMulti}}style="display:none"{{/unless}}>
       <div class="form-row">
         <label for="dataSchema">Data Schema</label>
-        <input type="text" id="dataSchema" value="{{dataSchema}}">
+        <input type="text" id="dataSchema" value="{{dataSchema}}" data-required>
       </div>
       <div class="form-row">
         <label for="logicSchema">Logic Schema</label>
-        <input type="text" id="logicSchema" value="{{logicSchema}}">
+        <input type="text" id="logicSchema" value="{{logicSchema}}" data-required>
       </div>
     </div>
 
@@ -227,7 +227,7 @@
     </div>
     <div class="form-row">
       <label for="restAppSchema">App Schema</label>
-      <input type="text" id="restAppSchema" value="{{restAppSchema}}" placeholder="e.g. MYSCHEMA">
+      <input type="text" id="restAppSchema" value="{{restAppSchema}}" placeholder="e.g. MYSCHEMA" data-required>
     </div>
     <div class="form-row" data-oauth {{#unless restUsesOauthEnabled}}style="display:none"{{/unless}}>
       <label for="restOauthBasicB64">OAuth Basic B64</label>

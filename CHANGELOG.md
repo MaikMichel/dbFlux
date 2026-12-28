@@ -42,6 +42,10 @@
 - Fix: #30 REST - credentials are no longer visible in the process list
 - Fix: #30 REST - of an HTML error page (ORDS answers a wrong URL or a refused access token with one of 450 KB) only the text is shown
 - Fix: Connection config is validated in dbFlux project mode
+- Chg: #95 Oracle messages are English instead of always German, unless you set `NLS_LANG`: its language and territory are used, always with UTF-8. Number and date formats stay as they were; month names and the sort order now follow the language, so set `NLS_LANG=GERMAN_GERMANY.AL32UTF8` if your scripts need the German ones
+- Fix: #96 A command that needs a complete configuration says what is missing instead of doing nothing, and the dbFlux config panel marks the schemas as required
+- Fix: #96 REST - a dbFlux project set up in the config panel is no longer treated as incomplete
+- Fix: #97 The Project Mode dropdown of the config panels is readable in a project without a saved mode
 - Fix: #15 dbLock locks only files of the project below `db/` and `static/`; the button in the dbLock view says so for any other file. Unlock current File is offered for every file, so a lock set by accident can be removed
 - Fix: #16 A new, empty file is filled with the snippet dbFlux ships for its object type also without a PL/SQL extension, and never the file that was open before
 - Fix: Wrap log commands no longer fail without an active editor

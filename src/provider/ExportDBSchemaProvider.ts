@@ -1,7 +1,7 @@
 
 import * as path from "path";
 
-import { AbstractBashTaskProvider, getDBFlowMode, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { configurationReady, AbstractBashTaskProvider, getDBFlowMode, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { CompileTaskStore, setAppPassword } from "../stores/CompileTaskStore";
@@ -105,7 +105,7 @@ export class ExportDBSchemaProvider extends AbstractBashTaskProvider implements 
 export function registerExportDBSchemaCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.exportSchema", async () => {
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
       if (await setAppPassword(projectInfos)) {
         if (!(await restServerReady(context, "Export Schema"))) {
           return;
@@ -227,7 +227,7 @@ export function registerExportDBObjectCommand(projectInfos: IProjectInfos, conte
     const insideDb = !insideSetup && matchRuleShort(relativeFileName, `${ConfigurationManager.getDBFolderName()}/*`);
 
     if (insideDb) {
-      if (projectInfos.isValid) {
+      if (configurationReady(projectInfos)) {
         if (await setAppPassword(projectInfos)) {
 
           if (!(await restServerReady(context, "Export Object"))) {

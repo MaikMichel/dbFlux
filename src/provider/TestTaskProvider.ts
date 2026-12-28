@@ -4,7 +4,7 @@ import { commands, ExtensionContext, QuickPickItem, Range, ShellExecution, Task,
 import * as path from "path";
 import * as Handlebars from "handlebars";
 import { getPassword, getWorkingFile, getWorkspaceRootPath, matchRuleShort } from "../helper/utilities";
-import { AbstractBashTaskProvider, getDBSchemaFolders, getDBUserFromPath, getProjectInfos, IBashInfos, IProjectInfos, refuseDoubleQuotePassword } from "./AbstractBashTaskProvider";
+import { configurationReady, AbstractBashTaskProvider, getDBSchemaFolders, getDBUserFromPath, getProjectInfos, IBashInfos, IProjectInfos, refuseDoubleQuotePassword } from "./AbstractBashTaskProvider";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
 import { TestTaskStore } from "../stores/TestTaskStore";
 import { TestMode, testRequest } from "../stores/TaskRunRequest";
@@ -135,7 +135,7 @@ export function registerExecuteTestPackageCommand(projectInfos: IProjectInfos, c
       return;
     }
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
 
       // check what file has to build
       const fileName = await getWorkingFile(context);
@@ -185,7 +185,7 @@ export function registerExecuteTestPackageCommandWithCodeCoverage(projectInfos: 
       return;
     }
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
 
       // check what file has to build
       const fileName = await getWorkingFile(context);
@@ -225,7 +225,7 @@ export function registerExecuteTestsTaskCommand(projectInfos: IProjectInfos, con
     if (refuseInRestMode(projectInfos, "Execute utPLSQL tests")) {
       return;
     }
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
       if (await setAppPassword(projectInfos)) {
 
         let schemaSelected: boolean = false;

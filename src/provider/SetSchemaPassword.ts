@@ -1,5 +1,5 @@
 import { ExtensionContext, commands, window, workspace } from "vscode";
-import { getDBFlowMode, getSchemaFolders, IProjectInfos } from "./AbstractBashTaskProvider";
+import { configurationReady, getDBFlowMode, getSchemaFolders, IProjectInfos } from "./AbstractBashTaskProvider";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import * as path from "path";
 
@@ -14,7 +14,7 @@ export function registerSetSchemaPassword(projectInfos: IProjectInfos, context: 
       return;
     }
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
       // Show all schemas and select one
       if (workspace.workspaceFolders) {
         const wsRoot = workspace.workspaceFolders[0].uri.fsPath;

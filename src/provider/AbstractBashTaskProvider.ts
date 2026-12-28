@@ -461,6 +461,8 @@ async function getProjectInfosFromDBFlux(context: ExtensionContext):Promise<IPro
       if (projectInfos.dbConnMode === "REST") {
         projectInfos.restWorkspace     = context.workspaceState.get("dbFlux_REST_WORKSPACE");
         projectInfos.restAppSchema     = context.workspaceState.get("dbFlux_REST_APP_SCHEMA");
+        // the panel stores only the REST App Schema for a REST project
+        projectInfos.appSchema         = projectInfos.appSchema || (projectInfos.restAppSchema ?? "").toLowerCase();
         projectInfos.restSqlUrl        = context.workspaceState.get("dbFlux_REST_SQL_URL");
         projectInfos.restOauthTokenUrl = context.workspaceState.get("dbFlux_REST_OAUTH_TOKEN_URL");
         projectInfos.dbAppPwd          = environmentWins("REST_OAUTH_BASIC_B64", await context.secrets.get(getWorkspaceRootPath()+"|dbFlux_REST_OAUTH_BASIC_B64"));
@@ -483,81 +485,69 @@ async function getProjectInfosFromDBFlux(context: ExtensionContext):Promise<IPro
 }
 
 async function validateProjectInfos(projectInfos: IProjectInfos) {
-  let dbConnMsg = "";
-  let schemaMsg = "";
+  const problems = configurationProblems(projectInfos);
+  projectInfos.isValid = problems.length === 0;
+  showConfigurationProblems(problems);
+}
 
-  if (
-      ( projectInfos.dbConnMode === "SQLNET"
-        && (
-                (projectInfos.dbAppUser === undefined || !projectInfos.dbAppUser || projectInfos.dbAppUser.length === 0)
-            ||  (projectInfos.dbTns === undefined || !projectInfos.dbTns || projectInfos.dbTns?.length === 0))
+// The gate of every command that needs a complete configuration: call it before the command does anything.
+// Shows what is missing and returns false.
+export function configurationReady(projectInfos: IProjectInfos): boolean {
+  if (!projectInfos.isValid) {
+    showConfigurationProblems(configurationProblems(projectInfos));
+  }
+  return projectInfos.isValid;
+}
 
-      )
-      ||
-      ( projectInfos.dbConnMode === "REST"
-        && (
-                 (projectInfos.restSqlUrl === undefined || !projectInfos.restSqlUrl || projectInfos.restSqlUrl.length === 0)
-             ||  (projectInfos.restUsesOauth && !projectInfos.restOauthTokenUrl)
-            )
-      )
-    ) {
-    dbConnMsg = `dbFlux: Connection configuration incomplete! Please check your configuration!
-    (User: ${projectInfos.dbAppUser}, Connection: ${projectInfos.dbTns}, ConnMode: ${projectInfos.dbConnMode}${projectInfos.dbConnMode === "REST" ? `, REST URL: ${projectInfos.restSqlUrl}${projectInfos.restUsesOauth ? `, TOKEN URL: ${projectInfos.restOauthTokenUrl}` : ""}` : ""})
-    `;
-    window.setStatusBarMessage("$(testing-error-icon) dbFlux > Connection configuration incomplete!");
-    setTimeout(function(){
-      window.setStatusBarMessage("");
-    }, 4000);
+interface IConfigurationProblem {
+  status: string;    // for the status bar
+  message: string;
+}
 
-    window.showErrorMessage(dbConnMsg, "Open configuration").then(selection => {
+function configurationProblems(projectInfos: IProjectInfos): IConfigurationProblem[] {
+  const problems: IConfigurationProblem[] = [];
+  const restMode = projectInfos.dbConnMode === "REST";
+
+  if (   (projectInfos.dbConnMode === "SQLNET" && (!projectInfos.dbAppUser || !projectInfos.dbTns))
+      || (restMode && (!projectInfos.restSqlUrl || (projectInfos.restUsesOauth && !projectInfos.restOauthTokenUrl)))) {
+    problems.push({
+      status: "Connection configuration incomplete!",
+      message: `dbFlux: Connection configuration incomplete! Please check your configuration!
+    (User: ${projectInfos.dbAppUser}, Connection: ${projectInfos.dbTns}, ConnMode: ${projectInfos.dbConnMode}${restMode ? `, REST URL: ${projectInfos.restSqlUrl}${projectInfos.restUsesOauth ? `, TOKEN URL: ${projectInfos.restOauthTokenUrl}` : ""}` : ""})
+    `
+    });
+  }
+
+  const { projectMode, appSchema, logicSchema, dataSchema } = projectInfos;
+  let schemas: string | undefined;
+  if (projectMode === "MULTI" && (!appSchema || !logicSchema || !dataSchema)) {
+    schemas = `(DATA: ${dataSchema},
+          LOGIC: ${logicSchema},
+          APP: ${appSchema})`;
+  } else if (projectMode === "SINGLE" && !appSchema) {
+    schemas = `(APP: ${appSchema})`;
+  }
+  if (schemas) {
+    problems.push({
+      status: "Schema configuration incomplete!",
+      message: `dbFlux: Schema configuration incomplete! Please check your configuration!
+          ${schemas}`
+    });
+  }
+
+  return problems;
+}
+
+function showConfigurationProblems(problems: IConfigurationProblem[]): void {
+  for (const { status, message } of problems) {
+    LoggingService.logInfo(message);
+    window.setStatusBarMessage(`$(testing-error-icon) dbFlux > ${status}`, 4000);
+    window.showErrorMessage(message, "Open configuration").then(selection => {
       if (selection) {
         commands.executeCommand("dbFlux.showConfig");
       }
     });
   }
-
-  if (!projectInfos.isFlexMode) {
-
-    if ((projectInfos.projectMode === "MULTI") && (
-          (projectInfos.appSchema === undefined || !projectInfos.appSchema || projectInfos.appSchema.length === 0) ||
-          (projectInfos.logicSchema === undefined || !projectInfos.logicSchema || projectInfos.logicSchema.length === 0) ||
-          (projectInfos.dataSchema === undefined || !projectInfos.dataSchema || projectInfos.dataSchema.length === 0)
-        )) {
-          schemaMsg = `dbFlux: Schema configuration incomplete! Please check your configuration!
-          (DATA: ${projectInfos.dataSchema},
-          LOGIC: ${projectInfos.logicSchema},
-          APP: ${projectInfos.appSchema})`;
-    } else if ((projectInfos.projectMode === "SINGLE") && (
-      (projectInfos.appSchema === undefined || !projectInfos.appSchema || projectInfos.appSchema.length === 0)
-    )) {
-      schemaMsg = `dbFlux: Schema configuration incomplete! Please check your configuration!
-      (APP: ${projectInfos.appSchema})`;
-    }
-
-    if (schemaMsg !== "") {
-      window.setStatusBarMessage("$(testing-error-icon) dbFlux > Schema configuration incomplete!");
-      setTimeout(function(){
-        window.setStatusBarMessage("");
-      }, 4000);
-
-      window.showErrorMessage(schemaMsg, "Open configuration").then(selection => {
-
-        if (selection) {
-          commands.executeCommand("dbFlux.showConfig");
-        }
-      });
-    }
-  }
-
-  if ((dbConnMsg.length + schemaMsg.length) > 0) {
-    LoggingService.logInfo(dbConnMsg);
-    LoggingService.logInfo(schemaMsg);
-    // throw new Error("Project configuration is invalid");
-    projectInfos.isValid = false;
-  } else {
-    projectInfos.isValid = true;
-  }
-
 }
 
 export function getDBUserFromPath(pathName: string, projectInfos: IProjectInfos, currentFilePath: string | undefined = undefined): string {
