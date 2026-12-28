@@ -61,6 +61,15 @@ Before you push, run what the `docs` check runs on GitHub. It fails on broken li
 node scripts/check-docs-links.js            # links from the README and src/ into the site, and the navigation
 ```
 
+### How a page is written
+
+[Your first project](docs/site/tutorials/first-project.md) is the pattern for tutorials, [Compile files and schemas](docs/site/guides/compile.md) the one for guides.
+
+- **Tutorial:** numbered parts with numbered steps. Each part ends with a "You should see" box (`!!! success`) that names the result, with a picture where there is something to see in VS Code. Values to enter in a form are shown as a picture and as a table to copy from.
+- **Guide:** one short section per task, no numbered parts, a picture only where it saves an explanation. The settings of the feature are a table at the end.
+- **Commands** are bold with their full title, **dbFlux: Compile current File**; keys are written `++ctrl+alt+b++`. Settings, files and values are code.
+- **Pictures** show dbFlux with the `todo` project in the theme Dark Modern: a window of 820 x 540 without the side bar, larger only where the panel or the folder tree matters, captured at double resolution. They go into `docs/site/images/<page>/`.
+
 ## Before you open a pull request
 
 - Add a test at the cheapest level that can show the change is right.
