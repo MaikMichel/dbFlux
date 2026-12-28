@@ -44,8 +44,25 @@ gh workflow run level-c.yml --ref <branch> -f jobs=sqlnet-single,rest-oauth   # 
 npm run test:update-snapshots
 ```
 
+## Working on the docs site
+
+The pages of <https://maikmichel.github.io/dbFlux/> are in `docs/site`, the configuration is `zensical.toml`. You need Python 3.11 or newer:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -r docs/requirements.txt
+.venv/bin/zensical serve                    # http://localhost:8000, rebuilds on save
+```
+
+Before you push, run what the `docs` check runs on GitHub. It fails on broken links:
+
+```bash
+.venv/bin/zensical build --clean --strict
+node scripts/check-docs-links.js            # links from the README and src/ into the site, and the navigation
+```
+
 ## Before you open a pull request
 
 - Add a test at the cheapest level that can show the change is right.
 - Add an entry to the `[Unreleased]` section of `CHANGELOG.md` when users notice the change.
-- If users have to do something after the upgrade, describe it in `docs/migrating.md`.
+- If users have to do something after the upgrade, describe it in `docs/site/migrating.md`.

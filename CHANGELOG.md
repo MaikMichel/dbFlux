@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-**Upgrading from 5.x:** the breaking changes, and what to do about them, are in [Upgrading to 6.0.0](https://github.com/MaikMichel/dbFlux/blob/main/docs/migrating.md#upgrading-to-600).
+**Upgrading from 5.x:** the breaking changes, and what to do about them, are in [Upgrading to 6.0.0](https://maikmichel.github.io/dbFlux/migrating/#upgrading-to-600).
 
 - New: File icon theme "dbFlux Icons" with icons for all dbFlow project folders and for PL/SQL, SQL, JS, CSS and other common files
 - New: REST connection mode (CONN_MODE=REST) now supports almost all features of the SQLNET mode (requires rest_compile with `api_level` 4 on the server, see the breaking changes below):

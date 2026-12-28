@@ -3,6 +3,7 @@
 out/test/**
 test/**
 src/**
+.github/**
 .gitignore
 .yarnrc
 .npmrc
@@ -19,6 +20,10 @@ AGENTS.md
 GLOSSARY.md
 CONTRIBUTING.md
 docs/**
+zensical.toml
+site/**
+.cache/**
+.venv/**
 notes.md
 eslint.config.mjs
 images/**
