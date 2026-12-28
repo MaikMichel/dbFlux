@@ -1,0 +1,9 @@
+.todo-summary {
+  margin-bottom: 1rem;
+  font-weight: bold;
+}
+
+.todo-done {
+  color: #767676;
+  text-decoration: line-through;
+}

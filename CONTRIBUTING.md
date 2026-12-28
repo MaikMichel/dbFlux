@@ -51,6 +51,7 @@ The pages of <https://maikmichel.github.io/dbFlux/> are in `docs/site`, the conf
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r docs/requirements.txt
+python3 scripts/build-tutorial-zips.py      # the ZIPs of the tutorials, not in git
 .venv/bin/zensical serve                    # http://localhost:8000, rebuilds on save
 ```
 
@@ -60,6 +61,8 @@ Before you push, run what the `docs` check runs on GitHub. It fails on broken li
 .venv/bin/zensical build --clean --strict
 node scripts/check-docs-links.js            # links from the README and src/ into the site, and the navigation
 ```
+
+The ZIPs with the starting states of the tutorials come from [`samples/todo`](samples/todo/README.md).
 
 ### How a page is written
 
