@@ -14,7 +14,7 @@ initialize_session;
 basefl=$(basename -- "${DBFLOW_FILE}")
 basepath=$(pwd)
 extension="${basefl##*.}"
-MDATE=`date +%d.%m.%y_%H:%M:%S,%5N`
+MDATE=`date +%d.%m.%y_%H:%M:%S`
 
 printf "${CLR_LBLUE}Connection:${NC}  ${WHITE}${DBFLOW_DBUSER}@${DBFLOW_DBTNS}${NC}\n"
 printf "${CLR_LBLUE}Sourcefile:${NC}  ${WHITE}${DBFLOW_WSPACE}${NC} ${CLR_LBLUE}(Trigger only:${NC} ${WHITE}${DBFLOW_TRIGGER_ONLY}${NC}${BYELLOW})${NC}\n"

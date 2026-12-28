@@ -46,6 +46,10 @@ suite('Level B: Compile current File / SQLNET (deploy.sh, fake SQL client)', () 
 		assert.doesNotMatch(result.plain, /Error when executing/);
 	});
 
+	test('shows the time of the computer without parts only GNU date knows', async () => {
+		assert.match((await run('success')).plain, /^OS-Time: +\d\d\.\d\d\.\d\d_\d\d:\d\d:\d\d$/m);
+	});
+
 	test('passes the problem lines of a compile error through', async () => {
 		const result = await run('pls');
 
