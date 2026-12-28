@@ -6,7 +6,9 @@ docs_dir = "docs/site"
 nav = [
   { "Start" = "index.md" },
   { "Tutorials" = [
+    { "Overview" = "tutorials/index.md" },
     { "Your first project" = "tutorials/first-project.md" },
+    { "An APEX application" = "tutorials/apex.md" },
   ] },
   { "Guides" = [
     { "Compile files and schemas" = "guides/compile.md" },

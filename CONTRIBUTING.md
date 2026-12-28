@@ -78,7 +78,7 @@ The ZIPs with the starting states of the tutorials come from [`samples/todo`](sa
 
 A script does the steps of a page in a clean VS Code with dbFlux packaged from your working tree, against the real tutorial database, and takes the pictures. Run it before a release, when a pictured screen changes, and when you change the steps of a page. It does not run in CI.
 
-You need `sqlplus` and `ffmpeg` in the `PATH`, and a new tutorial database (`docker compose down` deletes the data of an existing one):
+You need `sqlplus`, `sql` (SQLcl), `ffmpeg`, `python3` and `unzip` in the `PATH`, Chrome for the pictures of the application, and a new tutorial database (`docker compose down` deletes the data of an existing one):
 
 ```bash
 (cd docs/site/tutorials && docker compose down && docker compose up -d --wait)

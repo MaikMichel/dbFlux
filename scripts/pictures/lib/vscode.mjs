@@ -89,6 +89,8 @@ export async function openFolder(vscode, folder, size = LARGE) {
 
   const code = {
     window, press, wait, quickInput,
+    /** the page inside the configuration panel */
+    panel: window.frameLocator('iframe.webview.ready').frameLocator('#active-frame'),
 
     async resize(newSize) {
       await app.evaluate(({ BrowserWindow }, [width, height]) => BrowserWindow.getAllWindows()[0].setContentSize(width, height), newSize);
