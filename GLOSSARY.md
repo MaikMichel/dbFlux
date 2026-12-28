@@ -16,6 +16,24 @@ _Avoid_: required version, supported version
 A dbFlux release that implements the client contract of one named dbFlow release, ships after that dbFlow release is tagged, and was smoke-tested against a rest_compile installed from that tag. dbFlux 6.0.0 is aligned with dbFlow 4.0.0.
 _Avoid_: joint release, synchronized versions
 
+## Projects
+
+**dbFlux project**:
+A project whose configuration dbFlux keeps in VS Code. It needs no dbFlow.
+_Avoid_: dbFlux mode, project type
+
+**dbFlow project**:
+A project configured by dbFlow's `build.env` and `apply.env`, which dbFlux reads and writes.
+_Avoid_: dbFlow mode, project type
+
+**Project mode**:
+How a project is split into schemas: SINGLE, MULTI or FLEX. Both dbFlux projects and dbFlow projects have one.
+_Avoid_: project type, schema mode
+
+**Connection mode**:
+How dbFlux reaches the database: SQLNET or REST.
+_Avoid_: REST project type, connection type
+
 ## Tasks
 
 **Run request**:
@@ -41,6 +59,10 @@ _Avoid_: walkthrough, demo
 **Guide**:
 A short how-to for one task, for a reader who already has a project and knows what they want to do.
 _Avoid_: tutorial, how-to page
+
+**Reference page**:
+A page to look something up: a complete list, or the rules dbFlux follows. It explains no task; guides link to it.
+_Avoid_: guide, manual
 
 ## Testing
 
