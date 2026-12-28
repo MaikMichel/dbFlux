@@ -26,6 +26,9 @@ on:
       - docs/requirements.txt
       - zensical.toml
       - scripts/check-docs-links.js
+      - scripts/build-tutorial-zips.py
+      - samples/**
+      - dist/templates/**
       - .github/workflows/docs.yml
   workflow_dispatch:
 
@@ -50,6 +53,9 @@ jobs:
 
       - name: Install Zensical
         run: pip install -r docs/requirements.txt
+
+      - name: Build the ZIPs of the tutorials
+        run: python3 scripts/build-tutorial-zips.py
 
       - name: Build
         run: zensical build --clean --strict

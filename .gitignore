@@ -13,6 +13,8 @@ user.dbFlux.config.json
 /site/
 /.cache/
 /.venv/
+# built by scripts/build-tutorial-zips.py
+/docs/site/tutorials/*.zip
 
 # level C harness output (test/c/run.sh)
 test/c/out/
