@@ -3,7 +3,7 @@ import * as path from "path";
 
 import { getAllFoldersButNotTheLastFolder, getLastFolderFromFolderPath } from "../helper/utilities";
 import { ExportTaskStore } from "../stores/ExportTaskStore";
-import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { configurationReady, AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { exportAPEXPluginRequest, exportAPEXRequest } from "../stores/TaskRunRequest";
@@ -192,7 +192,7 @@ export class ExportTaskPluginProvider extends AbstractBashTaskProvider implement
 export function registerExportAPEXCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.exportAPEX", async () => {
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
 
       if (!(await restServerReady(context, "Export APEX Application"))) {
         return;
@@ -222,7 +222,7 @@ export function registerExportAPEXCommand(projectInfos: IProjectInfos, context: 
 export function registerExportAPEXPluginCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.exportAPEX.plugin", async () => {
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
 
       if (!(await restServerReady(context, "Export APEX Plugin"))) {
         return;

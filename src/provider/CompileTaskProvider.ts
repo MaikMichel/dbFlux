@@ -4,7 +4,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { ConfigurationManager, focusProblemPanel } from "../helper/ConfigurationManager";
 import { getActiveFileUri, getApplicationIdFromPath, getPassword, getStaticReference, getWorkingFile, getWorkspaceRootPath, matchRuleShort, rtrim } from "../helper/utilities";
-import { AbstractBashTaskProvider, buildConnectionUser, getDBFolderPath, getDBSchemaFolders, getProjectInfos, IBashInfos, inferProjectMode, IProjectInfos } from "./AbstractBashTaskProvider";
+import { configurationReady, AbstractBashTaskProvider, buildConnectionUser, getDBFolderPath, getDBSchemaFolders, getProjectInfos, IBashInfos, inferProjectMode, IProjectInfos } from "./AbstractBashTaskProvider";
 import { CompileTaskStore, setAdminPassword, setAdminUserName, setAppPassword } from "../stores/CompileTaskStore";
 import { commands, ExtensionContext, QuickPickItem, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
 import { Terserer } from "../templaters/Terserer";
@@ -213,7 +213,7 @@ export class CompileTaskProvider extends AbstractBashTaskProvider implements Tas
 export function registerCompileSchemasCommand(projectInfos: IProjectInfos, context: ExtensionContext) {
   return commands.registerCommand("dbFlux.compileSchemas", async () => {
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
       if (await setAppPassword(projectInfos)) {
 
         let schemaSelected: boolean = false;
@@ -301,7 +301,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
     const compTaskStoreInstance = CompileTaskStore.getInstance();
     const dbLockService = ConfigurationManager.isDBLockEnabled();
 
-    if (projectInfos.isValid) {
+    if (configurationReady(projectInfos)) {
       LoggingService.logDebug(`Configuration is valid.`);
       // check what file has to build
       const fileName = await getWorkingFile(context);

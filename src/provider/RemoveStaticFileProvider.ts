@@ -1,7 +1,7 @@
 
 import * as path from "path";
 
-import { AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
+import { configurationReady, AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { restServerReady } from "../helper/RestApiUtils";
 import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, window, workspace } from "vscode";
 import { removeStaticFileRequest } from "../stores/TaskRunRequest";
@@ -134,7 +134,7 @@ export function registerRemoveCurrentStaticFileCommand(projectInfos: IProjectInf
     const insideStatic = matchRuleShort(relativeFileName, 'static/*/src/*');
 
     if (insideStatic) {
-      if (projectInfos.isValid) {
+      if (configurationReady(projectInfos)) {
         if (await setAppPassword(projectInfos)) {
 
           if (!(await restServerReady(context, "Remove Static File"))) {
