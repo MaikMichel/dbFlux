@@ -11,7 +11,7 @@ initialize_session;
 
 ######################################################
 
-MDATE=`date +%d.%m.%y_%H:%M:%S,%5N`
+MDATE=`date +%d.%m.%y_%H:%M:%S`
 
 printf "${CLR_LBLUE}Connection:${NC}    ${WHITE}${DBFLOW_DBUSER}/${DBFLOW_DBTNS}${NC}\n"
 printf "${CLR_LBLUE}AppID:${NC}         ${WHITE}${DBFLOW_EXP_APP_ID}${NC}\n"

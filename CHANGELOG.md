@@ -46,6 +46,7 @@
 - Fix: #96 A command that needs a complete configuration says what is missing instead of doing nothing, and the dbFlux config panel marks the schemas as required
 - Fix: #96 REST - a dbFlux project set up in the config panel is no longer treated as incomplete
 - Fix: #97 The Project Mode dropdown of the config panels is readable in a project without a saved mode
+- Fix: The `OS-Time` line in the terminal no longer ends in `,5N` on macOS
 - Fix: #15 dbLock locks only files of the project below `db/` and `static/`; the button in the dbLock view says so for any other file. Unlock current File is offered for every file, so a lock set by accident can be removed
 - Fix: #16 A new, empty file is filled with the snippet dbFlux ships for its object type also without a PL/SQL extension, and never the file that was open before
 - Fix: Wrap log commands no longer fail without an active editor
