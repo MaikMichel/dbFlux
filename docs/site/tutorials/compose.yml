@@ -1,0 +1,43 @@
+# The database for the dbFlux tutorials: Oracle Database Free with APEX, ORDS and utPLSQL.
+#
+#   docker compose up -d --wait    start, and wait until APEX answers
+#   docker compose stop            stop, your work stays
+#   docker compose down            delete the database, the next start is a fresh one
+#
+#   SQL*Net      localhost:1521/FREEPDB1                user sys, password dbFlow_Sys_23
+#   APEX         http://localhost:8080/ords/apex        your own workspace
+#   APEX admin   http://localhost:8080/ords/apex_admin  user ADMIN, password dbFlow_Apex_26
+#
+# The passwords are public. The ports are therefore only open on this computer (127.0.0.1): keep
+# it that way, and keep nothing in this database that you can't lose.
+
+name: dbflux-tutorials
+
+# both images must have the same tag
+services:
+  # the ORDS image looks for the database under this name
+  db:
+    image: ghcr.io/maikmichel/dbflow-test-db:db23.26.4.0-apex26.2-ords26.3.2-ut3.2.4-r3
+    ports:
+      - "127.0.0.1:1521:1521"
+    healthcheck:
+      test: ["CMD-SHELL", "\"$$ORACLE_BASE/$$CHECK_DB_FILE\" > /dev/null || exit 1"]
+      interval: 5s
+      timeout: 30s
+      start_period: 5m
+      retries: 3
+
+  ords:
+    image: ghcr.io/maikmichel/dbflow-test-ords:db23.26.4.0-apex26.2-ords26.3.2-ut3.2.4-r3
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    # the redirect to the sign-in page is the answer of APEX; following it needs cookies
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://localhost:8080/ords/apex || exit 1"]
+      interval: 10s
+      timeout: 30s
+      start_period: 5m
+      retries: 3
