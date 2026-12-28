@@ -72,6 +72,27 @@ The ZIPs with the starting states of the tutorials come from [`samples/todo`](sa
 - **Guide:** one short section per task, no numbered parts, a picture only where it saves an explanation. The settings of the feature are a table at the end.
 - **Commands** are bold with their full title, **dbFlux: Compile current File**; keys are written `++ctrl+alt+b++`. Settings, files and values are code.
 - **Pictures** show dbFlux with the `todo` project in the theme Dark Modern: a window of 820 x 540 without the side bar, larger only where the panel or the folder tree matters, captured at double resolution. They go into `docs/site/images/<page>/`.
+- **Movement** is a video (MP4) on the site, only where a picture can't show it. In the README it is a GIF.
+
+### Pictures
+
+A script does the steps of a page in a clean VS Code with dbFlux packaged from your working tree, against the real tutorial database, and takes the pictures. Run it before a release, when a pictured screen changes, and when you change the steps of a page. It does not run in CI.
+
+You need `sqlplus` and `ffmpeg` in the `PATH`, and a new tutorial database (`docker compose down` deletes the data of an existing one):
+
+```bash
+(cd docs/site/tutorials && docker compose down && docker compose up -d --wait)
+cd scripts/pictures
+npm install
+node run.mjs                        # all pages, or name them: node run.mjs first-project
+node run.mjs --vsix dbflux.vsix     # with a VSIX you already have
+```
+
+- A window opens and works on its own for about a minute per page. Leave the keyboard and the mouse alone; the script also uses the clipboard.
+- The pictures in the repo are replaced only when the whole page worked. After an error the script names the folder with the pictures up to that point.
+- Each page has a file in `scripts/pictures/pages/`, named like the page. It holds the texts the reader types, so change both together.
+- Look at the diff of the pictures before you commit: pictures with a time in the terminal always change.
+- Tried on macOS only.
 
 ## Before you open a pull request
 
