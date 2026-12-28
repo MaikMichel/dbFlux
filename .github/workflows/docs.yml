@@ -1,0 +1,84 @@
+# The docs site (zensical.toml, docs/site), https://maikmichel.github.io/dbFlux/. Decided in "How
+# is the docs site built and published?" (#83):
+#
+#   pull request into develop or main   build and link check
+#   push to develop                     the same, then deploy, when the push touches the docs
+#   workflow_dispatch                   the same, then deploy (works once this file is on main)
+#
+# UNTIL 6.0.0: the site is deployed from develop, with a "not released yet" banner
+# (docs/overrides/main.html). The release pull request removes the banner and replaces the push
+# trigger with every push to main (branches: [main], no paths).
+#
+# The job name `docs` is the check name: keep it stable, branch protection refers to it.
+name: docs
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+  push:
+    branches:
+      - develop
+    paths:
+      - docs/site/**
+      - docs/overrides/**
+      - docs/requirements.txt
+      - zensical.toml
+      - scripts/check-docs-links.js
+      - .github/workflows/docs.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  docs:
+    name: docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Zensical
+        run: pip install -r docs/requirements.txt
+
+      - name: Build
+        run: zensical build --clean --strict
+
+      - name: Check the links the build does not see
+        run: node scripts/check-docs-links.js
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    name: deploy
+    needs: docs
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # a running deploy is never cancelled
+    concurrency:
+      group: docs-deploy
+      cancel-in-progress: false
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

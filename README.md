@@ -51,7 +51,7 @@ Using this extension enables you to develop Oracle Database and APEX application
 
 
 
-> **Upgrading from 5.x?** Read [Upgrading to 6.0.0](docs/migrating.md#upgrading-to-600) first.
+> **Upgrading from 5.x?** Read [Upgrading to 6.0.0](https://maikmichel.github.io/dbFlux/migrating/#upgrading-to-600) first.
 
 ## Prerequisites
 

@@ -9,5 +9,10 @@ node_modules
 
 user.dbFlux.config.json
 
+# docs site (zensical build, CONTRIBUTING.md)
+/site/
+/.cache/
+/.venv/
+
 # level C harness output (test/c/run.sh)
 test/c/out/
