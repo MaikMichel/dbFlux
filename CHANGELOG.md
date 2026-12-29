@@ -74,6 +74,7 @@
 - Fix: Export Static Files, Plugin Files, DB Schema and DB Object fail and show the output of the SQL client when it is no readable export, instead of reporting "export done"
 - Fix: Execute utPLSQL tests / test with current Package: the report did not open with the output format `ANSI Console` (the default), because the installed extension came without the module that creates it
 - Chg: Execute utPLSQL tests / test with current Package: a failed or errored test now fails the task, and so does a run that ends with an Oracle error instead of a result. The report still opens. Code coverage is unchanged
+- Chg: #117 The dbFlux configuration panel suggests SingleSchema, with the folder name as App Schema, for a project that is not configured yet and has one schema folder below `db/`; before, it suggested FlexSchema
 - Chg: Initialize Project structure opens the configuration panel instead of asking step by step
 - Fix: The scripts that create the database users contain the password as entered (`&`, `<` and quotes were changed) and no longer print it
 - Fix: Add Schema grants the proxy connection to the configured `DB_APP_USER` instead of `<project>_depl`

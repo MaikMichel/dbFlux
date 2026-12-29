@@ -27,8 +27,7 @@ If the database of another tutorial is still running, use it. Otherwise:
 1. Download [todo-testing.zip](todo-testing.zip) and unzip it into a new place, not over the folder of another tutorial.
 2. Open the folder `todo` from the ZIP in VS Code (**File > Open Folder**).
 3. Open the Command Palette (++ctrl+shift+p++, on macOS ++cmd+shift+p++) and run **dbFlux: Initialize Project structure (dbFlux)**.
-4. Set **Project Mode** to `SingleSchema` first. dbFlux suggests `FlexSchema`, because the folder already has a schema folder it doesn't know yet.
-5. Fill in the other fields:
+4. Fill in the fields:
 
     ![The dbFlux configuration panel with the values of the todo project](../images/first-project/panel.png)
 
@@ -44,7 +43,7 @@ If the database of another tutorial is still running, use it. Otherwise:
     | APEX Workspace | `todo` |
     | App Schema | `todo` |
 
-6. Click **Save Configuration**, then **Reload Window** in the message.
+5. Click **Save Configuration**, then **Reload Window** in the message.
 
 !!! success "You should see"
 
