@@ -754,7 +754,7 @@
 					"dbFlux.mapping.dbFolder": {
 						"type": "string",
 						"default": "db",
-						"markdownDescription": "Enter the name of the database folder here. The schemas and the database objects are expected in this directory (default = 'db'). This property will be ignored in dbFlow Projects!\n> You have to reload the workspace to have an Effect!",
+						"markdownDescription": "Enter the name of the database folder here. The schemas and the database objects are expected in this directory (default = 'db'). Keep `db` in dbFlow projects: dbFlow expects this name.\n> You have to reload the workspace to have an Effect!",
 						"scope": "window"
 					},
 					"dbFlux.cliToUseForCompilation": {

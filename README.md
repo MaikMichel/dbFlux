@@ -641,51 +641,85 @@ When gathering additional infos about running dbFlux, you alway have the option 
 
 ## List of all commands
 
-| command                                     | Title                                                             |
-| -----------------------------               | ------------------------------------------                        |
-| dbFlux.splitToFiles                         | Split File                                                        |
-| dbFlux.joinFiles                            | Join Files                                                        |
-| dbFlux.reverseBuildFromFiles                | Scan for dependent files                                          |
-| &nbsp;                                      |                                                                   |
-| dbFlux.createObjectWizard                   | Create Object                                                     |
-| dbFlux.createTableDDL                       | Create TableDDL File                                              |
-| dbFlux.createObjectTypeSnippet              | Create ObjectType Snippet                                         |
-| &nbsp;                                      |                                                                   |
-| dbFlux.compileFile                          | Compile current File                                              |
-| dbFlux.compileSchemas                       | Compile selected Schemas                                          |
-| dbFlux.executeTests                         | Execute utPLSQL tests                                             |
-| dbFlux.executeTestPackage                   | Execute utPLSQL test with current Package                         |
-| &nbsp;                                      |                                                                   |
-| dbFlux.exportSchema                         | Export a Schema from DB into Folder                               |
-| dbFlux.exportObject                         | Export current Object into current File                           |
-| dbFlux.exportAPEX                           | Export APEX Application                                           |
-| dbFlux.exportREST                           | Export REST Module                                                |
-| &nbsp;                                      |                                                                   |
-| dbFlux.addREST                              | Add REST Module                                                   |
-| dbFlux.addAPP                               | Add APEX Application                                              |
-| dbFlux.addWorkspace                         | Add Workspace                                                     |
-| dbFlux.addSchema                            | Add Schema                                                        |
-| dbFlux.addStaticFolder                      | Add APEX static folder                                            |
-| dbFlux.addReportFolder                      | Add REPORT type                                                   |
-| &nbsp;                                      |                                                                   |
-| dbFlux.openSpecOrBody                       | Open corresponding Spec or Body                                   |
-| dbFlux.copySelectionWithFilenameToClipBoard | Write package name.selection or tablename.columnname to ClipBoard |
-| dbFlux.gotoToFolder                         | Goto folder                                                       |
-| dbFlux.wrapLogSelection                     | Wrap Selection with Logging Method                                |
-| dbFlux.wrapLogSelection.down                | Wrap Selection with Logging Method                                |
-| dbFlux.wrapLogSelection.up                  | Wrap Selection with Logging Method                                |
-| &nbsp;                                      |                                                                   |
-| dbFlux.enableFlexMode                       | Enable FlexMode                                                   |
-| dbFlux.removeConfiguration                  | Remove dbFlux configuration from workspace                        |
-| dbFlux.initializeProject                    | Initialize Project structure (dbFlux)                             |
-| dbFlux.initialize.dbFlow.Project            | Initialize Project structure (dbFlow)                             |
-| dbFlux.configureProject                     | Configure Project structure (dbFlux)                              |
-| dbFlux.configure.dbFlow.Project             | Configure Project structure (dbFlow)                              |
-| dbFlux.showRESTCompileGuide                 | Show REST Compile Installation Guide                              |
-| dbFlux.resetPassword                        | Reset password                                                    |
-| &nbsp;                                      |                                                                   |
-| dbFlux.addFeatureSet                        | Add FeatureSet as SubModule                                       |
-| dbFlux.syncFeatureSet                       | Sync FeatureSet from SubModule                                    |
+The [command reference](https://maikmichel.github.io/dbFlux/reference/commands/) also has the ID of each command and tells where it is available.
+
+**Project setup**
+
+| Command | Key |
+|---|---|
+| Initialize Project structure (dbFlux) | |
+| Configure Project structure (dbFlux) | |
+| Initialize Project structure (dbFlow) | |
+| Configure Project structure (dbFlow) | |
+| Show REST Compile Installation Guide | |
+| Set Schema Password | |
+| Reset password | |
+| Enable FlexMode | |
+| Add Schema | |
+| Add Workspace | |
+| Convert Project to dbFlow - Project | |
+| Remove dbFlux configuration from workspace | |
+| Reload dbFlux | |
+
+**Database code**
+
+| Command | Key |
+|---|---|
+| Compile current File | `ctrl+alt+b` |
+| Compile selected Schemas | `shift+alt+b` |
+| Run SQL+ | |
+| Run SQLcl | |
+| Run trigger for current File | |
+| Add Custom Trigger Run | |
+| Add .hook file | |
+| Create Object | `ctrl+alt+c` |
+| Create ObjectType Snippet | |
+| Split File | `ctrl+alt+s` |
+| Join Files | `ctrl+alt+j` |
+| Scan for dependent files | |
+| Create TableDDL File | `ctrl+alt+d` |
+| Export DB Schema into Folder | |
+| Export DB Object (current) | |
+| Execute utPLSQL tests | |
+| Execute utPLSQL test with current Package | `ctrl+alt+t` |
+| Execute utPLSQL code coverage for current Package | `ctrl+alt+shift+t` |
+| Open corresponding Spec or Body | `ctrl+alt+o` |
+| Write package name.selection to ClipBoard | `ctrl+alt+a` |
+| Goto folder | `ctrl+alt+g` |
+| Wrap Selection with Logging Method | `ctrl+alt+w ctrl+alt+w` |
+| Wrap Selection with Logging Method | `ctrl+alt+w ctrl+alt+down` |
+| Wrap Selection with Logging Method | `ctrl+alt+w ctrl+alt+up` |
+| Add Table to Column-Viewer | |
+| Add Table to Column-Viewer | `ctrl+shift+t` |
+| Add Column-Snippet | |
+
+**APEX and ORDS**
+
+| Command | Key |
+|---|---|
+| Add APEX Application | |
+| Export APEX Application | `ctrl+alt+e` |
+| Add APEX static folder | |
+| Export Static Application Files | |
+| Export Static Application File (current) | |
+| Remove Static Application File (current) | |
+| Add APEX Plugin | |
+| Export APEX Plugin | |
+| Export Plugin Files | |
+| Export Plugin File (current) | |
+| Add REST Module | |
+| Export REST Module | `ctrl+alt+r` |
+| Add REPORT type | |
+
+**Team and tools**
+
+| Command | Key |
+|---|---|
+| Lock current File | |
+| Unlock current File | |
+| Refresh locked state of files | |
+| Add FeatureSet as SubModule | |
+| Sync FeatureSet from SubModule | |
 
 
 # Contributing
