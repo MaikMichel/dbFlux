@@ -10,7 +10,7 @@ import { CommandDriver } from '../../helpers/commandDriver';
 import { dbFlowEnvFiles, fixtureProjects, ProjectMode, projectModes } from '../../helpers/fixtureProjects';
 import { extensionRoot } from '../../helpers/paths';
 import { stubQuickInputs } from '../../helpers/quickInputs';
-import { clearTestWorkspace, closeAllEditors, fakeContext, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
+import { clearTestWorkspace, closeAllEditors, fakeContext, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
 
 // Level A: the wizards Create Object, Create TableDDL File and Create ObjectType Snippet write local files.
 // Create TableDDL File puts the git diff of the table file into the new file when the workspace is a git repo.
@@ -88,6 +88,29 @@ suite('Object wizards', function () {
 			await createObjectWizard();
 
 			assert.deepStrictEqual(fs.readdirSync(path.join(testWorkspaceRoot(), 'db/demo/views')), ['emp_v.sql']);
+		});
+
+		test('the name of an existing package leaves its files alone and opens the spec', async () => {
+			const folder = 'db/demo/sources/packages';
+			writeProjectFiles(testWorkspaceRoot(), { ...dbFlowEnvFiles('SINGLE'), [`${folder}/emp_api.pks`]: 'spec', [`${folder}/emp_api.pkb`]: 'body' });
+			answer([folder], ['emp_api']);
+			await createObjectWizard();
+
+			assert.strictEqual(read(`${folder}/emp_api.pks`), 'spec');
+			assert.strictEqual(read(`${folder}/emp_api.pkb`), 'body');
+			assert.deepStrictEqual(driver.run.warnings, ['dbFlux: emp_api.pks and emp_api.pkb already exist and were not changed']);
+			await waitUntil(() => vscode.window.activeTextEditor?.document.fileName.endsWith('emp_api.pks') ?? false, () => 'the spec is not open');
+		});
+
+		test('a package that has only a spec gets the missing body', async () => {
+			const folder = 'db/demo/sources/packages';
+			writeProjectFiles(testWorkspaceRoot(), { ...dbFlowEnvFiles('SINGLE'), [`${folder}/emp_api.pks`]: 'spec' });
+			answer([folder], ['emp_api']);
+			await createObjectWizard();
+
+			assert.strictEqual(read(`${folder}/emp_api.pks`), 'spec');
+			assert.strictEqual(read(`${folder}/emp_api.pkb`), '');
+			assert.deepStrictEqual(driver.run.warnings, ['dbFlux: emp_api.pks already exists and was not changed']);
 		});
 
 		test('FLEX: a static folder of an application is offered and gets a .js file', async () => {

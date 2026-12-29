@@ -161,6 +161,15 @@ suite('Scaffolding commands', function () {
 		assert.ok(!exists('.hooks/pre/init.SQL.sql'));
 	});
 
+	test('Add .hook file leaves an existing file alone', async () => {
+		writeProject('SINGLE', { '.hooks/pre/init.sql': 'mine' });
+		await runCommand(() => registerAddHookFileCommand(), { inputBox: ['init'], quickPick: items => items.find(item => item.label === '.hooks/pre') });
+
+		await waitUntil(() => driver!.run.warnings.length > 0 || read('.hooks/pre/init.sql') !== 'mine', () => 'nothing happened');
+		assert.strictEqual(read('.hooks/pre/init.sql'), 'mine');
+		assert.deepStrictEqual(driver!.run.warnings, ['dbFlux: init.sql already exists and was not changed']);
+	});
+
 	suite('Add Workspace and Add Schema (FLEX only)', () => {
 		for (const mode of ['SINGLE', 'MULTI'] as ProjectMode[]) {
 			test(`${mode}: Add Workspace and Add Schema refuse and write nothing`, async () => {

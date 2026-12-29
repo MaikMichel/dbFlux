@@ -7,7 +7,7 @@ import * as path from "path";
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { stripNumericPrefix } from "../helper/SchemaFolder";
 import { LoggingService } from '../helper/LoggingService';
-import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress, stripSuffix } from '../helper/utilities';
+import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress, stripSuffix, warnUnchangedFiles, writeNewFile } from '../helper/utilities';
 import { ExportTaskStore } from '../stores/ExportTaskStore';
 import { getAvailableObjectTypes } from '../wizards/CreateObjectWizard';
 import { dbFolderDef, restFolderDef, rewriteInstall, writeCreateWorkspaceAdminScript, writeCreateWorkspaceScript, writeUserCreationScript } from '../wizards/InitializeProjectWizard';
@@ -1143,7 +1143,9 @@ function addHookFileToPath(folder: string, filename: string) {
   if (!existsSync(dirName)) {
     mkdirSync(dirName, { recursive: true });
   }
-  writeFileSync(fullFile, template);
+  if (!writeNewFile(fullFile, template)) {
+    warnUnchangedFiles([fullFile]);
+  }
 
   if (existsSync(fullFile)) {
     workspace.openTextDocument(Uri.file(fullFile)).then(doc => {

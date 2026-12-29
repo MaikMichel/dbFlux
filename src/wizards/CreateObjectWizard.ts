@@ -5,7 +5,7 @@
  *--------------------------------------------------------------------------------------------*/
 
 import { QuickPickItem, window, Uri, workspace, commands, Position, SnippetString, TextDocument, TextEditor } from 'vscode';
-import { matchRuleShort, showInformationProgress, stripSuffix, toFlatPropertyMap } from '../helper/utilities';
+import { matchRuleShort, showInformationProgress, stripSuffix, toFlatPropertyMap, warnUnchangedFiles, writeNewFile } from '../helper/utilities';
 import * as path from "path";
 import { existsSync, mkdirSync, PathLike, readdirSync, writeFileSync } from 'fs';
 import { MultiStepInput } from './InputFlowAction';
@@ -96,7 +96,7 @@ export async function createObjectWizard() {
       ["css", "css"]
   ]);
 
-    let extension = "." + (myExt.has(dirname)?myExt.get(dirname):"sql");
+    const extension = "." + (myExt.has(dirname)?myExt.get(dirname):"sql");
     const baseF = stripSuffix(path.basename(fileF), fileE);
 
     // create directory if not exists
@@ -105,28 +105,26 @@ export async function createObjectWizard() {
       mkdirSync(targetDir, {recursive:true});
     }
 
-    // eine auf jeden Fall
-    const file1 = path.join(workspace.workspaceFolders[0].uri.fsPath, state.objectType.label, baseF + extension);
-    writeFileSync(file1, "");
+    // packages and types also get a body
+    const bodies = new Map<string, string>([[".pks", ".pkb"], [".tps", ".tpb"]]);
+    const bodyExtension = bodies.get(extension);
+    const files = [extension, ...(bodyExtension ? [bodyExtension] : [])].map(ext => path.join(targetDir, baseF + ext));
 
-    workspace.openTextDocument(Uri.file(file1)).then(doc => {
+    // an existing file is never overwritten, it holds the code of the object
+    const created = files.filter(file => writeNewFile(file, ""));
+    const unchanged = files.filter(file => !created.includes(file));
+
+    workspace.openTextDocument(Uri.file(files[0])).then(doc => {
       window.showTextDocument(doc, {preview: false});
     });
 
-    let file2:string|undefined;
-    if (extension === ".pks") {
-      file2 = path.join(workspace.workspaceFolders[0].uri.fsPath , state.objectType.label, baseF + ".pkb");
-      writeFileSync(file2, "");
-
-      extension = "(pks/pkb)";
-    } else  if (extension === ".tps") {
-      file2 = path.join(workspace.workspaceFolders[0].uri.fsPath , state.objectType.label, baseF + ".tpb");
-      writeFileSync(file2, "");
-
-      extension = "(tps/tpb)";
+    if (unchanged.length > 0) {
+      warnUnchangedFiles(unchanged);
     }
-
-    showInformationProgress(`File for object '${baseF}${extension}' successfully created`);
+    if (created.length > 0) {
+      const extensions = created.map(file => path.extname(file).substring(1));
+      showInformationProgress(`File for object '${baseF}${extensions.length > 1 ? `(${extensions.join('/')})` : `.${extensions[0]}`}' successfully created`);
+    }
 
 
   }

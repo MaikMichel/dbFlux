@@ -14,9 +14,7 @@ Press ++ctrl+alt+c++ or run **dbFlux: Create Object**. Choose the folder, then e
 
 The new files open filled with a snippet for their object type. Folders that don't exist yet are in the list too, and are created when you choose them.
 
-!!! warning "Use a new name"
-
-    If you enter the name of an object that already exists, dbFlux empties its files without asking.
+If the object already exists, dbFlux opens its file and changes nothing. A missing specification or body is created.
 
 ## Change what new files contain
 
