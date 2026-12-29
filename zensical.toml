@@ -29,6 +29,12 @@ nav = [
       { "Export and install REST modules" = "guides/rest-modules.md" },
       { "Upload report templates" = "guides/reports.md" },
     ] },
+    { "Team and tools" = [
+      { "Lock files" = "guides/lock-files.md" },
+      { "Share code with feature sets" = "guides/feature-sets.md" },
+      { "Use the dbFlux icons" = "guides/icons.md" },
+      { "Solve problems" = "guides/troubleshooting.md" },
+    ] },
   ] },
   { "Migrating" = "migrating.md" },
 ]
