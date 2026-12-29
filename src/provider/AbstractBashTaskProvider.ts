@@ -129,9 +129,9 @@ export abstract class AbstractBashTaskProvider {
 
 
 
-  getConnection(projectInfos: IProjectInfos, currentPath: string, useDefaultPW: boolean ): string {
+  getConnection(projectInfos: IProjectInfos, currentPath: string): string {
     const connUser = this.buildConnectionUser(projectInfos, currentPath);
-    const connPass = getPassword(projectInfos, connUser, useDefaultPW, this.context);
+    const connPass = getPassword(projectInfos, connUser, false, this.context);
     refuseDoubleQuotePassword(connPass, connUser);
     return connUser + `/"${connPass}"@${projectInfos.dbTns}`;
   }

@@ -176,7 +176,7 @@ export class CompileTaskProvider extends AbstractBashTaskProvider implements Tas
     ConfigurationManager.getCustomTriggerRuns().forEach((runner)=>{
       if (compInfos.activeFile.match(runner.triggeringExpression)) {
         const obj = {
-          "connection": this.getConnection(compInfos.projectInfos, runner.runFile, true),
+          "connection": this.getConnection(compInfos.projectInfos, runner.runFile),
           "file": '@' + runner.runFile + ((runner.runFileParameters) ? " " + runner.runFileParameters.map((item)=>`"${item}"`) .join(" ") : "")
         };
         myList.push(obj);
@@ -194,7 +194,7 @@ export class CompileTaskProvider extends AbstractBashTaskProvider implements Tas
     ConfigurationManager.getCustomTriggerCalls().forEach((runner)=>{
       if (compInfos.activeFile.match(runner.triggeringExpression)) {
         const obj = {
-          "connection": this.getConnection(compInfos.projectInfos, runner.runMethodTargetFile, true),
+          "connection": this.getConnection(compInfos.projectInfos, runner.runMethodTargetFile),
           "method": runner.runMethod,
           "tfile": runner.runMethodTargetFile
         };

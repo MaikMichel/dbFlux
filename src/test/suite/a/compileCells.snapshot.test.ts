@@ -409,6 +409,20 @@ suite('Level A: Run trigger for current File / SQLNET', function () {
 			{ cell: 'Run trigger for current File / SQLNET', description: 'dbFlow project, SINGLE, one custom trigger run and one custom trigger call', file: packageSpecPath });
 	});
 
+	test('the runs and calls use the app password entered in this session when none is stored', async () => {
+		const root = testWorkspaceRoot();
+		const files = dbFlowSqlnetSingle();
+		writeProjectFiles(root, { ...files, 'apply.env': files['apply.env'].replace(/^DB_APP_PWD=.*$/m, 'DB_APP_PWD=') });
+		await openInEditor(root, packageSpecPath);
+		CompileTaskStore.getInstance().appPwd = 'typed';
+		const { task, run } = await compileFileCommandTask(fakeContext(), 'dbFlux.runTriggerForCurrentFile');
+		assert.deepStrictEqual(run.errors, []);
+
+		const env = (task.execution as vscode.ShellExecution).options?.env ?? {};
+		assert.strictEqual(env.DBFLOW_CONN_RUNS, `demo/"typed"@${levelAValues.tns}`);
+		assert.strictEqual(env.DBFLOW_CONN_CALLS, `demo/"typed"@${levelAValues.tns}`);
+	});
+
 	const modeCases = [
 		{ mode: 'MULTI', files: dbFlowSqlnetMulti, file: multiPackagePath, snapshot: 'runTrigger.SQLNET.multi' },
 		{ mode: 'FLEX', files: dbFlowSqlnetFlex, file: flexPackagePath, snapshot: 'runTrigger.SQLNET.flex' },
