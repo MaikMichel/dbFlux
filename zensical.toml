@@ -12,7 +12,16 @@ nav = [
     { "Tests and code coverage" = "tutorials/testing.md" },
   ] },
   { "Guides" = [
-    { "Compile files and schemas" = "guides/compile.md" },
+    { "Database code" = [
+      { "Compile files and schemas" = "guides/compile.md" },
+      { "Run more files after a compile" = "guides/triggers-and-hooks.md" },
+      { "Create database objects" = "guides/create-objects.md" },
+      { "Work with table files" = "guides/tables.md" },
+      { "Export a schema" = "guides/export-schema.md" },
+      { "Run tests" = "guides/tests.md" },
+      { "Move and write faster" = "guides/editor-helpers.md" },
+      { "See the columns of a table" = "guides/column-viewer.md" },
+    ] },
   ] },
   { "Migrating" = "migrating.md" },
 ]
