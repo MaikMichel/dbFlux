@@ -5,6 +5,7 @@ site_url = "https://maikmichel.github.io/dbFlux/"
 docs_dir = "docs/site"
 nav = [
   { "Start" = "index.md" },
+  { "Install" = "install.md" },
   { "Tutorials" = [
     { "Overview" = "tutorials/index.md" },
     { "Your first project" = "tutorials/first-project.md" },
@@ -35,6 +36,10 @@ nav = [
       { "Use the dbFlux icons" = "guides/icons.md" },
       { "Solve problems" = "guides/troubleshooting.md" },
     ] },
+  ] },
+  { "Reference" = [
+    { "Projects" = "reference/projects.md" },
+    { "Folders" = "reference/folders.md" },
   ] },
   { "Migrating" = "migrating.md" },
 ]

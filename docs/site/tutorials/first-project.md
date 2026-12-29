@@ -7,7 +7,7 @@ You create a small todo project, compile a table and a package into an Oracle da
 - VS Code with the extensions **dbFlux** and [PL/SQL](https://marketplace.visualstudio.com/items?itemName=xyz.plsql-language)
 - `sqlplus` on your `PATH`
 - Docker with 6 GB of memory and about 25 GB of free disk space
-- On Windows: Git Bash
+- On Windows: [Git Bash](../install.md#on-windows)
 
 ## 1. Start the database
 

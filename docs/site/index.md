@@ -8,5 +8,6 @@ This site is being written for dbFlux 6.0.0. Until the tutorials and guides are 
 
 - **New to dbFlux?** Start with the tutorial [Your first project](tutorials/first-project.md), or see [all tutorials](tutorials/index.md).
 - **Upgrading from 5.x?** Read [Upgrading to 6.0.0](migrating.md#upgrading-to-600).
-- **Install:** search for "dbFlux" in the Extensions view of VS Code.
+- **Install:** see [Install dbFlux](install.md) for the programs you need.
+- **Looking something up?** See [Projects](reference/projects.md) and [Folders](reference/folders.md).
 - **Questions and bugs:** [GitHub issues](https://github.com/MaikMichel/dbFlux/issues)
