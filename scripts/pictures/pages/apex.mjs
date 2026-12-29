@@ -1,10 +1,7 @@
 // docs/site/tutorials/apex.md, step by step. The texts are those of the page: change both.
-import fs from 'node:fs';
-import path from 'node:path';
-
 import { openBrowser } from '../lib/browser.mjs';
 import { APP_PASSWORD, requireNewDatabase } from '../lib/database.mjs';
-import { compile, fillPanel, installProject, reloadWindow, terminalLine, unpackState } from '../lib/steps.mjs';
+import { compile, createEditor, fillPanel, installProject, reloadWindow, terminalLine, unpackState } from '../lib/steps.mjs';
 import { LARGE, openFolder, SMALL } from '../lib/vscode.mjs';
 
 const APP_URL = 'http://localhost:8080/ords/f?p=100:1';
@@ -17,18 +14,7 @@ export default async function takePictures({ vscode, output, temp }) {
   const { window, wait } = code;
   let app;
 
-  const replaceInFile = async (oldText, newText) => {
-    const file = path.join(folder, code.current);
-    const text = fs.readFileSync(file, 'utf8');
-    if (text.split(oldText).length !== 2) {
-      throw new Error(`${code.current}: "${oldText}" is not there exactly once`);
-    }
-    await code.replaceText(text.replace(oldText, newText));
-  };
-  const open = async file => {
-    code.current = file;
-    await code.openFile(file);
-  };
+  const { open, replace } = createEditor(code, folder);
 
   try {
     // 2. Create the project
@@ -61,7 +47,7 @@ export default async function takePictures({ vscode, output, temp }) {
 
     // 5. Change the file
     await open('static/f100/src/js/todo.js');
-    await replaceInFile("' tasks open'", "' tasks to do'");
+    await replace("' tasks open'", "' tasks to do'");
     await compile(code);
     // the terminal still shows the first upload, so the application has to tell
     for (let tries = 1; !(await app.window.locator('.todo-summary').innerText()).includes('tasks to do'); tries++) {
@@ -92,7 +78,7 @@ export default async function takePictures({ vscode, output, temp }) {
     await code.resize(SMALL);
     await code.showSideBar(false);
     await code.tidy();
-    await replaceInFile("p_plug_name=>'Tasks'", "p_plug_name=>'My tasks'");
+    await replace("p_plug_name=>'Tasks'", "p_plug_name=>'My tasks'");
     await code.press('Mod+KeyS');
     await open('apex/f100/install.sql');
     await compile(code);

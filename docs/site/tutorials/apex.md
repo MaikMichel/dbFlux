@@ -132,6 +132,7 @@ An application whose pages, JavaScript and CSS are files in your project. You ca
 
 **Next**
 
+- Tutorial: [Tests and code coverage](testing.md)
 - [All tutorials](index.md)
 - Guide: [Compile files and schemas](../guides/compile.md)
 

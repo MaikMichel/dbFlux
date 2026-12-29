@@ -6,6 +6,7 @@ Each tutorial is a lesson from start to finish with the same small todo applicat
 |---|---|---|
 | [Your first project](first-project.md) | create a project, compile a table and a package, fix a compile error | |
 | [An APEX application](apex.md) | upload JavaScript and CSS, export and install an application | SQLcl |
+| [Tests and code coverage](testing.md) | run utPLSQL tests, write a test, find the lines without one | |
 
 All tutorials need:
 
