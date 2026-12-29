@@ -22,6 +22,13 @@ nav = [
       { "Move and write faster" = "guides/editor-helpers.md" },
       { "See the columns of a table" = "guides/column-viewer.md" },
     ] },
+    { "APEX and ORDS" = [
+      { "Work with APEX applications" = "guides/apex-applications.md" },
+      { "Edit static application files" = "guides/static-files.md" },
+      { "Develop an APEX plugin" = "guides/plugins.md" },
+      { "Export and install REST modules" = "guides/rest-modules.md" },
+      { "Upload report templates" = "guides/reports.md" },
+    ] },
   ] },
   { "Migrating" = "migrating.md" },
 ]
