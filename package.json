@@ -1016,7 +1016,6 @@
 		"eslint": "^10.4.1",
 		"glob": "^13.0.6",
 		"mocha": "^11.7.6",
-		"term-to-html": "^1.2.0",
 		"typescript": "^6.0.3",
 		"typescript-eslint": "^8.70.0"
 	},
@@ -1035,6 +1034,7 @@
 		"junit2json": "^3.2.1",
 		"node-fetch": "^2.6.7",
 		"socks-proxy-agent": "^8.0.5",
+		"term-to-html": "^1.2.0",
 		"terser": "^5.48.0",
 		"uglifycss": "0.0.29",
 		"which": "^2.0.2",
