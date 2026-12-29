@@ -26,6 +26,7 @@ on:
       - docs/requirements.txt
       - zensical.toml
       - scripts/check-docs-links.js
+      - scripts/check-docs-reference.js
       - scripts/build-tutorial-zips.py
       - samples/**
       - dist/templates/**
@@ -62,6 +63,9 @@ jobs:
 
       - name: Check the links the build does not see
         run: node scripts/check-docs-links.js
+
+      - name: Compare the lists of commands and settings with package.json
+        run: node scripts/check-docs-reference.js
 
       - name: Upload the site
         if: github.event_name != 'pull_request'

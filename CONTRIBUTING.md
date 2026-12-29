@@ -60,6 +60,7 @@ Before you push, run what the `docs` check runs on GitHub. It fails on broken li
 ```bash
 .venv/bin/zensical build --clean --strict
 node scripts/check-docs-links.js            # links from the README and src/ into the site, and the navigation
+node scripts/check-docs-reference.js        # commands, keys and settings in the reference and the README against package.json
 ```
 
 The ZIPs with the starting states of the tutorials come from [`samples/todo`](samples/todo/README.md).

@@ -40,6 +40,8 @@ nav = [
   { "Reference" = [
     { "Projects" = "reference/projects.md" },
     { "Folders" = "reference/folders.md" },
+    { "Commands" = "reference/commands.md" },
+    { "Settings" = "reference/settings.md" },
   ] },
   { "Migrating" = "migrating.md" },
 ]
