@@ -270,7 +270,7 @@
   </div>
 
   <div class="actions">
-    {{#if isExistingDBFlowProject}}
+    {{#if buildEnvExists}}
     <button onclick="save('save')">Save</button>
     {{else}}
     <button class="secondary" id="btn-save-init" onclick="save('saveAndInitialize')">Save & Initialize</button>
