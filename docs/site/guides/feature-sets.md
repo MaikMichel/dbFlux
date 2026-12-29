@@ -7,7 +7,7 @@ A feature set is a Git repository with files for several projects, for example a
 Your project has to be a Git repository.
 
 1. Run **dbFlux: Add FeatureSet as SubModule** and enter the URL of the repository, for example `https://github.com/example/quality-checks.git`.
-2. If the feature set asks for a schema, choose one. Don't cancel here: dbFlux would copy the files into `db/undefined`.
+2. If the feature set asks for a schema, choose one. If you cancel, dbFlux copies nothing; **dbFlux: Sync FeatureSet from SubModule** asks again.
 3. Commit the new files:
 
 | Path | Content |

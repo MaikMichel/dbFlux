@@ -128,7 +128,8 @@ const informWhenNewVersionExists = () => {
   }
 };
 
-const executeInstructions = async (catalog: Catalog, featureName: string) => {
+// returns false when the user chose no schema: then nothing is copied
+const executeInstructions = async (catalog: Catalog, featureName: string): Promise<boolean> => {
 
   const fIndex = catalog.features.findIndex((fSet) => fSet.feature === featureName);
   const featureSet = catalog.features[fIndex];
@@ -141,9 +142,14 @@ const executeInstructions = async (catalog: Catalog, featureName: string) => {
         const item: QuickPickItem | undefined = await window.showQuickPick(getDBSchemaFolders(), {
           canPickMany: false, placeHolder: replacer.title
         });
-        replacer.assigned = item?.label!;
+        if (!item) {
+          LoggingService.logInfo(`No schema chosen for ${replacer.marker}, nothing copied`);
+          window.showWarningMessage('dbFlux: No schema chosen, no files were copied. Run "Sync FeatureSet from SubModule" to copy them.');
+          return false;
+        }
+        replacer.assigned = item.label;
 
-        replaceWith.push({ key: replacer.marker, value: item?.label! });
+        replaceWith.push({ key: replacer.marker, value: item.label });
       } else {
         replaceWith.push({ key: replacer.marker, value: replacer.assigned });
       }
@@ -171,6 +177,7 @@ const executeInstructions = async (catalog: Catalog, featureName: string) => {
   featureSet.state = "APPLIED";
   LoggingService.logInfo("Writing Catalog");
   writeFileSync(featureCatalogFile, JSON.stringify(catalog, null, 2));
+  return true;
 };
 
 
@@ -271,7 +278,9 @@ export function registerAddFeatureSet(command: string, _context: ExtensionContex
         await writeCatalog(featureSet, targetFolder, gitURL, existingIndex, catalog);
 
         LoggingService.logInfo("Executing instructions", null, progress);
-        await executeInstructions(catalog!, featureSet.feature);
+        if (!await executeInstructions(catalog!, featureSet.feature)) {
+          return;
+        }
 
         LoggingService.logInfo("Done", null, progress);
         await showFinishMessage(featureSet);
@@ -342,7 +351,9 @@ export function registerSyncFeatureSet(command: string, context: ExtensionContex
         await updateCatalog(featureSet, catalog, existingIndex);
 
         LoggingService.logInfo("Executing instructions", null, progress);
-        await executeInstructions(catalog!, featureSet.feature);
+        if (!await executeInstructions(catalog!, featureSet.feature)) {
+          return;
+        }
 
         LoggingService.logInfo("Done", null, progress);
         await showFinishMessage(featureSet);

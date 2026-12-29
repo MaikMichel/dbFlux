@@ -49,6 +49,7 @@ suite('FeatureSets', function () {
 	let inputs: ReturnType<typeof stubQuickInputs>;
 	let repo: string;
 	let picks: string[][];
+	let pickSchema: boolean;
 	const gitEnv = ['GIT_CONFIG_COUNT', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0'];
 	const savedEnv: Record<string, string | undefined> = {};
 
@@ -75,11 +76,12 @@ suite('FeatureSets', function () {
 		git(root(), 'commit -q -m init');
 
 		picks = [];
+		pickSchema = true;
 		driver = new CommandDriver(fakeContext(), {
 			quickPick: items => {
 				const list = items as vscode.QuickPickItem[];
 				picks.push(list.map(item => item.label));
-				return list.find(item => item.label === 'demo');
+				return pickSchema ? list.find(item => item.label === 'demo') : undefined;
 			},
 		});
 		inputs = stubQuickInputs({ inputBox: () => `file://${repo}` });
@@ -125,6 +127,26 @@ suite('FeatureSets', function () {
 		assert.strictEqual(feature.replacers[0].assigned, 'demo');
 		assert.deepStrictEqual(feature.instructions.map((i: { written: string }) => i.written), ['db/demo/sources/packages/log_pkg.pks', 'db/demo/dml/init/log_init.sql']);
 		assert.deepStrictEqual(driver.run.infos, ['FeatureSet written to your project']);
+	});
+
+	test('Add FeatureSet with the schema question cancelled copies nothing, Sync FeatureSet asks again', async () => {
+		pickSchema = false;
+		await addFeatureSet();
+
+		assert.deepStrictEqual(driver.run.warnings, ['dbFlux: No schema chosen, no files were copied. Run "Sync FeatureSet from SubModule" to copy them.']);
+		assert.deepStrictEqual(driver.run.infos, []);
+		assert.deepStrictEqual(fs.readdirSync(path.join(root(), 'db')), ['demo']);
+		assert.deepStrictEqual(fs.readdirSync(path.join(root(), 'db/demo')), ['tables']);
+
+		pickSchema = true;
+		inputs.dispose();
+		inputs = stubQuickInputs({ quickPick: items => items.find(item => item.label === 'logging_featureset') });
+		const sync = await driver.register(ctx => registerSyncFeatureSet('dbFlux.syncFeatureSet', ctx));
+		await sync();
+		await waitUntil(() => catalog().features[0].state === 'APPLIED', () => `not synced: ${JSON.stringify(catalog())}`);
+
+		assert.strictEqual(read('db/demo/sources/packages/log_pkg.pks'), '-- log_pkg 1.0.0\n');
+		assert.deepStrictEqual(picks, [['demo'], ['demo']]);
 	});
 
 	test('Add FeatureSet of a repo without manifest.json warns and copies nothing', async () => {
