@@ -822,11 +822,11 @@
 								},
 								"runFile": {
 									"type": "string",
-									"description": "SQL/PLSQL file to run. the triggering file will be the first parameter"
+									"description": "SQL/PLSQL file to run, relative to the workspace folder"
 								},
 								"runFileParameters": {
 									"type": "array",
-									"description": "Parameters to pass to SQL/PLSQL file"
+									"description": "Parameters to pass to SQL/PLSQL file. Variables like ${fileBasename} are replaced"
 								}
 							}
 						},
