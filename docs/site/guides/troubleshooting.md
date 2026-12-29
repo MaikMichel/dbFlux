@@ -20,7 +20,6 @@ In a configured project, dbFlux hides commands that don't fit:
 |---|---|
 | **dbFlux: Run SQL+**, **dbFlux: Run SQLcl** | over REST |
 | **dbFlux: Set Schema Password** | in `SingleSchema` projects |
-| **dbFlux: Reset password** | in dbFlux projects |
 | **dbFlux: Lock current File** | until [dbLock](lock-files.md) is turned on |
 
 ## No executable found on path
@@ -34,10 +33,12 @@ See [Install dbFlux](../install.md) for the programs you need, and for `bash` on
 
 ## ORA-01017: the password is wrong
 
-A password you typed when dbFlux asked for it is kept until you close the window, also a wrong one.
+A password you typed when dbFlux asked for it is kept until you close the window, also a wrong one. Run **dbFlux: Reset password**, and dbFlux asks again.
 
-- **dbFlux project:** run **Developer: Reload Window**, and dbFlux asks again. If the password is saved, correct it with **dbFlux: Configure Project structure (dbFlux)**.
-- **dbFlow project:** run **dbFlux: Reset password**. If the password is saved, correct it in `apply.env`.
+The command does not change a saved password. Correct that one here:
+
+- **dbFlux project:** in **dbFlux: Configure Project structure (dbFlux)**
+- **dbFlow project:** in `apply.env`
 
 ## Current filetype or location is not supported
 

@@ -273,7 +273,7 @@ export async function activate(context: ExtensionContext) {
     context.subscriptions.push(registerRunSQLcli(projectInfos, "dbFlux.run.SQLplus", "sqlplus", context));
 
     // Reset Password
-    context.subscriptions.push(registerResetPasswordCommand(context));
+    context.subscriptions.push(registerResetPasswordCommand());
 
 
     // compile selected Schemas

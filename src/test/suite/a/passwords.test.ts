@@ -2,10 +2,11 @@ import * as assert from 'assert';
 
 import { getProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import { registerSetSchemaPassword } from '../../../provider/SetSchemaPassword';
-import { CompileTaskStore } from '../../../stores/CompileTaskStore';
+import { CompileTaskStore, setAdminPassword, setAppPassword } from '../../../stores/CompileTaskStore';
 import { registerResetPasswordCommand } from '../../../wizards/InitializeProjectWizard';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { dbFlowEnvFiles, fixtureProjects, levelAValues } from '../../helpers/fixtureProjects';
+import { extensionManifest } from '../../helpers/manifest';
 import { clearTestWorkspace, fakeContext, resetCompileTaskStore, testWorkspaceRoot, writeProjectFiles } from '../../helpers/testProject';
 
 // Level A of Set Schema Password (secret dbFlux_[SCHEMA]_PWD, MULTI/FLEX only) and Reset password
@@ -88,21 +89,79 @@ suite('Level A: Set Schema Password', function () {
 });
 
 suite('Level A: Reset password', () => {
-	teardown(() => resetCompileTaskStore());
+	let prompts: string[];
+	let entered: string;
+	let driver: CommandDriver;
 
-	test('forgets the app and admin passwords entered in this session', async () => {
-		const driver = new CommandDriver(fakeContext());
-		try {
-			const store = CompileTaskStore.getInstance();
-			store.appPwd = levelAValues.appPwd;
-			store.adminPwd = levelAValues.adminPwd;
-			const handler = await driver.register(ctx => registerResetPasswordCommand(ctx));
-			await handler();
+	setup(() => {
+		clearTestWorkspace();
+		resetCompileTaskStore();
+		prompts = [];
+	});
 
-			assert.strictEqual(store.appPwd, undefined);
-			assert.strictEqual(store.adminPwd, undefined);
-		} finally {
-			driver.dispose();
+	teardown(() => {
+		driver.dispose();
+		resetCompileTaskStore();
+		clearTestWorkspace();
+	});
+
+	const single = fixtureProjects.SINGLE;
+	const store = () => CompileTaskStore.getInstance();
+	const secretKey = (name: string) => `${testWorkspaceRoot()}|${name}`;
+
+	async function project(mode: 'dbFlux' | 'dbFlow', secrets: Record<string, string> = {}) {
+		const files = mode === 'dbFlow' ? dbFlowEnvFiles('SINGLE') : {};
+		if (files['apply.env']) {
+			files['apply.env'] = files['apply.env'].replace(/^DB_APP_PWD=.*\n/m, '');
 		}
+		writeProjectFiles(testWorkspaceRoot(), files);
+		const context = fakeContext(mode === 'dbFlux' ? single.dbFluxState : {}, secrets);
+		driver = new CommandDriver(context, { inputBox: options => { prompts.push(options?.prompt ?? ''); return entered; } });
+		return { infos: await getProjectInfos(context), reset: await driver.register(() => registerResetPasswordCommand()) };
+	}
+
+	for (const mode of ['dbFlux', 'dbFlow'] as const) {
+		test(`${mode}: a mistyped password is kept for the session until it is reset, then dbFlux asks again (#89)`, async () => {
+			const { infos, reset } = await project(mode);
+			entered = 'mistyped';
+			await setAppPassword(infos);
+			await setAdminPassword(infos);
+			assert.strictEqual(prompts.length, 2);
+
+			entered = 'correct';
+			await setAppPassword(infos);
+			await setAdminPassword(infos);
+			assert.strictEqual(prompts.length, 2, 'no way to correct it without the command');
+			assert.deepStrictEqual([store().appPwd, store().adminPwd], ['mistyped', 'mistyped']);
+
+			await reset();
+			assert.deepStrictEqual(driver.run.warnings, []);
+			assert.deepStrictEqual([store().appPwd, store().adminPwd], [undefined, undefined]);
+
+			await setAppPassword(infos);
+			await setAdminPassword(infos);
+			assert.strictEqual(prompts.length, 4);
+			assert.deepStrictEqual([store().appPwd, store().adminPwd], ['correct', 'correct']);
+		});
+	}
+
+	test('dbFlux: saved passwords stay and are used again without a prompt', async () => {
+		const secrets = { [secretKey('dbFlux_DB_APP_PWD')]: levelAValues.appPwd, [secretKey('dbFlux_demo_PWD')]: 'schema pwd' };
+		const before = { ...secrets };
+		const { infos, reset } = await project('dbFlux', secrets);
+		await setAppPassword(infos);
+		await reset();
+
+		assert.deepStrictEqual(driver.run.warnings, []);
+		assert.strictEqual(store().appPwd, undefined);
+		assert.deepStrictEqual(secrets, before);
+		await setAppPassword(infos);
+		assert.strictEqual(store().appPwd, levelAValues.appPwd);
+		assert.deepStrictEqual(prompts, []);
+	});
+
+	test('is offered in every configured project', () => {
+		const command = extensionManifest().contributes.commands.find((c: any) => c.command === 'dbFlux.resetPassword');
+		assert.strictEqual(command.enablement, 'inDbFlowProject');
 	});
 });

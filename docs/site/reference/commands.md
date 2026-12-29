@@ -14,7 +14,7 @@ The commands that exist only as buttons or menu items of a view are not listed h
 | Configure Project structure (dbFlow) | | dbFlow projects | `dbFlux.configure.dbFlow.Project` |
 | Show REST Compile Installation Guide | | in every folder | `dbFlux.showRESTCompileGuide` |
 | [Set Schema Password](projects.md#which-user-connects) | | not in `SingleSchema` | `dbFlux.setSchemaPassword` |
-| [Reset password](../guides/troubleshooting.md#ora-01017-the-password-is-wrong) | | dbFlow projects | `dbFlux.resetPassword` |
+| [Reset password](../guides/troubleshooting.md#ora-01017-the-password-is-wrong) | | | `dbFlux.resetPassword` |
 | [Enable FlexMode](projects.md#project-modes) | | not in `FlexSchema`, not over REST | `dbFlux.enableFlexMode` |
 | [Add Schema](projects.md#project-modes) | | only in `FlexSchema` | `dbFlux.addSchema` |
 | [Add Workspace](projects.md#project-modes) | | only in `FlexSchema` | `dbFlux.addWorkspace` |
