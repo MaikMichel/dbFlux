@@ -58,11 +58,11 @@ These tasks reported success although something had gone wrong. They now fail, s
 
 ### 6. Initialize Project opens a configuration panel
 
-- **What changed:** `dbFlux: Initialize Project structure (dbFlux)` and `(dbFlow)` open a [configuration panel](https://github.com/MaikMichel/dbFlux/blob/develop/README.md#configuration-panels) instead of asking step by step. For a dbFlux project you enter the names of users and schemas, and saving offers to create the folders, with or without the scripts for the database users and the APEX workspace. For a dbFlow project the schema and workspace names still come from the project name: change them in `build.env`, saving the panel keeps them.
+- **What changed:** `dbFlux: Initialize Project structure (dbFlux)` and `(dbFlow)` open a [configuration panel](guides/dbflux-project.md#fill-in-the-panel) instead of asking step by step. For a dbFlux project you enter the names of users and schemas, and saving offers to create the folders, with or without the scripts for the database users and the APEX workspace. For a dbFlow project the schema and workspace names still come from the project name: change them in `build.env`, saving the panel keeps them.
 - **What to do:** choose "Create folders and setup scripts" to get the scripts and `db/_setup/install.sql` as before. They drop existing users with the same names.
 
 ### Also check
 
 - After this update there is no "dbFlux was updated" message, because 5.x stored its version where an update removes it. The message works again from 6.0.0 on.
-- The snippets you type yourself (`dbf.tbl.*`) need an extension that provides the language `plsql`, see [Prerequisites](https://github.com/MaikMichel/dbFlux/blob/develop/README.md#prerequisites).
-- Commands that need SQL*Net are hidden in REST projects and refuse to run there, see [REST connection mode](https://github.com/MaikMichel/dbFlux/blob/develop/README.md#rest-connection-mode).
+- The snippets you type yourself (`dbf.tbl.*`) need an extension that provides the language `plsql`, see [Install dbFlux](install.md).
+- Commands that need SQL*Net are hidden in REST projects and refuse to run there, see [Connect over REST](guides/rest-connection.md#what-doesnt-work-over-rest).

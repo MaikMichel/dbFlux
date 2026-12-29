@@ -50,7 +50,7 @@ These apply to [static application files](../guides/static-files.md#minified-fil
 
 ## REST connection
 
-All values are seconds.
+These apply to a [REST connection](../guides/rest-connection.md). All values are seconds.
 
 | Setting | Default | Effect |
 |---|---|---|
