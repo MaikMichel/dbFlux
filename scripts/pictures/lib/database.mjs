@@ -16,8 +16,16 @@ function query(logon, sql) {
 
 const queryAsTodo = sql => query(`todo/"${APP_PASSWORD}"@${TNS}`, sql);
 
-/** A page that creates the user todo needs a new database. The script does not reset one itself. */
+let checked = false;
+
+/**
+ * Every page starts with an install.sql that drops the user todo, so a run starts with a database that has none.
+ * The script does not reset one itself. The user of an earlier page of the same run may go.
+ */
 export function requireNewDatabase() {
+  if (checked) {
+    return;
+  }
   const answer = query(`sys/"${SYS_PASSWORD}"@${TNS} as sysdba`, "select 'USERS='||count(*) from all_users where username = 'TODO';");
   if (!answer.includes('USERS=')) {
     throw new Error(`The tutorial database does not answer at ${TNS}. Start it in docs/site/tutorials: docker compose up -d --wait`);
@@ -25,6 +33,7 @@ export function requireNewDatabase() {
   if (!answer.includes('USERS=0')) {
     throw new Error('The tutorial database already has the user todo. Start a new one in docs/site/tutorials (this deletes its data): docker compose down && docker compose up -d --wait');
   }
+  checked = true;
 }
 
 /** Waits for the result in the database, not for a fixed time. */
