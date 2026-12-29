@@ -1,6 +1,6 @@
 import * as path from "path";
 import * as vscode from "vscode";
-import { existsSync, mkdirSync, readdirSync} from "fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "fs";
 import { platform } from "os";
 import { exec } from "child_process";
 import { LoggingService } from "./LoggingService";
@@ -307,6 +307,24 @@ export function toFlatPropertyMap(obj: object, keySeparator = '/') {
     return propertyMap;
   };
   return flattenRecursive(obj);
+}
+
+// Writes a new file. Returns false, and leaves the file as it is, when it already exists.
+export function writeNewFile(file: string, content: string): boolean {
+  try {
+    writeFileSync(file, content, { flag: 'wx' });
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+export function warnUnchangedFiles(files: string[]): void {
+  const names = files.map(file => path.basename(file)).join(' and ');
+  vscode.window.showWarningMessage(`dbFlux: ${names} already ${files.length > 1 ? 'exist and were' : 'exists and was'} not changed`);
 }
 
 export function showInformationProgress(msg:string, timeoutms:number = 3000) {
