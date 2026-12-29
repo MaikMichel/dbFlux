@@ -137,7 +137,6 @@ export class DBFlowConfigPanel {
       restAllowHttpEnabled: state.restAllowHttp === "TRUE",
       restProxy: this.shownProxy(state.restProxy),
       buildEnvExists: fs.existsSync(this.buildEnvPath()),
-      isExistingDBFlowProject: this.isExistingDBFlowProject(),
     };
 
     const tmplPath = path.resolve(__dirname, "..", "..", "dist", "templates", "dbflow_config.tmpl.html")
@@ -544,10 +543,6 @@ export class DBFlowConfigPanel {
 
   private applyEnvPath(): string {
     return path.join(getWorkspaceRootPath(), "apply.env");
-  }
-
-  private isExistingDBFlowProject(): boolean {
-    return fs.existsSync(this.buildEnvPath()) && fs.existsSync(this.applyEnvPath());
   }
 
   private normalizeConnMode(value: string): string {

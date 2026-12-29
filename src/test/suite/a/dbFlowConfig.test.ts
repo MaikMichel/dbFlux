@@ -187,6 +187,39 @@ suite('Level A: dbFlow configuration panel', function () {
 		assert.strictEqual(line(read('build.env'), 'PROJECT_MODE'), 'PROJECT_MODE=MULTI');
 	});
 
+	suite('buttons (#132)', () => {
+		const buttons = (panel: IFakeWebviewPanel) => [...panel.html().matchAll(/<button[^>]*onclick="save\('(\w+)'\)"/g)].map(m => m[1]);
+
+		test('a folder without build.env offers Save & Initialize', async () => {
+			assert.deepStrictEqual(buttons(await openPanel()), ['saveAndInitialize']);
+		});
+
+		test('a configured project offers Save', async () => {
+			writeProjectFiles(testWorkspaceRoot(), dbFlowEnvFiles('SINGLE'));
+			assert.deepStrictEqual(buttons(await openPanel('dbFlux.configure.dbFlow.Project')), ['save']);
+		});
+
+		test('a cloned project (build.env only) offers Save, which writes apply.env, keeps the names and starts no task', async () => {
+			writeProjectFiles(testWorkspaceRoot(), { 'build.env': 'PROJECT=demo\nPROJECT_MODE=SINGLE\nAPP_SCHEMA=demo_owner\nWORKSPACE=demo_ws\n' });
+			const panel = await openPanel('dbFlux.configure.dbFlow.Project');
+			assert.deepStrictEqual(buttons(panel), ['save']);
+
+			await panel.send({ ...sqlnetInitMessage, command: 'save' });
+			assert.deepStrictEqual(['APP_SCHEMA', 'WORKSPACE'].map(k => line(read('build.env'), k)), ['APP_SCHEMA=demo_owner', 'WORKSPACE=demo_ws']);
+			assert.strictEqual(line(read('apply.env'), 'DB_APP_USER'), 'DB_APP_USER=demo');
+			assert.deepStrictEqual(driver.run.tasks, []);
+		});
+
+		test('a cloned project: Apply.env only leaves build.env as it is', async () => {
+			const buildEnv = 'PROJECT=demo\nPROJECT_MODE=SINGLE\nAPP_SCHEMA=demo_owner\n';
+			writeProjectFiles(testWorkspaceRoot(), { 'build.env': buildEnv });
+			const panel = await openPanel('dbFlux.configure.dbFlow.Project');
+			await panel.send({ ...sqlnetInitMessage, command: 'save', generateMode: 'applyOnly' });
+			assert.strictEqual(read('build.env'), buildEnv);
+			assert.strictEqual(line(read('apply.env'), 'DB_APP_USER'), 'DB_APP_USER=demo');
+		});
+	});
+
 	suite('schema and workspace names of build.env (#88)', () => {
 		const keys = ['PROJECT', 'PROJECT_MODE', 'APP_SCHEMA', 'DATA_SCHEMA', 'LOGIC_SCHEMA', 'WORKSPACE'];
 		const custom = {
