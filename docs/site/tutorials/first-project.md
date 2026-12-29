@@ -157,7 +157,7 @@ A project whose files are the source of your schema: edit a file, press ++ctrl+a
 
 **Next**
 
-- Tutorial: [An APEX application](apex.md)
+- Tutorials: [An APEX application](apex.md), [Tests and code coverage](testing.md)
 - Guide: [Compile files and schemas](../guides/compile.md)
 
 To stop the database, run `docker compose stop` in the folder with `compose.yml`. `docker compose down` deletes it.

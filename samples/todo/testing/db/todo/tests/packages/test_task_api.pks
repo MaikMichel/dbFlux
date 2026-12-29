@@ -5,9 +5,8 @@ create or replace package test_task_api is
   --%test(A new task is open)
   procedure add_task_opens_task;
 
-  --%test(Completing an unknown task fails)
-  --%throws(-20001)
-  procedure complete_unknown_task;
+  --%test(A completed task is no longer open)
+  procedure complete_task_closes_task;
 
 end test_task_api;
 /

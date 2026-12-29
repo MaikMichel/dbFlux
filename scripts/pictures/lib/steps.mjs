@@ -1,5 +1,6 @@
 // Steps that more than one tutorial has
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 
 import { APP_PASSWORD, SYS_PASSWORD, TNS } from './database.mjs';
@@ -16,6 +17,24 @@ export function unpackState(state, temp) {
   execFileSync('python3', [path.join(repo, 'scripts/build-tutorial-zips.py')]);
   execFileSync('unzip', ['-q', '-o', path.join(repo, `docs/site/tutorials/todo-${state}.zip`), '-d', temp]);
   return path.join(temp, 'todo');
+}
+
+/** Opens files of the project, and changes a text in the one opened last. */
+export function createEditor(code, folder) {
+  let current;
+  return {
+    async open(file) {
+      current = file;
+      await code.openFile(file);
+    },
+    async replace(oldText, newText) {
+      const text = fs.readFileSync(path.join(folder, current), 'utf8');
+      if (text.split(oldText).length !== 2) {
+        throw new Error(`${current}: "${oldText}" is not there exactly once`);
+      }
+      await code.replaceText(text.replace(oldText, () => newText));
+    },
+  };
 }
 
 export const compile = code => code.press('Control+Alt+KeyB');
