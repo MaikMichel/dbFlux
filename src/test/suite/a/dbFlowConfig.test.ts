@@ -187,6 +187,49 @@ suite('Level A: dbFlow configuration panel', function () {
 		assert.strictEqual(line(read('build.env'), 'PROJECT_MODE'), 'PROJECT_MODE=MULTI');
 	});
 
+	suite('schema and workspace names of build.env (#88)', () => {
+		const keys = ['PROJECT', 'PROJECT_MODE', 'APP_SCHEMA', 'DATA_SCHEMA', 'LOGIC_SCHEMA', 'WORKSPACE'];
+		const custom = {
+			SINGLE: ['PROJECT=demo', 'PROJECT_MODE=SINGLE', 'APP_SCHEMA=demo_owner', 'WORKSPACE=demo_ws'],
+			MULTI: ['PROJECT=demo', 'PROJECT_MODE=MULTI', 'APP_SCHEMA=ui', 'DATA_SCHEMA=tables', 'LOGIC_SCHEMA=code', 'WORKSPACE=demo_ws'],
+		};
+
+		// the names in build.env after a project with these lines is saved with the changes
+		async function saved(buildEnv: string[], changes: Record<string, unknown>): Promise<string[]> {
+			writeProjectFiles(testWorkspaceRoot(), { ...dbFlowEnvFiles('SINGLE'), 'build.env': [...buildEnv, ''].join('\n') });
+			const panel = await openPanel('dbFlux.configure.dbFlow.Project');
+			await panel.send({ ...sqlnetInitMessage, command: 'save', ...changes });
+			assert.deepStrictEqual(panel.posted.map((m: any) => m.success), [true]);
+			const lines = read('build.env').split('\n');
+			return keys.flatMap(key => lines.filter(l => l.startsWith(`${key}=`)));
+		}
+
+		for (const mode of ['SINGLE', 'MULTI'] as const) {
+			test(`${mode}: Save without a change keeps them`, async () => {
+				assert.deepStrictEqual(await saved(custom[mode], { projectType: mode }), custom[mode]);
+			});
+
+			test(`${mode}: a new project name does not change them`, async () => {
+				assert.deepStrictEqual(await saved(custom[mode], { projectType: mode, projectName: 'other' }), ['PROJECT=other', ...custom[mode].slice(1)]);
+			});
+		}
+
+		test('SINGLE to MULTI keeps the names and derives the missing ones', async () => {
+			assert.deepStrictEqual(await saved(custom.SINGLE, { projectType: 'MULTI' }),
+				['PROJECT=demo', 'PROJECT_MODE=MULTI', 'APP_SCHEMA=demo_owner', 'DATA_SCHEMA=demo_data', 'LOGIC_SCHEMA=demo_logic', 'WORKSPACE=demo_ws']);
+		});
+
+		test('MULTI to SINGLE drops the data and logic schema: dbFlow would still use them', async () => {
+			assert.deepStrictEqual(await saved(custom.MULTI, { projectType: 'SINGLE' }),
+				['PROJECT=demo', 'PROJECT_MODE=SINGLE', 'APP_SCHEMA=ui', 'WORKSPACE=demo_ws']);
+		});
+
+		test('an empty or missing name is derived from the project name', async () => {
+			assert.deepStrictEqual(await saved(['PROJECT=demo', 'PROJECT_MODE=SINGLE', 'APP_SCHEMA='], {}),
+				['PROJECT=demo', 'PROJECT_MODE=SINGLE', 'APP_SCHEMA=demo', 'WORKSPACE=demo']);
+		});
+	});
+
 	suite('REST settings (#30)', () => {
 		const mask = '••••••••';
 		const restKeys = ['REST_USES_OAUTH', 'REST_OAUTH_BASIC_B64', 'REST_CLIENT_TOKEN', 'REST_ALLOW_HTTP', 'REST_PROXY'];

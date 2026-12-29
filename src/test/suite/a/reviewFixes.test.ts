@@ -124,17 +124,18 @@ suite('REST token request', () => {
 
 suite('build.env key ownership', () => {
 	test('keeps a hand-maintained WORKSPACE for FLEX projects', () => {
-		const { managed, preserved } = buildEnvKeys(true);
+		const { managed, preserved } = buildEnvKeys('FLEX', { WORKSPACE: 'myws' });
 		assert.ok(preserved.includes('WORKSPACE'));
 		assert.ok(!managed.includes('WORKSPACE'));
 		const merged = mergeEnvFile('PROJECT=demo\n', 'PROJECT=demo\nWORKSPACE=myws\n', managed, preserved);
 		assert.match(merged, /^WORKSPACE=myws$/m);
 	});
 
-	test('manages WORKSPACE for SINGLE and MULTI projects', () => {
-		const { managed, preserved } = buildEnvKeys(false);
-		assert.ok(managed.includes('WORKSPACE'));
-		assert.ok(!preserved.includes('WORKSPACE'));
+	test('manages WORKSPACE only when the file has none', () => {
+		for (const mode of ['SINGLE', 'MULTI']) {
+			assert.ok(buildEnvKeys(mode, {}).managed.includes('WORKSPACE'));
+			assert.ok(buildEnvKeys(mode, { WORKSPACE: 'myws' }).preserved.includes('WORKSPACE'));
+		}
 	});
 });
 
