@@ -54,14 +54,15 @@ export function mergeEnvFile(rendered: string, existing: string | undefined, man
 }
 
 // Keys of build.env the panel owns (rewritten) or keeps as the user maintains them.
-export function buildEnvKeys(flex: boolean): { managed: string[], preserved: string[] } {
+// The schema and workspace names are the user's: the names derived from the project name are only
+// for those the file (`existing`) does not have yet.
+export function buildEnvKeys(projectType: string, existing: DBFlowEnv): { managed: string[], preserved: string[] } {
   const managed = ["PROJECT", "PROJECT_MODE", "BUILD_BRANCH", "CHANGELOG_SCHEMA"];
   const preserved = ["REMIND_ME", "INTENT_PREFIXES", "INTENT_NAMES", "INTENT_ELSE", "TICKET_MATCH", "TICKET_URL"];
-  if (flex) {
-    // renderBuildEnv writes no WORKSPACE for FLEX, so keep a hand-maintained one
-    preserved.push("WORKSPACE");
-  } else {
-    managed.push("WORKSPACE", "APP_SCHEMA", "DATA_SCHEMA", "LOGIC_SCHEMA");
+  for (const key of ["WORKSPACE", "APP_SCHEMA", "DATA_SCHEMA", "LOGIC_SCHEMA"]) {
+    // dbFlow builds every schema it finds in build.env, also in SINGLE mode: data and logic schema go
+    const unused = projectType === "SINGLE" && (key === "DATA_SCHEMA" || key === "LOGIC_SCHEMA");
+    (existing[key] && !unused ? preserved : managed).push(key);
   }
   return { managed, preserved };
 }
@@ -348,7 +349,6 @@ export class DBFlowConfigPanel {
   }
 
   private writeEnvFiles(state: State, previous: State): void {
-    const flex = state.projectType === "FLEX";
     // the user may maintain these by hand (quoting, references, comments): only a change in the panel rewrites the line
     const restChanged: Record<string, boolean> = {
       REST_SQL_URL:         state.restSqlUrl !== previous.restSqlUrl,
@@ -360,7 +360,7 @@ export class DBFlowConfigPanel {
     };
     const restKeys = (changed: boolean) => Object.keys(restChanged).filter(key => (state.connMode === "REST" && restChanged[key]) === changed);
     if (state.applyOnly !== "YES") {
-      const { managed: buildManaged, preserved: buildPreserved } = buildEnvKeys(flex);
+      const { managed: buildManaged, preserved: buildPreserved } = buildEnvKeys(state.projectType, this.readEnvFile(this.buildEnvPath()));
       fs.writeFileSync(this.buildEnvPath(), mergeEnvFile(
         this.renderBuildEnv(state),
         this.readFileIfExists(this.buildEnvPath()),

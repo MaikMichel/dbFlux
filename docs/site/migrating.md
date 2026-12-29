@@ -58,7 +58,7 @@ These tasks reported success although something had gone wrong. They now fail, s
 
 ### 6. Initialize Project opens a configuration panel
 
-- **What changed:** `dbFlux: Initialize Project structure (dbFlux)` and `(dbFlow)` open a [configuration panel](https://github.com/MaikMichel/dbFlux/blob/develop/README.md#configuration-panels) instead of asking step by step. The names of users and schemas are no longer derived from the project name, you enter them. For a dbFlux project, saving offers to create the folders, with or without the scripts for the database users and the APEX workspace.
+- **What changed:** `dbFlux: Initialize Project structure (dbFlux)` and `(dbFlow)` open a [configuration panel](https://github.com/MaikMichel/dbFlux/blob/develop/README.md#configuration-panels) instead of asking step by step. For a dbFlux project you enter the names of users and schemas, and saving offers to create the folders, with or without the scripts for the database users and the APEX workspace. For a dbFlow project the schema and workspace names still come from the project name: change them in `build.env`, saving the panel keeps them.
 - **What to do:** choose "Create folders and setup scripts" to get the scripts and `db/_setup/install.sql` as before. They drop existing users with the same names.
 
 ### Also check
