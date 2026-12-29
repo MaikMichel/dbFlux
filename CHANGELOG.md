@@ -45,6 +45,7 @@
 - Fix: Connection config is validated in dbFlux project mode
 - Chg: #95 Oracle messages are English instead of always German, unless you set `NLS_LANG`: its language and territory are used, always with UTF-8. Number and date formats stay as they were; month names and the sort order now follow the language, so set `NLS_LANG=GERMAN_GERMANY.AL32UTF8` if your scripts need the German ones
 - Fix: #96 A command that needs a complete configuration says what is missing instead of doing nothing, and the dbFlux config panel marks the schemas as required
+- Fix: #89 Reset password is available in dbFlux projects too: it forgets the passwords you entered in this session, saved ones stay
 - Fix: #96 REST - a dbFlux project set up in the config panel is no longer treated as incomplete
 - Fix: #97 The Project Mode dropdown of the config panels is readable in a project without a saved mode
 - Fix: The `OS-Time` line in the terminal no longer ends in `,5N` on macOS

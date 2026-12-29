@@ -15,7 +15,7 @@ import { getDBFlowMode, IProjectInfos } from '../provider/AbstractBashTaskProvid
 import { existsSync, mkdirSync, readdirSync, renameSync } from 'fs';
 import { CompileTaskStore } from '../stores/CompileTaskStore';
 import { ConfigurationManager } from '../helper/ConfigurationManager';
-import { refuseCommand, refuseInRestMode } from '../helper/ModeGuard';
+import { refuseInRestMode } from '../helper/ModeGuard';
 import { stripNumericPrefix } from '../helper/SchemaFolder';
 
 
@@ -471,13 +471,9 @@ export function registerEnableFlexModeCommand(projectInfos: IProjectInfos, conte
   });
 }
 
-export function registerResetPasswordCommand(context: ExtensionContext) {
+export function registerResetPasswordCommand() {
   return commands.registerCommand("dbFlux.resetPassword", async () => {
-    // a dbFlux project keeps its passwords as secrets, there is no session password to reset;
-    // the enablement "!isDBFluxMode" hides the command, but keybindings and executeCommand bypass it
-    if (refuseCommand(getDBFlowMode(context) === "dbFlux", "Reset password", "a dbFlux project")) {
-      return;
-    }
+    // only the passwords entered in this session; saved ones (secrets, apply.env) stay and are used again
     CompileTaskStore.getInstance().appPwd = undefined;
     CompileTaskStore.getInstance().adminPwd = undefined;
     showInformationProgress("dbFlux: Password succefully reset");

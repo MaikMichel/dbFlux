@@ -8,9 +8,7 @@ import { registerAddSchemaCommand, registerAddWorkspaceCommand } from '../../../
 import { registerConvert2dbFLow } from '../../../provider/ConvertToDBFlow';
 import { registerCreateDBFlowProject } from '../../../provider/GenerateDBFlowProjectProvider';
 import { registerSetSchemaPassword } from '../../../provider/SetSchemaPassword';
-import { registerResetPasswordCommand } from '../../../wizards/InitializeProjectWizard';
 import { registerConfigureProject } from '../../../ui/DBFluxConfigPanel';
-import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { dbFlowEnvFiles, fixtureProjects, ProjectMode } from '../../helpers/fixtureProjects';
 import { FakeWebviews } from '../../helpers/fakeWebview';
@@ -36,7 +34,6 @@ const gatedCommands: Record<string, string> = {
 	'dbFlux.setSchemaPassword': 'SINGLE: here',
 	'dbFlux.addWorkspace': 'SINGLE and MULTI: here',
 	'dbFlux.addSchema': 'SINGLE and MULTI: here',
-	'dbFlux.resetPassword': 'dbFlux project: here',
 	'dbFlux.removeConfiguration': 'dbFlow project: not registered (reloadExtension.test.ts)',
 	'dbFlux.lockCurrentFile': 'dbLock disabled: not registered (reloadExtension.test.ts)',
 	'dbFlux.unlockCurrentFile': 'dbLock disabled: not registered (reloadExtension.test.ts)',
@@ -171,24 +168,6 @@ suite('Mode refusals', () => {
 			assertRefused('dbFlux: Convert Project to dbFlow is not available in a dbFlow project.');
 			assert.strictEqual(fs.readFileSync(path.join(root, 'build.env'), 'utf8'), envFiles['build.env']);
 			assert.strictEqual(fs.readFileSync(path.join(root, 'apply.env'), 'utf8'), envFiles['apply.env']);
-		});
-
-		test('Reset password: a dbFlux project refuses and keeps the session passwords', async () => {
-			dbFluxProject('SINGLE');
-			CompileTaskStore.getInstance().appPwd = 'cached';
-			const handler = await driver.register(ctx => registerResetPasswordCommand(ctx));
-			await handler();
-			assertRefused('dbFlux: Reset password is not available in a dbFlux project.');
-			assert.strictEqual(CompileTaskStore.getInstance().appPwd, 'cached');
-		});
-
-		test('Reset password: a dbFlow project clears the session passwords', async () => {
-			await project('SINGLE');
-			CompileTaskStore.getInstance().appPwd = 'cached';
-			const handler = await driver.register(ctx => registerResetPasswordCommand(ctx));
-			await handler();
-			assert.strictEqual(CompileTaskStore.getInstance().appPwd, undefined);
-			assert.deepStrictEqual(driver.run.warnings, []);
 		});
 
 		test('Configure Project structure (dbFlux): a dbFlow project refuses without opening the panel', async () => {

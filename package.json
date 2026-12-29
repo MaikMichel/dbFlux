@@ -554,7 +554,7 @@
 				"command": "dbFlux.resetPassword",
 				"title": "Reset password",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && !isDBFluxMode"
+				"enablement": "inDbFlowProject"
 			},
 			{
 				"command": "dbFlux.openSpecOrBody",
