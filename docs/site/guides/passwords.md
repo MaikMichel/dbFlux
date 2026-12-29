@@ -26,9 +26,6 @@ In `MultiSchema` and `FlexSchema` projects, dbFlux connects to a schema through 
 
 To delete the password, run the command again and leave the field empty.
 
-!!! note
-    Pressing ++esc++ at the password deletes a saved one too.
-
 ## Use an environment variable
 
 In a dbFlow project, `apply.env` can refer to a variable:

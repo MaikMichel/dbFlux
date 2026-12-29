@@ -79,13 +79,15 @@ suite('Level A: Set Schema Password', function () {
 		assert.strictEqual(context.workspaceState.get('dbFlux_demo_flex_data_PWD'), undefined);
 	});
 
-	test('cancelling the input box unsets the password as well', async () => {
+	test('cancelling the input box changes nothing', async () => {
 		password = undefined;
 		const secrets = { [secretKey('demo_flex_data')]: 'old' };
-		await setPassword({ ...flex.dbFluxState, dbFlux_demo_flex_data_PWD: 'secret' }, {}, secrets);
+		const context = await setPassword({ ...flex.dbFluxState, dbFlux_demo_flex_data_PWD: 'secret' }, {}, secrets);
 
-		assert.deepStrictEqual(secrets, {});
+		assert.deepStrictEqual(secrets, { [secretKey('demo_flex_data')]: 'old' });
+		assert.strictEqual(context.workspaceState.get('dbFlux_demo_flex_data_PWD'), 'secret');
 	});
+
 });
 
 suite('Level A: Reset password', () => {

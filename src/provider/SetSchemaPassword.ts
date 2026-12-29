@@ -29,13 +29,17 @@ export function registerSetSchemaPassword(projectInfos: IProjectInfos, context: 
 
           // then enter password
           const schemaPWD = await window.showInputBox({ prompt: `dbFlux: Enter Password for connection ${schema}@${projectInfos.dbTns} - Leave blank to unset password `, placeHolder: "Password", password: true });
+          // canceled: a stored password stays, only an empty one unsets it
+          if (schemaPWD === undefined) {
+            return;
+          }
 
           // write password base on dbFlux-Mode
           const mode = getDBFlowMode(context)!;
 
           // TODO: check mode to be valid first in this method
           if (["dbFlow", "dbFlux"].includes(mode)) {
-            if (schemaPWD === undefined || schemaPWD.length === 0) {
+            if (schemaPWD.length === 0) {
               context.workspaceState.update(`dbFlux_${schema}_PWD`, undefined);
               await context.secrets.delete(getWorkspaceRootPath() +`|dbFlux_${schema}_PWD`);
             } else {
