@@ -8,7 +8,7 @@ import * as vscode from 'vscode';
 import { ConfigurationManager } from '../../../helper/ConfigurationManager';
 import { getProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import { registerCompileFileCommand } from '../../../provider/CompileTaskProvider';
-import { registerLockCurrentFileCommand, registerregisterRefreshLockedFiles, registerUnLockCurrentFileCommand, ViewFileDecorationProvider } from '../../../provider/ViewFileDecorationProvider';
+import { registerLockCurrentFileCommand, registerRefreshLockedFiles, registerUnLockCurrentFileCommand, ViewFileDecorationProvider } from '../../../provider/ViewFileDecorationProvider';
 import { DBLockTreeView } from '../../../ui/DBLockTreeView';
 import { CommandDriver } from '../../helpers/commandDriver';
 import { extensionManifest } from '../../helpers/manifest';
@@ -203,7 +203,7 @@ suite('dbLock', () => {
 		await openInEditor(testWorkspaceRoot(), packageSpecPath);
 		const lock = await driver.register(async ctx => registerLockCurrentFileCommand(await getProjectInfos(ctx), decoProvider));
 		const unlock = await driver.register(async ctx => registerUnLockCurrentFileCommand(await getProjectInfos(ctx), decoProvider));
-		const refresh = await driver.register(() => registerregisterRefreshLockedFiles(decoProvider));
+		const refresh = await driver.register(() => registerRefreshLockedFiles());
 		await lock();
 		await unlock();
 		await refresh();
@@ -215,7 +215,7 @@ suite('dbLock', () => {
 	test('Refresh locked state fetches the locks and decorates locked files by user', async () => {
 		const otherFile = 'db/demo/sources/packages/other_pkg.pks';
 		stub.answer = () => ({ body: { items: [lockedBy(osUser), lockedBy('someone_else', otherFile)] } });
-		const handler = await driver.register(() => registerregisterRefreshLockedFiles(decoProvider));
+		const handler = await driver.register(() => registerRefreshLockedFiles());
 		await handler();
 
 		await waitUntil(() => decoProvider.getCachedFiles().length === 2, () => `requests: ${JSON.stringify(stub.requests.map(r => r.url))}`);
@@ -231,9 +231,19 @@ suite('dbLock', () => {
 		assert.strictEqual(unlocked, undefined);
 	});
 
+	test('Refresh locked state updates the dbLock view too', async () => {
+		stub.answer = () => ({ body: { items: [lockedBy('anna')] } });
+		const handler = await driver.register(() => registerRefreshLockedFiles());
+		await handler();
+
+		await waitUntil(() => decoProvider.getCachedFiles().length === 1, () => 'no locks fetched');
+		assert.deepStrictEqual((await tree.getChildren(undefined))!.map(u => u.label), ['anna']);
+		assert.strictEqual(stub.of('GET').length, 1, 'the locks are fetched once');
+	});
+
 	test('Refresh locked state: an unreachable service shows a dbLock error', async () => {
 		await setDBLockSettings('http://127.0.0.1:1/', 'mandant-token');
-		const handler = await driver.register(() => registerregisterRefreshLockedFiles(decoProvider));
+		const handler = await driver.register(() => registerRefreshLockedFiles());
 		await handler();
 		await waitUntil(() => driver.run.errors.length === 1, () => 'no error shown');
 		assert.match(driver.run.errors[0], /^dbFlux \(dbLock\): /);

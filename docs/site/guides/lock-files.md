@@ -41,7 +41,7 @@ A file you locked has a pencil next to its name, a file somebody else locked has
 
 The view **dbLock** in the Explorer lists the locked files by user. Click a file to open it.
 
-dbFlux reads the locks when VS Code starts and when you lock or unlock a file. To see new locks of others, click the refresh button of the view. **dbFlux: Refresh locked state of files** updates only the marks next to the file names.
+dbFlux reads the locks when VS Code starts and when you lock or unlock a file. To see new locks of others, click the refresh button of the view or run **dbFlux: Refresh locked state of files**.
 
 ## Settings
 

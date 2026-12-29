@@ -213,9 +213,7 @@ export function registerUnLockCurrentFileCommand(projectInfos: IProjectInfos, de
   });
 }
 
-export function registerregisterRefreshLockedFiles(decoProvider: ViewFileDecorationProvider) {
-  return commands.registerCommand("dbFlux.refreshLockedFiles", async () => {
-        decoProvider.refreshCache();
-    }
-  );
+// the refresh of the dbLock view also fetches the locks and updates the marks of the files
+export function registerRefreshLockedFiles() {
+  return commands.registerCommand("dbFlux.refreshLockedFiles", () => commands.executeCommand('dbflux.dblock.treeview.view_refresh'));
 }

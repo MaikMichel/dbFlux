@@ -17,7 +17,7 @@ import { registerWrapLogSelection, registerWrapLogSelectionDown, registerWrapLog
 import { revealItemWizard } from "./wizards/RevealItemWizard";
 import { registerExportDBObjectCommand, registerExportDBSchemaCommand } from "./provider/ExportDBSchemaProvider";
 import { extensionManager } from "./provider/UpdateInfoProvider";
-import { registerLockCurrentFileCommand, registerregisterRefreshLockedFiles, registerUnLockCurrentFileCommand, ViewFileDecorationProvider } from "./provider/ViewFileDecorationProvider";
+import { registerLockCurrentFileCommand, registerRefreshLockedFiles, registerUnLockCurrentFileCommand, ViewFileDecorationProvider } from "./provider/ViewFileDecorationProvider";
 import { registerExportCurrentStaticFileCommand, registerExportStaticFilesCommand } from "./provider/ExportStaticFilesProvider";
 import { registerRemoveCurrentStaticFileCommand } from "./provider/RemoveStaticFileProvider";
 import { DBLockTreeView } from "./ui/DBLockTreeView";
@@ -315,7 +315,7 @@ export async function activate(context: ExtensionContext) {
 
       context.subscriptions.push(registerLockCurrentFileCommand(projectInfos, decoProvider));
       context.subscriptions.push(registerUnLockCurrentFileCommand(projectInfos, decoProvider));
-      context.subscriptions.push(registerregisterRefreshLockedFiles(decoProvider));
+      context.subscriptions.push(registerRefreshLockedFiles());
 
     }
 

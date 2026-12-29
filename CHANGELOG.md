@@ -70,6 +70,8 @@
 - Fix: Custom trigger runs and calls fail when the password contains a space (sqlplus and SQLcl printed their usage text instead of connecting)
 - Fix: The VSIX is built from a fresh `tsc` run and no longer ships dev files, README recordings or the unused esbuild bundle (23.6 MB → 3.6 MB); the changelog prompt after an update now uses VS Code's global state and opens the packaged changelog on case-sensitive file systems
 - Fix: Compile current File on a report file shows an error when the created SQL file can't be opened
+- Fix: "Add FeatureSet as SubModule" copied the files into `db/undefined` when the schema question was cancelled; now it copies nothing, and "Sync FeatureSet from SubModule" asks again
+- Fix: "Refresh locked state of files" updates the dbLock view too, not only the marks of the files
 - Fix: Export Static Files and Plugin Files exported no file with SQLcl
 - Fix: Export Static Files, Plugin Files, DB Schema and DB Object fail and show the output of the SQL client when it is no readable export, instead of reporting "export done"
 - Fix: Execute utPLSQL tests / test with current Package: the report did not open with the output format `ANSI Console` (the default), because the installed extension came without the module that creates it
