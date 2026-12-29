@@ -2,10 +2,11 @@ import * as fs from "fs";
 import * as Handlebars from "handlebars";
 import * as path from "path";
 import { commands, ExtensionContext, Uri, ViewColumn, Webview, WebviewPanel, window } from "vscode";
-import { applyRestSettings, getDBFlowMode, getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
+import { applyRestSettings, getDBFlowMode, getDBFolderPath, getSchemaFolders, getStoredOrInferredProjectMode, IProjectInfos, refreshActiveProjectInfos } from "../provider/AbstractBashTaskProvider";
 import { refuseCommand } from "../helper/ModeGuard";
 import { requireRestServer } from "../helper/RestApiUtils";
 import { environmentWins, maskProxyPassword, restAllowsHttp, restUsesOauth, SECRET_MASK as PWD_MASK, unmaskProxyPassword } from "../helper/RestSettings";
+import { stripNumericPrefix } from "../helper/SchemaFolder";
 import { LoggingService } from "../helper/LoggingService";
 import { getWorkspaceRootPath } from "../helper/utilities";
 import { createProjectFolders, hasProjectStructure, ISetupScriptOptions, ProjectFolderType, setupScriptsProblem, writeSetupScripts } from "../wizards/InitializeProjectWizard";
@@ -48,7 +49,8 @@ export class DBFluxConfigPanel {
 
   private async getHtml(_webview: Webview, context: ExtensionContext): Promise<string> {
     const connMode    = context.workspaceState.get<string>("dbFlux_CONN_MODE") ?? "SQLNET";
-    const projectMode = getStoredOrInferredProjectMode(context);
+    const onlySchema  = this.onlySchemaOfNewProject(context);
+    const projectMode = onlySchema ? "SINGLE" : getStoredOrInferredProjectMode(context);
     const prefix      = getWorkspaceRootPath() + "|";
 
     const appPwd   = await context.secrets.get(prefix + "dbFlux_DB_APP_PWD");
@@ -82,7 +84,7 @@ export class DBFluxConfigPanel {
       dbAppPwd:    appPwd ? PWD_MASK : "",
       dbAdminUser: context.workspaceState.get<string>("dbFlux_DB_ADMIN_USER") ?? "",
       workspace:   context.workspaceState.get<string>("dbFlux_WORKSPACE") ?? "",
-      appSchema:   context.workspaceState.get<string>("dbFlux_APP_SCHEMA") ?? "",
+      appSchema:   context.workspaceState.get<string>("dbFlux_APP_SCHEMA") ?? onlySchema ?? "",
       dataSchema:  context.workspaceState.get<string>("dbFlux_DATA_SCHEMA") ?? "",
       logicSchema: context.workspaceState.get<string>("dbFlux_LOGIC_SCHEMA") ?? "",
     };
@@ -91,6 +93,21 @@ export class DBFluxConfigPanel {
       .split(path.sep).join("/");
     const template = Handlebars.compile(fs.readFileSync(tmplPath, "utf8"));
     return template(ctx);
+  }
+
+  // The schema of the only folder below db/ while nothing is configured yet, for example in a clone: only a
+  // suggestion for the panel. A configured project keeps the detected mode, it decides the connection user.
+  private onlySchemaOfNewProject(context: ExtensionContext): string | undefined {
+    if (context.workspaceState.get<string>("dbFlux_mode") !== undefined) {
+      return undefined;
+    }
+    try {
+      const folders = getSchemaFolders(getDBFolderPath());
+      return folders.length === 1 ? stripNumericPrefix(folders[0]) : undefined;
+    } catch (e) {
+      LoggingService.logWarning(`could not read schema folders of ${getDBFolderPath()}, no schema is suggested`);
+      return undefined;
+    }
   }
 
   private async handleMessage(msg: any, context: ExtensionContext): Promise<void> {

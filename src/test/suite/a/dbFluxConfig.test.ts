@@ -71,6 +71,36 @@ suite('Level A: dbFlux configuration panel', function () {
 		assert.match(html, /<option value="MULTI"\s+selected>/);
 	});
 
+	suite('Suggested project mode of a folder that is not configured yet (#117)', () => {
+		const suggested = (html: string) => ({
+			mode: html.match(/<option value="(SINGLE|MULTI|FLEX)"\s+selected>/)?.[1],
+			appSchema: html.match(/id="appSchema" value="([^"]*)"/)?.[1],
+		});
+
+		for (const [folder, schema] of [['hr', 'hr'], ['010_hr', 'hr']]) {
+			test(`one schema folder (${folder}): SINGLE with ${schema} as App Schema`, async () => {
+				writeProjectFiles(testWorkspaceRoot(), { [`db/${folder}/tables/emp.sql`]: '', 'db/_setup/install.sql': '' });
+				const { panel } = await openPanel();
+
+				assert.deepStrictEqual(suggested(panel.html()), { mode: 'SINGLE', appSchema: schema });
+			});
+		}
+
+		test('two schema folders: FLEX, no App Schema', async () => {
+			writeProjectFiles(testWorkspaceRoot(), { 'db/hr/tables/emp.sql': '', 'db/sales/tables/orders.sql': '' });
+			const { panel } = await openPanel();
+
+			assert.deepStrictEqual(suggested(panel.html()), { mode: 'FLEX', appSchema: '' });
+		});
+
+		test('a configured project without a stored mode keeps the detected one', async () => {
+			writeProjectFiles(testWorkspaceRoot(), { 'db/hr/tables/emp.sql': '' });
+			const { panel } = await openPanel({ dbFlux_mode: 'dbFlux', dbFlux_DB_APP_USER: 'depl' });
+
+			assert.deepStrictEqual(suggested(panel.html()), { mode: 'FLEX', appSchema: '' });
+		});
+	});
+
 	test('a second Initialize / Show config reveals the open panel', async () => {
 		const { context } = await openPanel();
 		DBFluxConfigPanel.createOrShow(context);

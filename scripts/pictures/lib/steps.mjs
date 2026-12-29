@@ -48,8 +48,6 @@ export async function fillPanel(code) {
   await code.showSideBar(false);
   await code.command('dbFlux: Initialize Project structure (dbFlux)');
   await code.resize(PANEL);
-  // with an existing db folder the panel suggests FLEX, which hides App Schema
-  await code.panel.locator('#projectMode').selectOption('SINGLE', { timeout: 15000 });
   for (const [field, value] of Object.entries(PANEL_VALUES)) {
     await code.panel.locator(`#${field}`).fill(value, { timeout: 15000 });
   }
