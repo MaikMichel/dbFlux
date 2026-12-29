@@ -53,6 +53,7 @@
 - Fix: utPLSQL code coverage and the HTML Report had no content with SQLcl
 - Fix: Custom trigger calls with SQLcl: the generated file keeps its line breaks and long lines
 - Fix: A custom trigger run or call that fails, or whose file is missing, now fails the task (the other triggers still run), and the error text of a failed call is no longer run as a script
+- Fix: Dragging a whole table from the column viewer with a column snippet put the column name in place of the table name
 - Fix: Create Object and Add .hook file no longer overwrite the files of an object or hook that already exists; they open the file and create only what is missing
 - Fix: Custom trigger runs and calls failed with ORA-01017 when the app password is entered for the session and not stored
 - Fix: #71 Compile current File over SQL*Net fails and stops when a file included with `@` is missing, and names the file; before, the rest of the file ran and the task was green

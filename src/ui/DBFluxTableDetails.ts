@@ -199,7 +199,7 @@ export class DBFluxTableDetails implements TreeDataProvider<TableColumnItem>, Tr
           if(element.children.length > 0) {
             element.children.forEach(childElement => {
               labels.push({
-                table:  "" + childElement.label?.toString(),
+                table:  "" + element.label?.toString(),
                 column: "" + childElement.label?.toString()});
             });
           } else {
