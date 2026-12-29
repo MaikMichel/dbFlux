@@ -30,7 +30,7 @@ dbFlux starts `sqlplus`, `sql` (SQLcl) and `bash` from your `PATH`.
 1. Check in a terminal outside VS Code that the program starts, for example with `sqlplus -V`.
 2. Quit VS Code completely and start it again. A running VS Code doesn't notice a changed `PATH`.
 
-On Windows, `bash` comes with Git for Windows.
+See [Install dbFlux](../install.md) for the programs you need, and for `bash` on Windows.
 
 ## ORA-01017: the password is wrong
 

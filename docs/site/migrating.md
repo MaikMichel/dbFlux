@@ -24,7 +24,7 @@ If you also upgrade dbFlow, read its [Upgrading to 4.0.0](https://github.com/Mai
 ### 2. SINGLE always connects as `DB_APP_USER`
 
 - **What changed:** in SINGLE mode the folder under `db/` is only a label. dbFlux connects as `DB_APP_USER`, never by proxy, and ignores passwords stored with "Set Schema Password". dbFlow 4.0.0 uses the same rule.
-- **Who is affected:** SINGLE projects whose `DB_APP_USER` is a separate deployment user that connected through to the schema, e.g. `deploy_user[myschema]`. Objects would now be created in the schema of the deployment user. This includes dbFlux projects without a stored project mode that are [detected](https://github.com/MaikMichel/dbFlux/blob/develop/README.md#project-mode-detection) as SINGLE.
+- **Who is affected:** SINGLE projects whose `DB_APP_USER` is a separate deployment user that connected through to the schema, e.g. `deploy_user[myschema]`. Objects would now be created in the schema of the deployment user. This includes dbFlux projects without a stored project mode that are [detected](reference/projects.md#project-mode-detection) as SINGLE.
 - **What to do:** set `DB_APP_USER` to the schema owner and use its password, or switch the project to MULTI (or FLEX) to keep the proxy. dbFlux warns once per session when it finds such a leftover proxy grant; it still compiles.
 
 ### 3. REST mode needs dbFlow 4.0.0's rest_compile
