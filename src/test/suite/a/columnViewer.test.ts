@@ -258,6 +258,32 @@ suite('Column viewer', () => {
 		});
 	});
 
+	suite('Drag into the editor with a column snippet', () => {
+		// what VS Code hands to the drop provider: the dragged items as JSON
+		async function dropped(items: Item[]): Promise<string> {
+			writeProjectFiles(testWorkspaceRoot(), { '.vscode/dbflux.code-snippets': JSON.stringify({ assign: { scope: 'dbflux.column_context', body: ['l_§{dbflux_table}.§{dbflux_column} := §{DBFLUX_TABLE}.§{DBFLUX_COLUMN};'] } }) });
+			await openInEditor(testWorkspaceRoot(), 'db/demo/sources/packages/demo_pkg.pks');
+			const data = new vscode.DataTransfer();
+			data.set('text/uri-list', new vscode.DataTransferItem(JSON.stringify(items)));
+			inputs = stubQuickInputs({ quickPick: snippets => snippets.find(item => item.label === 'assign') });
+			const edit = await tree.provideDocumentDropEdits(vscode.window.activeTextEditor!.document, new vscode.Position(1, 0), data);
+			return (edit!.insertText as vscode.SnippetString).value;
+		}
+
+		test('a whole table fills in its own name for each column', async () => {
+			await addTable('demo/tables/dept.sql');
+
+			assert.strictEqual(await dropped(await tables()), 'l_dept.deptno := DEPT.DEPTNO;\nl_dept.dname := DEPT.DNAME;');
+		});
+
+		test('selected columns fill in the name of their table', async () => {
+			await addTable('demo/tables/dept.sql');
+			const [dept] = await tables();
+
+			assert.strictEqual(await dropped(dept.children.slice(1)), 'l_dept.dname := DEPT.DNAME;');
+		});
+	});
+
 	suite('Add Column-Snippet', () => {
 		const snippetFile = () => path.join(testWorkspaceRoot(), '.vscode', 'dbflux.code-snippets');
 		const readSnippets = () => JSON.parse(fs.readFileSync(snippetFile(), 'utf8'));

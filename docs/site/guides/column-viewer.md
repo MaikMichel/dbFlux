@@ -28,7 +28,7 @@ Drag the selected columns into the editor, and hold ++shift++ when you drop them
 
 ## Insert columns with a snippet
 
-A column snippet writes a line of code for each column you drag.
+A column snippet writes a line of code for each column you drag. Drag the table itself to get all of its columns.
 
 1. Run **dbFlux: Add Column-Snippet** and enter a name.
 2. dbFlux adds an example to `.vscode/dbflux.code-snippets`. Change its body:
@@ -48,8 +48,6 @@ When you drop columns into the editor, dbFlux now asks which snippet to use.
 |---|---|
 | `§{dbflux_table}`, `§{DBFLUX_TABLE}` | the name of the table, in lower or upper case |
 | `§{dbflux_column}`, `§{DBFLUX_COLUMN}` | the name of the column, in lower or upper case |
-
-Select the columns and not the table itself: for a whole table, the table placeholder gets the wrong name.
 
 ## Settings
 
