@@ -13,6 +13,13 @@ nav = [
     { "Tests and code coverage" = "tutorials/testing.md" },
   ] },
   { "Guides" = [
+    { "Project setup" = [
+      { "Set up a dbFlux project" = "guides/dbflux-project.md" },
+      { "Use a dbFlow project" = "guides/dbflow-project.md" },
+      { "Connect over REST" = "guides/rest-connection.md" },
+      { "Manage passwords" = "guides/passwords.md" },
+      { "Work with many schemas" = "guides/flex.md" },
+    ] },
     { "Database code" = [
       { "Compile files and schemas" = "guides/compile.md" },
       { "Run more files after a compile" = "guides/triggers-and-hooks.md" },

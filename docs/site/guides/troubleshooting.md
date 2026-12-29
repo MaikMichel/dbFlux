@@ -35,7 +35,7 @@ See [Install dbFlux](../install.md) for the programs you need, and for `bash` on
 
 A password you typed when dbFlux asked for it is kept until you close the window, also a wrong one. Run **dbFlux: Reset password**, and dbFlux asks again.
 
-The command does not change a saved password. Correct that one here:
+The command does not change a saved password. Correct that one here (more in [Manage passwords](passwords.md)):
 
 - **dbFlux project:** in **dbFlux: Configure Project structure (dbFlux)**
 - **dbFlow project:** in `apply.env`

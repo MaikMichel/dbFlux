@@ -18,6 +18,10 @@ const filesBelow = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e
 // the problem with a site URL, or undefined
 function problemWith(url) {
   const base = new URL(SITE_URL);
+  // dbFlow's docs are on the same host; their pages are not checked
+  if (url.pathname.startsWith('/dbFlow/')) {
+    return undefined;
+  }
   if (!url.pathname.startsWith(base.pathname)) {
     return url.pathname + '/' === base.pathname ? undefined : 'is outside the site';
   }

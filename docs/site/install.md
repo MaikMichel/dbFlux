@@ -30,5 +30,5 @@ For a REST connection, install `zip` and `jq` yourself: Git for Windows doesn't 
 ## Next steps
 
 - Follow the tutorial [Your first project](tutorials/first-project.md).
-- Read about the [kinds of projects](reference/projects.md) before you set up your own.
+- Read about the [kinds of projects](reference/projects.md), then [set up your own](guides/dbflux-project.md).
 - If something doesn't work, see [Solve problems](guides/troubleshooting.md).

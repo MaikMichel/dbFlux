@@ -11,6 +11,8 @@ dbFlux works in a folder that is a project. Two things describe it: where the co
 | Passwords | in the secret storage of VS Code | in `apply.env`, which Git ignores |
 | Recognized by | the configuration you saved for this folder | `build.env` in the project folder |
 
+How to set them up: [dbFlux project](../guides/dbflux-project.md), [dbFlow project](../guides/dbflow-project.md).
+
 The status bar shows **dbFlux** or **dbFlow**. Click it to open the configuration: the panel in a dbFlux project, the two files in a dbFlow project. If a folder has both, it is a dbFlow project.
 
 ## Project modes
@@ -25,7 +27,7 @@ In `MultiSchema`, the tables are in the data schema, the business logic is in th
 
 In `build.env`, the modes are called `SINGLE`, `MULTI` and `FLEX`. A project with a REST connection is always `SingleSchema`.
 
-**dbFlux: Enable FlexMode** turns a `SingleSchema` or `MultiSchema` project into a `FlexSchema` project. There is no way back.
+[**dbFlux: Enable FlexMode**](../guides/flex.md#change-an-existing-project-to-flexschema) turns a `SingleSchema` or `MultiSchema` project into a `FlexSchema` project. There is no way back.
 
 ## Which user connects
 
@@ -43,7 +45,7 @@ With SQL*Net, the folder of a file decides:
 
 A leading number in the folder name doesn't count: files in `db/010_hr` run as `hr`.
 
-Over REST, all files run in the schema rest_compile is installed in. Files in `db/_setup` can't be compiled.
+[Over REST](../guides/rest-connection.md), all files run in the schema rest_compile is installed in. Files in `db/_setup` can't be compiled.
 
 ## Project mode detection
 

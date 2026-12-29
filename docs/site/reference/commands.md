@@ -8,18 +8,18 @@ The commands that exist only as buttons or menu items of a view are not listed h
 
 | Command | Key | Notes | ID |
 |---|---|---|---|
-| Initialize Project structure (dbFlux) | | only in a folder without a configuration | `dbFlux.initializeProject` |
-| Configure Project structure (dbFlux) | | dbFlux projects | `dbFlux.configureProject` |
-| Initialize Project structure (dbFlow) | | only in a folder without a configuration | `dbFlux.initialize.dbFlow.Project` |
-| Configure Project structure (dbFlow) | | dbFlow projects | `dbFlux.configure.dbFlow.Project` |
-| Show REST Compile Installation Guide | | in every folder | `dbFlux.showRESTCompileGuide` |
-| [Set Schema Password](projects.md#which-user-connects) | | not in `SingleSchema` | `dbFlux.setSchemaPassword` |
-| [Reset password](../guides/troubleshooting.md#ora-01017-the-password-is-wrong) | | | `dbFlux.resetPassword` |
-| [Enable FlexMode](projects.md#project-modes) | | not in `FlexSchema`, not over REST | `dbFlux.enableFlexMode` |
-| [Add Schema](projects.md#project-modes) | | only in `FlexSchema` | `dbFlux.addSchema` |
-| [Add Workspace](projects.md#project-modes) | | only in `FlexSchema` | `dbFlux.addWorkspace` |
-| Convert Project to dbFlow - Project | | dbFlux projects, not over REST | `dbFlux.convert.to.dbFlow` |
-| Remove dbFlux configuration from workspace | | dbFlux projects | `dbFlux.removeConfiguration` |
+| [Initialize Project structure (dbFlux)](../guides/dbflux-project.md#start-a-new-project) | | only in a folder without a configuration | `dbFlux.initializeProject` |
+| [Configure Project structure (dbFlux)](../guides/dbflux-project.md#change-the-configuration) | | dbFlux projects | `dbFlux.configureProject` |
+| [Initialize Project structure (dbFlow)](../guides/dbflow-project.md#start-a-new-project) | | only in a folder without a configuration | `dbFlux.initialize.dbFlow.Project` |
+| [Configure Project structure (dbFlow)](../guides/dbflow-project.md#change-the-configuration) | | dbFlow projects | `dbFlux.configure.dbFlow.Project` |
+| [Show REST Compile Installation Guide](../guides/rest-connection.md#install-rest_compile) | | in every folder | `dbFlux.showRESTCompileGuide` |
+| [Set Schema Password](../guides/passwords.md#give-a-schema-its-own-password) | | not in `SingleSchema` | `dbFlux.setSchemaPassword` |
+| [Reset password](../guides/passwords.md#correct-a-mistyped-password) | | | `dbFlux.resetPassword` |
+| [Enable FlexMode](../guides/flex.md#change-an-existing-project-to-flexschema) | | not in `FlexSchema`, not over REST | `dbFlux.enableFlexMode` |
+| [Add Schema](../guides/flex.md#add-a-schema) | | only in `FlexSchema` | `dbFlux.addSchema` |
+| [Add Workspace](../guides/flex.md#add-a-workspace) | | only in `FlexSchema` | `dbFlux.addWorkspace` |
+| [Convert Project to dbFlow - Project](../guides/dbflow-project.md#turn-a-dbflux-project-into-a-dbflow-project) | | dbFlux projects, not over REST | `dbFlux.convert.to.dbFlow` |
+| [Remove dbFlux configuration from workspace](../guides/dbflux-project.md#remove-the-configuration) | | dbFlux projects | `dbFlux.removeConfiguration` |
 | [Reload dbFlux](../guides/troubleshooting.md#a-change-has-no-effect) | | | `dbFlux.reloadExtension` |
 
 ## Database code
