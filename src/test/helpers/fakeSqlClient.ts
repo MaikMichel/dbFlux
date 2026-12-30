@@ -11,12 +11,12 @@ import { fakesDir } from './paths';
 export type SqlClientScenario = 'success' | 'ora' | 'pls' | 'sp2';
 
 // canned answer of the client: what it prints and how it exits
-// ora: "whenever sqlerror exit sql.sqlcode" exits with ORA-00942 mod 256
+// ora: "whenever sqlerror exit failure" exits with 1
 // pls: compile errors don't raise, the client exits 0 and prints the problem lines
 // sp2: SQL*Plus errors are not caught by "whenever sqlerror", the client exits 0
 const scenarios: Record<SqlClientScenario, { output: string, exitCode: number }> = {
 	success: { output: 'success.txt',   exitCode: 0 },
-	ora:     { output: 'ora-error.txt', exitCode: 174 },
+	ora:     { output: 'ora-error.txt', exitCode: 1 },
 	pls:     { output: 'pls-error.txt', exitCode: 0 },
 	sp2:     { output: 'sp2-error.txt', exitCode: 0 },
 };

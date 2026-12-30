@@ -310,14 +310,21 @@
       onProjectModeChange();
     }
 
+    function defaultDbAppUser(mode) {
+      return mode === 'SINGLE' ? value('projectName') : value('projectName') + '_depl';
+    }
+
+    // the user follows the project mode only while it is empty or the default of the mode before:
+    // on load the mode has not changed, so a stored user stays
+    let shownProjectMode = value('projectType');
     function onProjectModeChange() {
       const mode = value('projectType');
       document.getElementById('section-non-flex-content').style.display = mode === 'FLEX' ? 'none' : '';
-      const projectName = value('projectName');
       const dbAppUser = document.getElementById('dbAppUser');
-      if (!dbAppUser.value || dbAppUser.value === projectName || dbAppUser.value === projectName + '_depl') {
-        dbAppUser.value = mode === 'SINGLE' ? projectName : projectName + '_depl';
+      if (!dbAppUser.value || (mode !== shownProjectMode && dbAppUser.value === defaultDbAppUser(shownProjectMode))) {
+        dbAppUser.value = defaultDbAppUser(mode);
       }
+      shownProjectMode = mode;
     }
 
     // the default alias of a new configuration follows the schema until the user enters another one

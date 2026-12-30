@@ -49,7 +49,7 @@ function export_app() {
       printf "${CLR_LVIOLETE}$(date '+%d.%m.%Y %H:%M:%S') >> apex export -applicationid ${DBFLOW_DIR_APPID} -split ${NC}${CLR_ORANGE}${DBFLOW_EXPORT_OPTION}${NC}\n"
       # the export itself
       sql -s -l ${CONN_DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS} << EOF
-        WHENEVER SQLERROR EXIT SQL.SQLCODE
+        WHENEVER SQLERROR EXIT FAILURE
         apex export -applicationid ${DBFLOW_DIR_APPID} -split ${DBFLOW_EXPORT_OPTION}
 EOF
 

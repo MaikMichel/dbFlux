@@ -7,7 +7,7 @@ import { showConfig } from '../../../helper/ConfigurationManager';
 import { decodePassword, parseEnvFile } from '../../../helper/EnvFile';
 import { GenerateDBFlowProjectProvider, registerCreateDBFlowProject } from '../../../provider/GenerateDBFlowProjectProvider';
 import { CommandDriver } from '../../helpers/commandDriver';
-import { FakeWebviews, IFakeWebviewPanel } from '../../helpers/fakeWebview';
+import { FakeWebviews, IFakeWebviewPanel, runPage } from '../../helpers/fakeWebview';
 import { withEnvironment } from '../../helpers/environment';
 import { dbFlowEnvFiles, dbFlowRest, levelAValues } from '../../helpers/fixtureProjects';
 import { shellDir } from '../../helpers/paths';
@@ -260,6 +260,36 @@ suite('Level A: dbFlow configuration panel', function () {
 		test('an empty or missing name is derived from the project name', async () => {
 			assert.deepStrictEqual(await saved(['PROJECT=demo', 'PROJECT_MODE=SINGLE', 'APP_SCHEMA='], {}),
 				['PROJECT=demo', 'PROJECT_MODE=SINGLE', 'APP_SCHEMA=demo', 'WORKSPACE=demo']);
+		});
+	});
+
+	suite('deployment user (#145)', () => {
+		async function openPage(mode: string, dbAppUser: string) {
+			const build = `PROJECT=demo\nPROJECT_MODE=${mode}\n`;
+			writeProjectFiles(testWorkspaceRoot(), { 'build.env': build, 'apply.env': `CONN_MODE=SQLNET\nDB_APP_USER=${dbAppUser}\n` });
+			return runPage((await openPanel('dbFlux.configure.dbFlow.Project')).html());
+		}
+
+		for (const [mode, user] of [['FLEX', 'demo'], ['MULTI', 'demo'], ['SINGLE', 'demo_depl'], ['SINGLE', 'demo'], ['FLEX', 'demo_depl']]) {
+			test(`${mode}: opening the panel keeps the stored user ${user}`, async () => {
+				assert.strictEqual((await openPage(mode, user)).value('dbAppUser'), user);
+			});
+		}
+
+		test('the default of the mode before follows a change of the project mode', async () => {
+			const page = await openPage('SINGLE', 'demo');
+			page.change('projectType', 'MULTI', 'onProjectModeChange');
+			assert.strictEqual(page.value('dbAppUser'), 'demo_depl');
+			page.change('projectType', 'SINGLE', 'onProjectModeChange');
+			assert.strictEqual(page.value('dbAppUser'), 'demo');
+		});
+
+		test('another user stays when the project mode changes, an empty one gets the default', async () => {
+			const page = await openPage('FLEX', 'demo');
+			page.change('projectType', 'MULTI', 'onProjectModeChange');
+			assert.strictEqual(page.value('dbAppUser'), 'demo');
+			page.change('dbAppUser', '', 'onProjectModeChange');
+			assert.strictEqual(page.value('dbAppUser'), 'demo_depl');
 		});
 	});
 
@@ -558,6 +588,19 @@ suite('Level A: dbFlow configuration panel', function () {
 
 				await panel.send({ ...unchanged, restAppIdMap: '100:200' });
 				assert.deepStrictEqual([assignments('APP_ID_MAP'), assignments('REST_APP_ID_MAP')], [['APP_ID_MAP="100:200"'], []]);
+			});
+
+			test('a map under the old name moves to APP_ID_MAP when the save switches to SQLNET (#145)', async () => {
+				const panel = await openRestProject({ REST_APP_ID_MAP: 'REST_APP_ID_MAP="100:200"' });
+				await panel.send({ ...sqlnetInitMessage, command: 'save' });
+				assert.deepStrictEqual([assignments('APP_ID_MAP'), assignments('REST_APP_ID_MAP')], [['APP_ID_MAP="100:200"'], []]);
+			});
+
+			test('switching to SQLNET keeps an APP_ID_MAP next to the old name (#145)', async () => {
+				const line = 'APP_ID_MAP="100:200"';
+				const panel = await openRestProject({ REST_APP_ID_MAP: 'REST_APP_ID_MAP="1:2"', APP_ID_MAP: line });
+				await panel.send({ ...sqlnetInitMessage, command: 'save' });
+				assert.deepStrictEqual([assignments('APP_ID_MAP'), assignments('REST_APP_ID_MAP')], [[line], []]);
 			});
 
 			test('APP_ID_MAP wins over the old name', async () => {

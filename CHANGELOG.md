@@ -57,6 +57,10 @@
 - Fix: #139 With another name for the `db` folder (`dbFlux.mapping.dbFolder`), schema and object exports, the utPLSQL package commands and Add Custom Trigger Run use that folder
 - Chg: #139 Add Custom Trigger Run is not offered in REST mode, where triggers never run; `ctrl+alt+g` is bound only in dbFlux and dbFlow projects; the three Wrap Selection commands have different titles
 - Fix: #142 Run SQLcl and Run SQL+ - the message VS Code shows when the client fails no longer contains the password
+- Fix: #145 SQLNET - a task that fails with an ORA number that is a multiple of 256 (e.g. ORA-01536, quota exceeded) no longer looks successful, and Compile Schemas fails when the compile run itself raises an error
+- Fix: #145 Opening the dbFlow config panel no longer changes the deployment user (`demo` to `demo_depl` or back); it follows the project mode only when you change it
+- Fix: #145 dbFlow config panel - an old `REST_APP_ID_MAP` moves to `APP_ID_MAP` also when the same save switches to SQLNET
+- Fix: #145 Export DB Object (current) and Lock current File are available with another name for the `db` folder
 - Fix: #143 The Wrap Selection with Logging Method commands are in the command palette when text is selected
 - Fix: The `OS-Time` line in the terminal no longer ends in `,5N` on macOS
 - Fix: #15 dbLock locks only files of the project below `db/` and `static/`; the button in the dbLock view says so for any other file. Unlock current File is offered for every file, so a lock set by accident can be removed

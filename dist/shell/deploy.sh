@@ -22,7 +22,8 @@ printf "${CLR_LBLUE}OS-Time:${NC}     ${WHITE}${MDATE}${NC}\n"
 
 # define settings array
 settings=()
-settings+=( "WHENEVER SQLERROR EXIT SQL.SQLCODE" )
+# not sql.sqlcode: the OS cuts it to 8 bits, so an ORA number that is a multiple of 256 (ORA-01536) exits 0
+settings+=( "WHENEVER SQLERROR EXIT FAILURE" )
 # a file that can't be opened (SP2-0310) is no SQL error: without this the client goes on and exits 0
 settings+=( "WHENEVER OSERROR EXIT FAILURE" )
 settings+=( "    set linesize 2500" )
@@ -73,7 +74,7 @@ call_settings+=( "set linesize 5000" )
 # only SQL*Plus prints a clob: SQLcl would write a warning about this LONG setting into the output
 [[ ${DBFLOW_SQLCLI} != "sqlplus" ]] || call_settings+=( "set long 100000000" )
 call_settings+=( "set longchunksize 32767" )
-call_settings+=( "whenever sqlerror exit sql.sqlcode rollback" )
+call_settings+=( "whenever sqlerror exit failure rollback" )
 
 # used when admin user is sys
 DBA_OPTION=""

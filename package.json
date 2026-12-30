@@ -490,7 +490,7 @@
 				"command": "dbFlux.exportObject",
 				"title": "Export DB Object (current)",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && resourceDirname =~ /^.*(\\\\|\\/)db(\\\\|\\/).*$/"
+				"enablement": "inDbFlowProject && isInDbFolder"
 			},
 			{
 				"command": "dbFlux.exportStaticFiles",
@@ -604,7 +604,7 @@
 				"command": "dbFlux.lockCurrentFile",
 				"title": "Lock current File",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject && dbLockEnabled && (resourceDirname =~ /^.*(\\\\|\\/)db(\\\\|\\/).+$/ || resourceDirname =~ /^.*(\\\\|\\/)static(\\\\|\\/).+$/)"
+				"enablement": "inDbFlowProject && dbLockEnabled && (isInDbFolder || resourceDirname =~ /^.*(\\\\|\\/)static(\\\\|\\/).+$/)"
 			},
 			{
 				"command": "dbFlux.unlockCurrentFile",

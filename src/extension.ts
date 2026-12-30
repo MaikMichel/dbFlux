@@ -49,6 +49,12 @@ export function isInTestFolder(relativePath: string): boolean {
   return dbFolder === ConfigurationManager.getDBFolderName() && !!schema && tests === "tests" && packages === "packages" && !!file;
 }
 
+// a file below a schema folder of the db folder (relative path)
+export function isInDbFolder(relativePath: string): boolean {
+  const dbFolder = `${ConfigurationManager.getDBFolderName()}/`;
+  return relativePath.startsWith(dbFolder) && relativePath.slice(dbFolder.length).includes("/");
+}
+
 export async function activate(context: ExtensionContext) {
   LoggingService.logDebug('Initialize Extension Manager');
 
@@ -125,19 +131,10 @@ export async function activate(context: ExtensionContext) {
 
     const updateContext = (editor?: TextEditor) => {
       LoggingService.logDebug('Setting dynamic Context Infos');
-      if (!editor || !editor.document) {
-          commands.executeCommand("setContext", "isInTestDir", false);
-          return;
-      }
-
-      const workspaceFolder = workspace.getWorkspaceFolder(editor.document.uri);
-      if (!workspaceFolder) {
-          commands.executeCommand("setContext", "isInTestDir", false);
-          return;
-      }
-
-      const relativePath = workspace.asRelativePath(editor.document.uri);
-      commands.executeCommand("setContext", "isInTestDir", isInTestFolder(relativePath));
+      const uri = editor?.document?.uri;
+      const relativePath = uri && workspace.getWorkspaceFolder(uri) ? workspace.asRelativePath(uri) : undefined;
+      commands.executeCommand("setContext", "isInTestDir", relativePath !== undefined && isInTestFolder(relativePath));
+      commands.executeCommand("setContext", "isInDbFolder", relativePath !== undefined && isInDbFolder(relativePath));
     };
 
     // check at start
@@ -386,6 +383,7 @@ export async function activate(context: ExtensionContext) {
 
     context.subscriptions.push(workspace.onDidChangeConfiguration( ( event ) => {
       if ( event.affectsConfiguration( 'dbFlux.mapping.dbFolder' ) ) {
+        updateContext(window.activeTextEditor);
         if (!existsSync(join(workspace.workspaceFolders![0].uri.fsPath, ConfigurationManager.getDBFolderName()))){
           window.setStatusBarMessage(`dbFlux: Databasefolder: ${ConfigurationManager.getDBFolderName()} does not exists! Change workspace settings ...`, 3000);
         } else {

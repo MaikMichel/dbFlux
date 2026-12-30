@@ -7,6 +7,7 @@ import { IEnvironmentSnapshot, loadEnvironmentSnapshot, runSnapshotScript } from
 import { createFakeSqlClient, IFakeSqlClient, SqlClientScenario } from '../../helpers/fakeSqlClient';
 import { problemMatcherRegexp } from '../../helpers/commandDriver';
 import { levelBClients, levelBPlaceholders, levelBValues } from '../../helpers/fixtureProjects';
+import { shellDir } from '../../helpers/paths';
 import { createScriptProject, writeProjectFiles } from '../../helpers/testProject';
 
 // Level B of the SQLNET cells of a/compileCells.snapshot.test.ts: the scripts run with the
@@ -308,6 +309,14 @@ for (const cli of clients) {
 			assert.strictEqual(match[3], 'db/demo/sources/packages/demo_pkg.pks');
 		});
 
+		test('an error of compile_schema ends the connection with a failure (#145)', async () => {
+			await run('compileSchemas.SQLNET', 'success');
+
+			const { stdin } = sqlcli.calls()[0];
+			const stop = stdin.indexOf('\nwhenever sqlerror exit failure\n');
+			assert.ok(stop >= 0 && stop < stdin.indexOf('dbms_utility.compile_schema'), stdin);
+		});
+
 		test('a failing connection exits non-zero, the other schemas are still compiled', async () => {
 			const result = await run('compileSchemas.SQLNET.multi', 'success', { 2: 'ora' });
 
@@ -317,3 +326,12 @@ for (const cli of clients) {
 		});
 	});
 }
+
+suite('Level B: exit code of a SQL error (#145)', () => {
+	// the OS cuts sql.sqlcode to 8 bits: ORA-01536 would exit 0
+	test('no script exits with sql.sqlcode', () => {
+		const scripts = fs.readdirSync(shellDir).filter(file => file.endsWith('.sh'));
+		assert.ok(scripts.length > 0);
+		assert.deepStrictEqual(scripts.filter(file => /exit\s+sql\.sqlcode/i.test(fs.readFileSync(path.join(shellDir, file), 'utf8'))), []);
+	});
+});

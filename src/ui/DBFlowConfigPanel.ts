@@ -455,6 +455,20 @@ export class DBFlowConfigPanel {
     return lines.join("\n");
   }
 
+  // the map of a REST project that has it only as REST_APP_ID_MAP, when this save switches to SQLNET:
+  // dbFlow uses APP_ID_MAP there too, but the field is hidden, so the map comes from the file
+  private oldAppIdMap(state: State, previous: State): string | undefined {
+    if (state.connMode === "REST" || previous.connMode !== "REST" || this.readEnvFile(this.applyEnvPath()).APP_ID_MAP) {
+      return undefined;
+    }
+    return previous.restAppIdMap || undefined;
+  }
+
+  private appIdMapLine(appIdMap: string): string {
+    // a map with a variable is shown as written, with its quotes
+    return `APP_ID_MAP=${/["'\\]/.test(appIdMap) ? enteredAssignmentValue(appIdMap) : `"${appIdMap}"`}`;
+  }
+
   private renderApplyEnv(state: State, previous: State): string {
     const lines = ["# Connection Mode", `CONN_MODE=${state.connMode}`, ""];
 
@@ -466,9 +480,7 @@ export class DBFlowConfigPanel {
         `REST_WORKSPACE=${enteredAssignmentValue(state.restWorkspace)}`,
       );
       if (state.restAppIdMap) {
-        // a map with a variable is shown as written, with its quotes
-        const quoted = /["'\\]/.test(state.restAppIdMap) ? enteredAssignmentValue(state.restAppIdMap) : `"${state.restAppIdMap}"`;
-        lines.push(`APP_ID_MAP=${quoted}`);
+        lines.push(this.appIdMapLine(state.restAppIdMap));
       } else {
         lines.push("# APP_ID_MAP=\"100:200,101:201\"");
       }
@@ -497,6 +509,10 @@ export class DBFlowConfigPanel {
         `DB_ADMIN_PWD=${this.encodePasswordValue("DB_ADMIN_PWD", state.dbAdminPwd, previous.dbAdminPwd)}`,
         "",
       );
+      const oldAppIdMap = this.oldAppIdMap(state, previous);
+      if (oldAppIdMap !== undefined) {
+        lines.push(this.appIdMapLine(oldAppIdMap), "");
+      }
     }
 
     lines.push(

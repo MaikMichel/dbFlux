@@ -1,6 +1,6 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
-import { isInTestFolder } from '../../../extension';
+import { isInDbFolder, isInTestFolder } from '../../../extension';
 import { stubMessages } from '../../helpers/commandDriver';
 import { ViewFileDecorationProvider } from '../../../provider/ViewFileDecorationProvider';
 import { DBLockTreeView } from '../../../ui/DBLockTreeView';
@@ -175,6 +175,27 @@ suite('Reload dbFlux', () => {
       (ConfigurationManager as any).getDBFolderName = () => 'database';
       assert.ok(isInTestFolder('database/demo/tests/packages/test_demo.pks'));
       assert.ok(!isInTestFolder('db/demo/tests/packages/test_demo.pks'));
+    } finally {
+      (ConfigurationManager as any).getDBFolderName = original;
+    }
+  });
+
+  test('Export DB Object and Lock current File follow the name of the db folder (#145)', async () => {
+    const manifest = vscode.extensions.getExtension('MaikMichel.dbflow')!.packageJSON;
+    for (const id of ['dbFlux.exportObject', 'dbFlux.lockCurrentFile']) {
+      const { enablement } = manifest.contributes.commands.find((c: { command: string }) => c.command === id);
+      assert.match(enablement, /\bisInDbFolder\b/);
+      assert.doesNotMatch(enablement, /\)db\(/);
+    }
+
+    const original = ConfigurationManager.getDBFolderName;
+    try {
+      assert.ok(isInDbFolder('db/demo/tables/demo.sql'));
+      assert.ok(!isInDbFolder('db/readme.md'));
+      assert.ok(!isInDbFolder('static/f100/src/js/demo.js'));
+      (ConfigurationManager as any).getDBFolderName = () => 'database';
+      assert.ok(isInDbFolder('database/demo/tables/demo.sql'));
+      assert.ok(!isInDbFolder('db/demo/tables/demo.sql'));
     } finally {
       (ConfigurationManager as any).getDBFolderName = original;
     }
