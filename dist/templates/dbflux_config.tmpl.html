@@ -249,12 +249,6 @@
       <label for="restProxy">Proxy <span class="optional-tag">(optional)</span></label>
       <input type="text" id="restProxy" value="{{restProxy}}" placeholder="e.g. http://proxy:8080">
     </div>
-    <div class="form-row">
-      <label for="restAppIdMap">App ID Map <span class="optional-tag">(optional)</span></label>
-      <input type="text" id="restAppIdMap" value="{{restAppIdMap}}"
-             placeholder="e.g. 100:MYAPP,200:OTHERAPP">
-    </div>
-    <div class="hint">Format: APEX_APP_ID:REST_MODULE_NAME, comma-separated for multiple apps</div>
 
   </div>
 
@@ -355,7 +349,6 @@
           restOauthTokenUrl: document.getElementById('restOauthTokenUrl').value,
           restWorkspace:     document.getElementById('restWorkspace').value,
           restAppSchema:     document.getElementById('restAppSchema').value,
-          restAppIdMap:      document.getElementById('restAppIdMap').value,
         });
       } else {
         const projectMode = document.getElementById('projectMode').value;

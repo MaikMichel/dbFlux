@@ -48,7 +48,7 @@ export interface State {
   restOrdsAlias:       string;           // ORDS alias of the app schema in both URLs, see helper/RestUrls.ts
   restSqlUrl:          string;           // REST_SQL_URL
   restOauthTokenUrl:   string;           // REST_OAUTH_TOKEN_URL
-  restAppIdMap:        string;           // REST_APP_ID_MAP
+  restAppIdMap:        string;           // APP_ID_MAP
   restOauthBasicB64:   string;           // REST_OAUTH_BASIC_B64
   restUsesOauth:       string;           // REST_USES_OAUTH (TRUE | FALSE)
   restClientToken:     string;           // REST_CLIENT_TOKEN, only a newly entered one
