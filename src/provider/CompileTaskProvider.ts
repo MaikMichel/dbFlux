@@ -604,7 +604,8 @@ export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, 
       } else {
         const termName = cli;
 
-        // pass the connect string as $1, so bash doesn't interpret special chars in the password
+        // the connect string goes through the environment: VS Code shows the arguments of a terminal in its
+        // message when the client fails. Quoted, so bash doesn't interpret special chars in the password
         // a double quote can't be escaped inside the quoted password of a connect string,
         // so treat such a password as missing and ask for one in VS Code
         if (passWord.includes('"')) {
@@ -618,7 +619,12 @@ export function registerRunSQLcli(projectInfos: IProjectInfos, command: string, 
           }
         }
         const connectString = `${connectionUser}/"${passWord}"@${projectInfos.dbTns}`;
-        const term = window.createTerminal(termName, 'bash', ['-cl', cli + ' "$1"', cli, connectString]);
+        const term = window.createTerminal({
+          name: termName,
+          shellPath: 'bash',
+          shellArgs: ['-cl', `connect="$DBFLUX_CONNECT"; unset DBFLUX_CONNECT; ${cli} "$connect"`],
+          env: { DBFLUX_CONNECT: connectString }
+        });
 
           // listen only for this terminal and remove the listener once it is closed
           const closeListener = window.onDidCloseTerminal(event => {

@@ -56,6 +56,8 @@
 - Fix: #139 The export and test commands show the real error; before, every error was reported as a missing SQL client, in REST mode too
 - Fix: #139 With another name for the `db` folder (`dbFlux.mapping.dbFolder`), schema and object exports, the utPLSQL package commands and Add Custom Trigger Run use that folder
 - Chg: #139 Add Custom Trigger Run is not offered in REST mode, where triggers never run; `ctrl+alt+g` is bound only in dbFlux and dbFlow projects; the three Wrap Selection commands have different titles
+- Fix: #142 Run SQLcl and Run SQL+ - the message VS Code shows when the client fails no longer contains the password
+- Fix: #143 The Wrap Selection with Logging Method commands are in the command palette when text is selected
 - Fix: The `OS-Time` line in the terminal no longer ends in `,5N` on macOS
 - Fix: #15 dbLock locks only files of the project below `db/` and `static/`; the button in the dbLock view says so for any other file. Unlock current File is offered for every file, so a lock set by accident can be removed
 - Fix: #16 A new, empty file is filled with the snippet dbFlux ships for its object type also without a PL/SQL extension, and never the file that was open before

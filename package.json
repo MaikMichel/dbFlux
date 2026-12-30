@@ -580,19 +580,19 @@
 				"command": "dbFlux.wrapLogSelection",
 				"title": "Wrap Selection with Logging Method",
 				"category": "dbFlux",
-				"enablement": "editorTextFocus && editorHasSelection"
+				"enablement": "editorHasSelection"
 			},
 			{
 				"command": "dbFlux.wrapLogSelection.down",
 				"title": "Wrap Selection with Logging Method (below the line)",
 				"category": "dbFlux",
-				"enablement": "editorTextFocus && editorHasSelection"
+				"enablement": "editorHasSelection"
 			},
 			{
 				"command": "dbFlux.wrapLogSelection.up",
 				"title": "Wrap Selection with Logging Method (above the line)",
 				"category": "dbFlux",
-				"enablement": "editorTextFocus && editorHasSelection"
+				"enablement": "editorHasSelection"
 			},
 			{
 				"command": "dbFlux.gotoToFolder",
