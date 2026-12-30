@@ -7,11 +7,10 @@ import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskP
 import { removeStaticFileRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
+import { runWithSqlCli } from "../helper/SqlCli";
 import { getActiveFileUri, getRelativePartsFromFile, getWorkingFile, getWorkspaceRootPath, ltrim, matchRuleShort } from "../helper/utilities";
 import { existsSync } from "fs";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const which = require('which');
 
 interface RemoveTaskDefinition extends TaskDefinition {
   name: string;
@@ -141,14 +140,8 @@ export function registerRemoveCurrentStaticFileCommand(projectInfos: IProjectInf
             return;
           }
 
-          const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST"
-            ? Promise.resolve()
-            : which(ConfigurationManager.getCliToUseForCompilation());
-
-          cliCheck.then(async () => {
+          void runWithSqlCli(projectInfos, async () => {
             await removeStaticFileRequest.run({});
-          }).catch(() => {
-            window.showErrorMessage('dbFlux: No executable "sql" found on path!');
           });
         }
       }

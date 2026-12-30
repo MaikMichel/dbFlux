@@ -133,6 +133,14 @@
 					"when": "false"
 				},
 				{
+					"command": "dbflux.dblock.treeview.item_clicked",
+					"when": "false"
+				},
+				{
+					"command": "dbflux.dblock.treeview.view_refresh",
+					"when": "false"
+				},
+				{
 					"command": "dbFlux.initializeProject",
 					"when": "!inDbFlowProject"
 				},
@@ -530,7 +538,7 @@
 				"command": "dbFlux.addCustomTriggerRun",
 				"title": "Add Custom Trigger Run",
 				"category": "dbFlux",
-				"enablement": "inDbFlowProject"
+				"enablement": "inDbFlowProject && !isRestMode"
 			},
 			{
 				"command": "dbFlux.executeTests",
@@ -576,13 +584,13 @@
 			},
 			{
 				"command": "dbFlux.wrapLogSelection.down",
-				"title": "Wrap Selection with Logging Method",
+				"title": "Wrap Selection with Logging Method (below the line)",
 				"category": "dbFlux",
 				"enablement": "editorTextFocus && editorHasSelection"
 			},
 			{
 				"command": "dbFlux.wrapLogSelection.up",
-				"title": "Wrap Selection with Logging Method",
+				"title": "Wrap Selection with Logging Method (above the line)",
 				"category": "dbFlux",
 				"enablement": "editorTextFocus && editorHasSelection"
 			},
@@ -643,7 +651,8 @@
 			},
 			{
 				"command": "dbFlux.gotoToFolder",
-				"key": "ctrl+alt+g"
+				"key": "ctrl+alt+g",
+				"when": "inDbFlowProject"
 			},
 			{
 				"command": "dbFlux.wrapLogSelection",

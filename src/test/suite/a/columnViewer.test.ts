@@ -307,6 +307,8 @@ suite('Column viewer', () => {
 			const snippet = readSnippets().my_output;
 			assert.strictEqual(snippet.scope, 'dbflux.column_context');
 			assert.deepStrictEqual(snippet.body, ["dbms_output.put_line('§{DBFLUX_COLUMN}');", 'line three']);
+			// only the placeholders with braces are replaced
+			assert.deepStrictEqual(snippet.description.match(/§[^\s,.']+/g), ['§{DBFLUX_COLUMN}', '§{dbflux_column}', '§{DBFLUX_TABLE}', '§{dbflux_table}']);
 			assert.deepStrictEqual(messages.infos, ['ObjectType "my_output" Snippet added to snippet file: .vscode/dbflux.code-snippets']);
 		});
 

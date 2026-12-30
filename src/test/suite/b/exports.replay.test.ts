@@ -27,7 +27,7 @@ interface IRun {
 	snapshot: IEnvironmentSnapshot;
 	p: IExportProject;
 	// runs the script; client: DBFLOW_SQLCLI, output: files the fake prints per call (1-based)
-	run(options?: { client?: string, scenario?: SqlClientScenario, outputs?: Record<number, string> }): Promise<IScriptResult>;
+	run(options?: { client?: string, dbFolder?: string, scenario?: SqlClientScenario, outputs?: Record<number, string> }): Promise<IScriptResult>;
 	calls(): ISqlClientCall[];
 	logon: string;
 }
@@ -52,6 +52,9 @@ function exportSuite(cell: string, title: string, body: (ctx: () => IRun) => voi
 						const env = sqlcli.env(options.scenario ?? 'success');
 						if (options.client) {
 							env.DBFLOW_SQLCLI = options.client;
+						}
+						if (options.dbFolder) {
+							env.DBFLOW_DB_FOLDER = options.dbFolder;
 						}
 						for (const [n, content] of Object.entries(options.outputs ?? {})) {
 							const file = path.join(outputDir, `${n}.out`);
@@ -182,6 +185,16 @@ exportSuite('exportSchema', 'Export DB Schema into Folder (export_schema.sh)', c
 			assert.ok(c[0].stdin.includes(`${target} := to_base64(get_zip(p_grant_with_object => false));`), c[0].stdin);
 			assert.strictEqual(fs.readFileSync(path.join(project, 'db', `${p.appSchemaFolder}_new`, 'sources/packages/demo_pkg.pks'), 'utf8'), packageSpecSource);
 			assert.match(result.plain, /export done/);
+		});
+
+		test(`${client}: exports into the db folder of the settings (#139)`, async () => {
+			const { p, project, run } = ctx();
+			fs.renameSync(path.join(project, 'db'), path.join(project, 'my database'));
+			const result = await run({ client, dbFolder: 'my database', outputs: { 1: base64Zip(exportedPackage) } });
+
+			assert.strictEqual(result.code, 0, out(result));
+			assert.strictEqual(fs.readFileSync(path.join(project, 'my database', `${p.appSchemaFolder}_new`, 'sources/packages/demo_pkg.pks'), 'utf8'), packageSpecSource);
+			assert.ok(!fs.existsSync(path.join(project, 'db')), 'no db folder is created');
 		});
 
 		test(`${client}: fails and shows the error when the export raises`, async () => {

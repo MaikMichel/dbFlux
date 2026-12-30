@@ -57,8 +57,8 @@ export async function addColumnSnippet() {
   await writeWorkspaceSnippet(state.snippetName, {
     "scope": "dbflux.column_context",
     "body" : content?.replaceAll("\r\n", "\n").split("\n"),
-    "description": "dbFlux will replace the placeholders (§DBFLUX_COLUMN, §{DBFLUX_COLUMN}, §dbflux_column, §{dbflux_column}, "+
-                                                         "§DBFLUX_TABLE, §{DBFLUX_TABLE}, §dbflux_table, §{dbflux_table}). YOU HAVE TO USE: '§'!"
+    "description": "dbFlux will replace the placeholders §{DBFLUX_COLUMN}, §{dbflux_column}, §{DBFLUX_TABLE} and §{dbflux_table}. "+
+                   "YOU HAVE TO USE: '§' and the braces!"
   });
 }
 

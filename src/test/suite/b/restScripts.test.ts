@@ -620,6 +620,14 @@ suite('Level B: REST scripts follow the Client contract', () => {
 		});
 	});
 
+	// #139: dbFlux.mapping.dbFolder
+	test('exportSchema: exports into the db folder of the settings', async () => {
+		const cell = cellNamed('exportSchema');
+		const result = await run(cell, false, { DBFLOW_DB_FOLDER: 'database' });
+		assert.strictEqual(result.code, 0, output(result));
+		assertProjectFiles({ ...cell.files!, 'database/demo_new/sources/packages/demo_pkg.pks': 'new' });
+	});
+
 	suite('failed exports', () => {
 		test('restores the application when the archive is broken', async () => {
 			const result = await run(exportApp, true, {}, answering(exportApp, { contentType: 'application/zip', body: 'no zip' }));

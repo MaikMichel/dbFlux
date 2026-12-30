@@ -5,12 +5,11 @@ import { getAllFoldersButNotTheLastFolder, getLastFolderFromFolderPath } from ".
 import { configurationReady, AbstractBashTaskProvider, getProjectInfos, IBashInfos, IProjectInfos } from "./AbstractBashTaskProvider";
 import { restServerReady } from "../helper/RestApiUtils";
 import { RestTaskStore } from "../stores/RestTaskStore";
-import { ExtensionContext, commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, window, workspace } from "vscode";
+import { ExtensionContext, commands, ShellExecution, Task, TaskDefinition, TaskProvider, TaskScope, Uri, workspace } from "vscode";
 import { exportRESTRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
+import { runWithSqlCli } from "../helper/SqlCli";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const which = require('which');
 
 interface RestTaskDefinition extends TaskDefinition {
   name: string;
@@ -105,16 +104,12 @@ export function registerExportRESTCommand(projectInfos: IProjectInfos, context: 
           return;
         }
 
-        const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST" ? Promise.resolve() : which('sql');
-        cliCheck.then(async () => {
+        void runWithSqlCli(projectInfos, async () => {
           const restModule = await RestTaskStore.getInstance().getRestModule(projectInfos);
           if (restModule !== undefined) {
             await exportRESTRequest.run({ restModule });
           }
-        }).catch((e: any) => {
-          console.error(e);
-          window.showErrorMessage('dbFlux: No executable "sql" found on path!');
-        });
+        }, 'sql');
       }
     }
   });

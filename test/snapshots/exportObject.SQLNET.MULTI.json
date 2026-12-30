@@ -7,6 +7,7 @@
     "DBFLOW_DBPASS": "{{APP_PWD}}",
     "DBFLOW_DBTNS": "{{TNS}}",
     "DBFLOW_DBUSER": "demo_multi_depl[demo_multi_app]",
+    "DBFLOW_DB_FOLDER": "db",
     "DBFLOW_EXP_FNAME": "demo_pkg.pks",
     "DBFLOW_EXP_FOLDER": "sources/packages",
     "DBFLOW_EXP_GRANTS_W_OBJ": "false",

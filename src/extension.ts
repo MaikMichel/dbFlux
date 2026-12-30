@@ -43,6 +43,12 @@ import { registerTaskProviders } from "./provider/TaskProviders";
 // import { ApplicationItemsCompletitionProvider } from "./provider/ApplicationItemsCompletitionProvider";
 
 
+// a file in <db folder>/<schema>/tests/packages (relative path)
+export function isInTestFolder(relativePath: string): boolean {
+  const [dbFolder, schema, tests, packages, file] = relativePath.split("/");
+  return dbFolder === ConfigurationManager.getDBFolderName() && !!schema && tests === "tests" && packages === "packages" && !!file;
+}
+
 export async function activate(context: ExtensionContext) {
   LoggingService.logDebug('Initialize Extension Manager');
 
@@ -88,6 +94,14 @@ export async function activate(context: ExtensionContext) {
   // one provider per task type; commands submit a run request instead of registering their own
   registerTaskProviders(context);
 
+  // a new dbFlow project: until this reload dbFlux is not active in the folder, so nothing below is registered
+  tasks.onDidEndTask((e) => {
+    if (e.execution.task.definition.type === "dbFlux" && e.execution.task.name === "createDBFlow") {
+      window.showInformationMessage(`dbFlow Project initialized, reloading extension settings`);
+      commands.executeCommand("dbFlux.reloadExtension");
+    }
+  }, undefined, context.subscriptions);
+
   LoggingService.logDebug('Determining Mode');
   const dbFluxMode = getDBFlowMode(context);
 
@@ -123,10 +137,7 @@ export async function activate(context: ExtensionContext) {
       }
 
       const relativePath = workspace.asRelativePath(editor.document.uri);
-      const regex = /^db\/[^/]+\/tests\/packages\//; // Path rule: db/*/tests/packages/
-
-      const isValidPath = regex.test(relativePath);
-      commands.executeCommand("setContext", "isInTestDir", isValidPath);
+      commands.executeCommand("setContext", "isInTestDir", isInTestFolder(relativePath));
     };
 
     // check at start
@@ -361,11 +372,6 @@ export async function activate(context: ExtensionContext) {
           case "convert2dbFlow" : {
             rmDBFluxConfig(context);
             showInformationProgress(`dbFlux Mode is now: 'dbFlow'`);
-            break;
-          }
-          case "createDBFlow" : {
-            window.showInformationMessage(`dbFlow Project initialized, reloading extension settings`);
-            commands.executeCommand("dbFlux.reloadExtension");
             break;
           }
           // case "compileFile" : {

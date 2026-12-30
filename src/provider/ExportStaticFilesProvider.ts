@@ -7,12 +7,11 @@ import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskP
 import { exportCurrentStaticFileRequest, exportStaticFilesRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
+import { runWithSqlCli } from "../helper/SqlCli";
 import { getActiveFileUri, getRelativePartsFromFile, getWorkingFile, getWorkspaceRootPath, ltrim, matchRuleShort } from "../helper/utilities";
 import { existsSync } from "fs";
 import { ExportTaskStore } from "../stores/ExportTaskStore";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const which = require('which');
 
 interface ExportTaskDefinition extends TaskDefinition {
   name: string;
@@ -111,11 +110,7 @@ export function registerExportStaticFilesCommand(projectInfos: IProjectInfos, co
           return;
         }
 
-        const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST"
-          ? Promise.resolve()
-          : which(ConfigurationManager.getCliToUseForCompilation());
-
-        cliCheck.then(async () => {
+        void runWithSqlCli(projectInfos, async () => {
           const appFolder = await ExportTaskStore.getInstance().getAppID(projectInfos, false);
 
           if (appFolder !== undefined) {
@@ -124,8 +119,6 @@ export function registerExportStaticFilesCommand(projectInfos: IProjectInfos, co
             window.setStatusBarMessage('dbFlux: No Application found or selected', 2000);
           }
 
-        }).catch(() => {
-          window.showErrorMessage(`dbFlux: No executable "${ConfigurationManager.getCliToUseForCompilation()}" found on path!`);
         });
       }
 
@@ -246,14 +239,8 @@ export function registerExportCurrentStaticFileCommand(projectInfos: IProjectInf
             return;
           }
 
-          const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST"
-            ? Promise.resolve()
-            : which(ConfigurationManager.getCliToUseForCompilation());
-
-          cliCheck.then(async () => {
+          void runWithSqlCli(projectInfos, async () => {
             await exportCurrentStaticFileRequest.run({});
-          }).catch(() => {
-            window.showErrorMessage('dbFlux: No executable "sql" found on path!');
           });
         }
       }
