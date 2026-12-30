@@ -205,9 +205,10 @@
       <input type="text" id="restProxy" value="{{restProxy}}" placeholder="http://proxy:8080">
     </div>
     <div class="form-row">
-      <label for="restAppIdMap">REST App ID Map</label>
-      <input type="text" id="restAppIdMap" value="{{restAppIdMap}}" placeholder="1111:1111,2222:2222">
+      <label for="restAppIdMap">App ID Map</label>
+      <input type="text" id="restAppIdMap" value="{{restAppIdMap}}" placeholder="100:200,101:201">
     </div>
+    <div class="hint">For dbFlow: source:target, the ID an application is installed with. Leave it empty to keep all IDs, else list every application.</div>
     <div class="form-row">
       <label for="restUsesOauth">Use OAuth</label>
       <input type="checkbox" id="restUsesOauth" onchange="onUsesOauthChange()" {{#if restUsesOauthEnabled}}checked{{/if}}>

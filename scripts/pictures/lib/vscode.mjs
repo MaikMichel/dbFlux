@@ -48,7 +48,7 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 export const SMALL = [820, 540];
 export const PANEL = [820, 700];
-export const REST_PANEL = [820, 860];
+export const REST_PANEL = [820, 800];
 export const LARGE = [1100, 700];
 
 /** A VS Code of its own with dbFlux from the VSIX: a development extension shows a test host title and theme. */

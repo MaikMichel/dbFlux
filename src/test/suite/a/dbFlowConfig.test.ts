@@ -107,9 +107,9 @@ suite('Level A: dbFlow configuration panel', function () {
 		const [task] = await driver.waitForTasks();
 
 		const apply = read('apply.env');
-		assert.deepStrictEqual(['CONN_MODE', 'REST_SQL_URL', 'REST_OAUTH_TOKEN_URL', 'REST_WORKSPACE', 'REST_APP_SCHEMA', 'REST_APP_ID_MAP', 'REST_OAUTH_BASIC_B64', 'DB_TNS'].map(k => line(apply, k)), [
+		assert.deepStrictEqual(['CONN_MODE', 'REST_SQL_URL', 'REST_OAUTH_TOKEN_URL', 'REST_WORKSPACE', 'REST_APP_SCHEMA', 'APP_ID_MAP', 'REST_OAUTH_BASIC_B64', 'DB_TNS'].map(k => line(apply, k)), [
 			'CONN_MODE=REST', `${'REST_SQL_URL'}=${restUrlPrefix}/demo/dbflow/deploy`, `REST_OAUTH_TOKEN_URL=${restUrlPrefix}/demo/oauth/token`,
-			'REST_WORKSPACE=demo', 'REST_APP_SCHEMA=DEMO', 'REST_APP_ID_MAP="1000:2000"', `REST_OAUTH_BASIC_B64=${levelAValues.restBasicB64}`, undefined,
+			'REST_WORKSPACE=demo', 'REST_APP_SCHEMA=DEMO', 'APP_ID_MAP="1000:2000"', `REST_OAUTH_BASIC_B64=${levelAValues.restBasicB64}`, undefined,
 		]);
 		assert.strictEqual(line(read('build.env'), 'PROJECT_MODE'), 'PROJECT_MODE=SINGLE');
 
@@ -530,11 +530,47 @@ suite('Level A: dbFlow configuration panel', function () {
 				assert.strictEqual(readBack('REST_PROXY'), 'http://u:a$CI_PW@new:8080');
 			});
 
-			test('REST_APP_ID_MAP is written as it was, without another pair of quotes', async () => {
-				const line = 'REST_APP_ID_MAP="${CI_HOST}:1"';
-				const panel = await openRestProject({ REST_APP_ID_MAP: line });
+			test('APP_ID_MAP is written as it was, without another pair of quotes', async () => {
+				const line = 'APP_ID_MAP="${CI_HOST}:1"';
+				const panel = await openRestProject({ APP_ID_MAP: line });
 				await panel.send({ ...unchanged, restAppIdMap: '"${CI_HOST}:1"' });
-				assert.deepStrictEqual(assignments('REST_APP_ID_MAP'), [line]);
+				assert.deepStrictEqual(assignments('APP_ID_MAP'), [line]);
+			});
+		});
+
+		// dbFlow 4.0.0 reads APP_ID_MAP and drops REST_APP_ID_MAP
+		suite('app id map (#138)', () => {
+			const shownMap = (panel: IFakeWebviewPanel) => /id="restAppIdMap" value="([^"]*)"/.exec(panel.html())![1];
+
+			test('the map setup.sh wrote is shown, and emptying the field removes it', async () => {
+				const panel = await openRestProject({ APP_ID_MAP: 'APP_ID_MAP="100:200"' });
+				assert.strictEqual(shownMap(panel), '100:200');
+
+				await panel.send({ ...unchanged, restAppIdMap: '100:300' });
+				assert.deepStrictEqual(assignments('APP_ID_MAP'), ['APP_ID_MAP="100:300"']);
+				await panel.send({ ...unchanged, restAppIdMap: '' });
+				assert.deepStrictEqual(assignments('APP_ID_MAP'), []);
+			});
+
+			test('a map under the old name moves to APP_ID_MAP', async () => {
+				const panel = await openRestProject({ REST_APP_ID_MAP: 'REST_APP_ID_MAP="100:200"' });
+				assert.strictEqual(shownMap(panel), '100:200');
+
+				await panel.send({ ...unchanged, restAppIdMap: '100:200' });
+				assert.deepStrictEqual([assignments('APP_ID_MAP'), assignments('REST_APP_ID_MAP')], [['APP_ID_MAP="100:200"'], []]);
+			});
+
+			test('APP_ID_MAP wins over the old name', async () => {
+				const panel = await openRestProject({ REST_APP_ID_MAP: 'REST_APP_ID_MAP="1:2"', APP_ID_MAP: 'APP_ID_MAP="100:200"' });
+				assert.strictEqual(shownMap(panel), '100:200');
+			});
+
+			test('saving in SQLNET keeps the line of the file, whatever the hidden field holds', async () => {
+				const line = "export APP_ID_MAP='100:200'  # test";
+				const panel = await openRestProject({ APP_ID_MAP: line });
+				await panel.send({ ...sqlnetInitMessage, command: 'save', restAppIdMap: '7:8' });
+				assert.strictEqual(assignments('CONN_MODE')[0], 'CONN_MODE=SQLNET');
+				assert.deepStrictEqual(assignments('APP_ID_MAP'), [line]);
 			});
 		});
 

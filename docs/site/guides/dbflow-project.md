@@ -40,6 +40,8 @@ To deploy with dbFlow as well, get the submodule with `git submodule update --in
 - **In the panel:** run **dbFlux: Configure Project structure (dbFlow)**. Changes apply when you save. The names of schemas and workspace and the settings the panel doesn't know stay as they are.
 - **In the files:** click **dbFlow** in the status bar to open both. After a change, run **dbFlux: Reload dbFlux**.
 
+**App ID Map** (REST) sets the ID dbFlow installs an application with: `100:200` installs application 100 as 200. Separate several with commas. If you enter a map, list every application in it. dbFlux itself ignores the map and always uses the ID in the script.
+
 If you switch a `MultiSchema` project to `SingleSchema` in the panel, the data and logic schema are removed from `build.env`.
 
 ## Turn a dbFlux project into a dbFlow project

@@ -225,13 +225,13 @@ suite('Level A: dbFlux configuration panel', function () {
 		const { context, panel, secrets } = await openPanel();
 		await panel.send({
 			command: 'save', connMode: 'REST', projectName: 'demo', restSqlUrl: levelAValues.restUrl, restOauthTokenUrl: levelAValues.restTokenUrl,
-			restWorkspace: 'DEMO', restAppSchema: 'DEMO', restOauthBasicB64: levelAValues.restBasicB64, restAppIdMap: '100:200', projectMode: 'MULTI',
+			restWorkspace: 'DEMO', restAppSchema: 'DEMO', restOauthBasicB64: levelAValues.restBasicB64, projectMode: 'MULTI',
 		});
 
 		const state = (key: string) => context.workspaceState.get(`dbFlux_${key}`);
 		assert.deepStrictEqual(
-			['CONN_MODE', 'PROJECT_MODE', 'REST_SQL_URL', 'REST_OAUTH_TOKEN_URL', 'REST_WORKSPACE', 'REST_APP_SCHEMA', 'REST_APP_ID_MAP', 'DB_TNS'].map(state),
-			['REST', 'SINGLE', levelAValues.restUrl, levelAValues.restTokenUrl, 'DEMO', 'DEMO', '100:200', undefined]);
+			['CONN_MODE', 'PROJECT_MODE', 'REST_SQL_URL', 'REST_OAUTH_TOKEN_URL', 'REST_WORKSPACE', 'REST_APP_SCHEMA', 'DB_TNS'].map(state),
+			['REST', 'SINGLE', levelAValues.restUrl, levelAValues.restTokenUrl, 'DEMO', 'DEMO', undefined]);
 		assert.deepStrictEqual(secrets, { [secretKey('dbFlux_REST_OAUTH_BASIC_B64')]: levelAValues.restBasicB64 });
 	});
 
@@ -239,7 +239,7 @@ suite('Level A: dbFlux configuration panel', function () {
 		// what the page of the REST fixture project sends when nothing is changed
 		const unchanged = {
 			command: 'save', connMode: 'REST', projectName: 'demo', restSqlUrl: levelAValues.restUrl, restOauthTokenUrl: levelAValues.restTokenUrl,
-			restWorkspace: 'DEMO', restAppSchema: 'DEMO', restOauthBasicB64: mask, restAppIdMap: '',
+			restWorkspace: 'DEMO', restAppSchema: 'DEMO', restOauthBasicB64: mask,
 			restUsesOauth: true, restClientToken: mask, restAllowHttp: false, restProxy: '',
 		};
 		const storedProxy = 'http://user:proxy-secret@proxy.example:3128';

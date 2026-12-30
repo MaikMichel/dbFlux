@@ -34,6 +34,7 @@
 - Fix: Saving the dbFlow config panel keeps hand-maintained settings
 - Fix: #88 Saving the dbFlow config panel keeps the schema and workspace names of `build.env`, also with a new project name or project mode; only missing ones are derived from the project name
 - Fix: #132 The dbFlow config panel offers Save in a cloned project, which has no `apply.env` yet, instead of Save & Initialize, which rewrote `build.env`
+- Fix: #138 dbFlow config panel - the App ID Map is read from and saved as `APP_ID_MAP`, the name dbFlow 4.0.0 uses; an old `REST_APP_ID_MAP` moves there with the next save. The dbFlux config panel no longer has the field, which had no effect
 - Fix: Enable FlexMode moves the plugins too; before, dbFlux did not find them any more
 - Fix: Pressing Esc in Set Schema Password keeps the stored password; only an empty one deletes it
 - Fix: #30 REST - saving the dbFlow config panel keeps `REST_SQL_URL` and `REST_OAUTH_TOKEN_URL` unless the prefix or the ORDS alias is changed. New token URLs contain the ORDS alias (`<prefix>/<alias>/oauth/token`), as the install script prints them

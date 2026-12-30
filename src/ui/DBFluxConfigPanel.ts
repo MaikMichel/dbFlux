@@ -77,7 +77,6 @@ export class DBFluxConfigPanel {
       restClientTokenRequired: !process.env.REST_CLIENT_TOKEN,
       restAllowHttpEnabled: restAllowsHttp(context.workspaceState.get<string>("dbFlux_REST_ALLOW_HTTP")),
       restProxy:         maskProxyPassword(context.workspaceState.get<string>("dbFlux_REST_PROXY") ?? ""),
-      restAppIdMap:      context.workspaceState.get<string>("dbFlux_REST_APP_ID_MAP") ?? "",
       // SQLNET
       dbTns:       context.workspaceState.get<string>("dbFlux_DB_TNS") ?? "",
       dbAppUser:   context.workspaceState.get<string>("dbFlux_DB_APP_USER") ?? "",
@@ -131,7 +130,6 @@ export class DBFluxConfigPanel {
       context.workspaceState.update("dbFlux_REST_OAUTH_TOKEN_URL", msg.restOauthTokenUrl ?? "");
       context.workspaceState.update("dbFlux_REST_WORKSPACE",      msg.restWorkspace ?? "");
       context.workspaceState.update("dbFlux_REST_APP_SCHEMA",     msg.restAppSchema ?? "");
-      context.workspaceState.update("dbFlux_REST_APP_ID_MAP",     msg.restAppIdMap ?? "");
       if (msg.restOauthBasicB64 && msg.restOauthBasicB64 !== PWD_MASK) {
         await context.secrets.store(prefix + "dbFlux_REST_OAUTH_BASIC_B64", msg.restOauthBasicB64);
       }

@@ -232,7 +232,8 @@ export class DBFlowConfigPanel {
       restOrdsAlias: alias ?? defaultOrdsAlias(restAppSchema),
       restSqlUrl,
       restOauthTokenUrl,
-      restAppIdMap: apply.REST_APP_ID_MAP || "",
+      // dbFlow 4.0.0 reads APP_ID_MAP, in SQLNET too; REST_APP_ID_MAP is the name dbFlux wrote before
+      restAppIdMap: apply.APP_ID_MAP || (connMode === "REST" && apply.REST_APP_ID_MAP) || "",
       restOauthBasicB64: apply.REST_OAUTH_BASIC_B64 || "",
       // the value behind a reference: a checkbox cannot show the reference itself
       restUsesOauth: restUsesOauth(applyFile.values.REST_USES_OAUTH) ? "TRUE" : "FALSE",
@@ -291,7 +292,8 @@ export class DBFlowConfigPanel {
       restOrdsAlias,
       restSqlUrl,
       restOauthTokenUrl,
-      restAppIdMap: msg.restAppIdMap || "",
+      // SQLNET hides the field and keeps the map of the file
+      restAppIdMap: connMode === "REST" ? (msg.restAppIdMap ?? "").trim() : previous.restAppIdMap,
       restOauthBasicB64: this.unmaskPassword(msg.restOauthBasicB64, previous.restOauthBasicB64),
       restUsesOauth: restUsesOauthValue,
       // only a newly entered token: the stored one stays in apply.env as it is written there
@@ -370,7 +372,7 @@ export class DBFlowConfigPanel {
     fs.writeFileSync(this.applyEnvPath(), mergeEnvFile(
       this.renderApplyEnv(state, previous),
       this.readFileIfExists(this.applyEnvPath()),
-      ["CONN_MODE", "REST_APP_SCHEMA", "REST_WORKSPACE", "REST_APP_ID_MAP", "REST_OAUTH_BASIC_B64", ...restKeys(true),
+      ["CONN_MODE", "REST_APP_SCHEMA", "REST_WORKSPACE", "REST_APP_ID_MAP", ...(state.connMode === "REST" ? ["APP_ID_MAP"] : []), "REST_OAUTH_BASIC_B64", ...restKeys(true),
        "DB_TNS", "DB_APP_USER", "DB_APP_PWD", "DB_ADMIN_USER", "DB_ADMIN_PWD", "DEPOT_PATH", "STAGE", "SQLCLI", "CLEAR_SCHEMA_ON_INIT", "LOG_PATH",
        // never in a dbFlow release, replaced by CLEAR_SCHEMA_ON_INIT: dropped on save
        "DO_NOT_CLEAR_SCHEMA_ON_INIT"],
@@ -466,9 +468,9 @@ export class DBFlowConfigPanel {
       if (state.restAppIdMap) {
         // a map with a variable is shown as written, with its quotes
         const quoted = /["'\\]/.test(state.restAppIdMap) ? enteredAssignmentValue(state.restAppIdMap) : `"${state.restAppIdMap}"`;
-        lines.push(`REST_APP_ID_MAP=${quoted}`);
+        lines.push(`APP_ID_MAP=${quoted}`);
       } else {
-        lines.push("# REST_APP_ID_MAP=\"1111:1111,2222:2222\"");
+        lines.push("# APP_ID_MAP=\"100:200,101:201\"");
       }
       lines.push(
         `REST_OAUTH_TOKEN_URL=${enteredAssignmentValue(state.restOauthTokenUrl)}`,
