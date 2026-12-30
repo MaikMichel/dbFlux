@@ -92,7 +92,7 @@ function export_plug() {
 
       # the export itself
       sql -s -l ${CONN_DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS} << EOF
-        WHENEVER SQLERROR EXIT SQL.SQLCODE
+        WHENEVER SQLERROR EXIT FAILURE
         apex export -applicationid ${DBFLOW_DIR_APPID} -expcomponents PLUGIN:${plugin_id}
 EOF
 

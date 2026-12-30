@@ -44,7 +44,7 @@ if [[ ${DBFLOW_SQLCLI} == "sqlplus" ]]; then
     set linesize 5000
     set long 100000000
     set longchunksize 32767
-    whenever sqlerror exit sql.sqlcode rollback
+    whenever sqlerror exit failure rollback
     variable contents clob
     DECLARE
       ${ANOFUNCTIONS}
@@ -77,7 +77,7 @@ else
     set linesize 5000
     set longchunksize 32767
     set serveroutput on
-    whenever sqlerror exit sql.sqlcode rollback
+    whenever sqlerror exit failure rollback
     rem variable contents clob
     DECLARE
       v_content clob;

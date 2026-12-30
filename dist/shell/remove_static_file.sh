@@ -30,7 +30,7 @@ ${DBFLOW_SQLCLI} -s -l ${DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS}
     set pagesize 0
     set linesize 5000
     set serveroutput on
-    whenever sqlerror exit sql.sqlcode rollback
+    whenever sqlerror exit failure rollback
 
     Declare
       l_color_on   constant varchar2(200) := chr(27) || '${BSE_LVIOLETE}';

@@ -81,6 +81,10 @@ End;
 Rem enable some PL/SQL Warnings
 ${DBFLOW_ENABLE_WARNINGS}
 
+Rem an object that stays invalid is no error here, it is listed below. An error of compile_schema itself ends
+Rem this connection without that list, which could show old errors
+whenever sqlerror exit failure
+
 Begin
   dbms_utility.compile_schema(schema => USER, compile_all => ${DBFLOW_SQL_COMPILE_OPTION});
   dbms_session.reset_package;
