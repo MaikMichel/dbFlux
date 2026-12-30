@@ -352,6 +352,22 @@ check_stopped_at_missing_include() {
   fi
 }
 
+ORA_256_FILE=dist/level_c_ora_256.sql
+
+# the number is a multiple of 256: as sql.sqlcode the OS would cut it to exit code 0 (#145)
+prepare_ora_256() {
+  mkdir -p "${PROJECT_DIR}/dist" || return 1
+  printf "prompt level C: before\nexec raise_application_error(-20480, 'level C')\nprompt level C: after\n" > "${PROJECT_DIR}/${ORA_256_FILE}"
+}
+
+check_stopped_at_ora_256() {
+  log_has "${CELL_LOG}" "level C: before" || return 1
+  if grep -q "level C: after" "${CELL_LOG}"; then
+    echo "the file went on after the error"
+    return 1
+  fi
+}
+
 cells_compileFile() {
   local sqlnet="Compile current File / SQLNET" rest="Compile current File / REST"
   CELL_SETUP=prepare_drop_demo_pkg
@@ -367,6 +383,13 @@ cells_compileFile() {
         "DBFLOW_FILE=${PROJECT_DIR}/${MISSING_INCLUDE_FILE} DBFLOW_WSPACE=${MISSING_INCLUDE_FILE}" check_stopped_at_missing_include
       CELL_SETUP=""
       cell_step compileFile.SQLNET.missing-include.cleanup "remove the file" remove_project_files "${MISSING_INCLUDE_FILE}"
+
+      CELL_SETUP=prepare_ora_256
+      run_cell_expecting compileFile.SQLNET.ora-256 "${sqlnet}: an ORA number that is a multiple of 256 fails" \
+        compileFile.SQLNET fail "ORA-20480" \
+        "DBFLOW_FILE=${PROJECT_DIR}/${ORA_256_FILE} DBFLOW_WSPACE=${ORA_256_FILE}" check_stopped_at_ora_256
+      CELL_SETUP=""
+      cell_step compileFile.SQLNET.ora-256.cleanup "remove the file" remove_project_files "${ORA_256_FILE}"
 
       CELL_SETUP=prepare_setup_file
       run_cell compileFile.SQLNET.setup "${sqlnet}: a file in db/_setup" compileFile.SQLNET.setup check_role_created_by_sys
