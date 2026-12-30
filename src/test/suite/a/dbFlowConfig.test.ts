@@ -590,6 +590,19 @@ suite('Level A: dbFlow configuration panel', function () {
 				assert.deepStrictEqual([assignments('APP_ID_MAP'), assignments('REST_APP_ID_MAP')], [['APP_ID_MAP="100:200"'], []]);
 			});
 
+			test('a map under the old name moves to APP_ID_MAP when the save switches to SQLNET (#145)', async () => {
+				const panel = await openRestProject({ REST_APP_ID_MAP: 'REST_APP_ID_MAP="100:200"' });
+				await panel.send({ ...sqlnetInitMessage, command: 'save' });
+				assert.deepStrictEqual([assignments('APP_ID_MAP'), assignments('REST_APP_ID_MAP')], [['APP_ID_MAP="100:200"'], []]);
+			});
+
+			test('switching to SQLNET keeps an APP_ID_MAP next to the old name (#145)', async () => {
+				const line = 'APP_ID_MAP="100:200"';
+				const panel = await openRestProject({ REST_APP_ID_MAP: 'REST_APP_ID_MAP="1:2"', APP_ID_MAP: line });
+				await panel.send({ ...sqlnetInitMessage, command: 'save' });
+				assert.deepStrictEqual([assignments('APP_ID_MAP'), assignments('REST_APP_ID_MAP')], [[line], []]);
+			});
+
 			test('APP_ID_MAP wins over the old name', async () => {
 				const panel = await openRestProject({ REST_APP_ID_MAP: 'REST_APP_ID_MAP="1:2"', APP_ID_MAP: 'APP_ID_MAP="100:200"' });
 				assert.strictEqual(shownMap(panel), '100:200');
