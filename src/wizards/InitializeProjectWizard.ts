@@ -379,11 +379,12 @@ export async function enableFlexMode(context: ExtensionContext, projectInfos:IPr
           const wsRoot = getWorkspaceRootPath();
 
           const schema = projectInfos.appSchema.toLowerCase();
-          // apex/ and static/ move to <folder>/<schema>/<workspace>, rest/ to rest/<schema>;
+          // apex/, static/ and plugin/ move to <folder>/<schema>/<workspace>, rest/ to rest/<schema>;
           // a folder the project does not have is skipped, a missing one must not stop the others half-way
           const moves = [
             { folder: 'apex',   temp: 'tempa_' + wsName, target: path.join('apex', schema, wsName) },
             { folder: 'static', temp: 'temps_' + wsName, target: path.join('static', schema, wsName) },
+            { folder: 'plugin', temp: 'tempp_' + wsName, target: path.join('plugin', schema, wsName) },
             { folder: 'rest',   temp: 'tempr_' + wsName, target: path.join('rest', schema) },
           ].filter(move => existsSync(path.join(wsRoot, move.folder)));
 
@@ -399,6 +400,7 @@ export async function enableFlexMode(context: ExtensionContext, projectInfos:IPr
 
           // restore
           for (const move of moves) {
+            mkdirSync(path.dirname(path.join(wsRoot, move.target)), {recursive:true});
             renameSync(path.join(wsRoot, move.temp), path.join(wsRoot, move.target));
           }
 

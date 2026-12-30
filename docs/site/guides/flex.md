@@ -48,9 +48,9 @@ Run **dbFlux: Enable FlexMode**. dbFlux moves your files, here with the app sche
 |---|---|
 | `apex/f100` | `apex/hr/hr_ws/f100` |
 | `static/f100` | `static/hr/hr_ws/f100` |
+| `plugin/f100` | `plugin/hr/hr_ws/f100` |
 | `rest/modules` | `rest/hr/modules` |
 
 - There is no way back, so commit your files first.
-- Folders in `plugin` are not moved. Move them to `plugin/hr/hr_ws` yourself.
 - From a `SingleSchema` project, check the app user: it now connects as a proxy to every schema that has another name.
 - The command is not available over REST.

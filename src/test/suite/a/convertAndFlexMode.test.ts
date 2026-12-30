@@ -113,6 +113,9 @@ suite('Level A: Enable FlexMode', function () {
 		.map(d => path.relative(testWorkspaceRoot(), path.join(d.parentPath, d.name)).split(path.sep).join('/'))
 		.sort();
 
+	// without the setContext calls of the extension, which can come at any time
+	const reloads = () => driver.run.commands.filter(command => command !== 'setContext');
+
 	async function enable(context: vscode.ExtensionContext) {
 		const handler = await driver.register(async () => registerEnableFlexModeCommand(await getProjectInfos(context), context));
 		await handler();
@@ -122,7 +125,7 @@ suite('Level A: Enable FlexMode', function () {
 		writeProjectFiles(testWorkspaceRoot(), singleTree);
 		const context = fakeContext(fixtureProjects.SINGLE.dbFluxState);
 		await enable(context);
-		await waitUntil(() => driver.run.commands.length > 0, () => `no reload, errors: ${driver.run.errors}`);
+		await waitUntil(() => reloads().length > 0, () => `no reload, errors: ${driver.run.errors}`);
 
 		assert.deepStrictEqual([...tree('apex'), ...tree('static'), ...tree('rest')], [
 			'apex/demo/demo/f1000/application/.gitkeep',
@@ -130,16 +133,25 @@ suite('Level A: Enable FlexMode', function () {
 			'rest/demo/modules/api/api.module.sql',
 		]);
 		assert.strictEqual(context.workspaceState.get('dbFlux_PROJECT_MODE'), 'FLEX');
-		assert.deepStrictEqual(driver.run.commands, ['dbFlux.reloadExtension']);
+		assert.deepStrictEqual(reloads(), ['dbFlux.reloadExtension']);
 	});
 
 	test('dbFlow: writes PROJECT_MODE=FLEX into build.env', async () => {
 		writeProjectFiles(testWorkspaceRoot(), { ...dbFlowEnvFiles('SINGLE'), ...singleTree });
 		await enable(fakeContext());
-		await waitUntil(() => driver.run.commands.length > 0, () => `no reload, errors: ${driver.run.errors}`);
+		await waitUntil(() => reloads().length > 0, () => `no reload, errors: ${driver.run.errors}`);
 
 		assert.strictEqual(line(read('build.env'), 'PROJECT_MODE'), 'PROJECT_MODE=FLEX');
 		assert.deepStrictEqual(tree('apex'), ['apex/demo/demo/f1000/application/.gitkeep']);
+	});
+
+	test('moves plugin/ too, where a FLEX project looks for it', async () => {
+		writeProjectFiles(testWorkspaceRoot(), { ...singleTree, 'plugin/f1000/de.demo.region/src/js/region.js': '' });
+		await enable(fakeContext(fixtureProjects.SINGLE.dbFluxState));
+		await waitUntil(() => reloads().length > 0, () => `no reload, errors: ${driver.run.errors}`);
+
+		assert.deepStrictEqual(tree('plugin'), ['plugin/demo/demo/f1000/de.demo.region/src/js/region.js']);
+		assert.deepStrictEqual(fs.readdirSync(testWorkspaceRoot()).sort(), ['apex', 'db', 'plugin', 'rest', 'static']);
 	});
 
 	test('a project without rest/ still moves apex/ and static/', async () => {
@@ -147,7 +159,7 @@ suite('Level A: Enable FlexMode', function () {
 		writeProjectFiles(testWorkspaceRoot(), withoutRest);
 		const context = fakeContext(fixtureProjects.SINGLE.dbFluxState);
 		await enable(context);
-		await waitUntil(() => driver.run.commands.length > 0, () => `no reload, folders: ${fs.readdirSync(testWorkspaceRoot())}`);
+		await waitUntil(() => reloads().length > 0, () => `no reload, folders: ${fs.readdirSync(testWorkspaceRoot())}`);
 
 		assert.deepStrictEqual(fs.readdirSync(testWorkspaceRoot()).sort(), ['apex', 'db', 'rest', 'static']);
 		assert.deepStrictEqual([...tree('apex'), ...tree('static')], ['apex/demo/demo/f1000/application/.gitkeep', 'static/demo/demo/f1000/src/js/app.js']);
@@ -163,7 +175,7 @@ suite('Level A: Enable FlexMode', function () {
 
 		assert.deepStrictEqual(tree('apex'), ['apex/f1000/application/.gitkeep']);
 		assert.strictEqual(context.workspaceState.get('dbFlux_PROJECT_MODE'), 'SINGLE');
-		assert.deepStrictEqual(driver.run.commands, []);
+		assert.deepStrictEqual(reloads(), []);
 	});
 
 	test('a FLEX project is told FlexMode is already set', async () => {
