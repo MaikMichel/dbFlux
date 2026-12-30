@@ -8,7 +8,7 @@ import { addCustomTriggerRun, addRESTModule } from '../../../provider/AddFolderC
 import { registerRunSQLcli } from '../../../provider/CompileTaskProvider';
 import { registerSetSchemaPassword } from '../../../provider/SetSchemaPassword';
 import { registerExecuteTestPackageCommandWithCodeCoverage, registerExecuteTestsTaskCommand, TestTaskProvider } from '../../../provider/TestTaskProvider';
-import { CommandDriver } from '../../helpers/commandDriver';
+import { clientTerminal, CommandDriver } from '../../helpers/commandDriver';
 import { dbFlowEnvFiles, levelAValues } from '../../helpers/fixtureProjects';
 import {
 	clearTestWorkspace, closeAllEditors, fakeContext, openInEditor, resetCompileTaskStore, resetTestTaskStore, testWorkspaceRoot, waitUntil, writeProjectFiles,
@@ -71,8 +71,6 @@ suite('Missing db/ folder', () => {
 		clearTestWorkspace();
 	});
 
-	const terminalArgs = () => driver.run.terminals.map(terminal => terminal.shellArgs);
-
 	test('getSchemaFolders returns no folders instead of throwing', () => {
 		assert.ok(!fs.existsSync(path.join(testWorkspaceRoot(), 'db')));
 		assert.deepStrictEqual(getSchemaFolders(path.join(testWorkspaceRoot(), 'db')), []);
@@ -82,7 +80,7 @@ suite('Missing db/ folder', () => {
 		const handler = await driver.register(ctx => registerRunSQLcli(projectInfos('SINGLE'), 'dbFlux.run.SQLcl', 'sql', ctx));
 		await handler();
 		assert.deepStrictEqual(driver.run.errors, []);
-		assert.deepStrictEqual(terminalArgs(), [['-cl', 'sql "$1"', 'sql', 'demo/"secret"@localhost:1521/freepdb1']]);
+		assert.deepStrictEqual(driver.run.terminals, [clientTerminal('sql', 'demo/"secret"@localhost:1521/freepdb1')]);
 	});
 
 	test('MULTI: Run SQL+ offers the configured schemas and connects through the proxy user', async () => {
@@ -90,7 +88,7 @@ suite('Missing db/ folder', () => {
 		await handler();
 		assert.deepStrictEqual(driver.run.errors, []);
 		assert.deepStrictEqual(pickedFrom, [['db/demo_data', 'db/demo_logic', 'db/demo_app']]);
-		assert.deepStrictEqual(terminalArgs(), [['-cl', 'sqlplus "$1"', 'sqlplus', 'demo_depl[demo_app]/"secret"@localhost:1521/freepdb1']]);
+		assert.deepStrictEqual(driver.run.terminals, [clientTerminal('sqlplus', 'demo_depl[demo_app]/"secret"@localhost:1521/freepdb1')]);
 	});
 
 	test('no stored mode, three configured schemas: Run SQL+ infers MULTI and offers them', async () => {
@@ -101,7 +99,7 @@ suite('Missing db/ folder', () => {
 		await handler();
 		assert.deepStrictEqual(driver.run.errors, []);
 		assert.deepStrictEqual(pickedFrom, [['db/demo_multi_data', 'db/demo_multi_logic', 'db/demo_multi_app']]);
-		assert.deepStrictEqual(terminalArgs(), [['-cl', 'sqlplus "$1"', 'sqlplus', `demo_multi_depl[demo_multi_app]/"${levelAValues.appPwd}"@${levelAValues.tns}`]]);
+		assert.deepStrictEqual(driver.run.terminals, [clientTerminal('sqlplus', `demo_multi_depl[demo_multi_app]/"${levelAValues.appPwd}"@${levelAValues.tns}`)]);
 	});
 
 	test('project infos without a mode: Run SQL+ infers MULTI from the configured schemas', async () => {
@@ -116,7 +114,7 @@ suite('Missing db/ folder', () => {
 		await handler();
 		assert.deepStrictEqual(driver.run.errors, []);
 		assert.deepStrictEqual([...driver.run.infos, ...driver.run.warnings], ['dbFlux: no schema folders found under db/, nothing to connect to.']);
-		assert.deepStrictEqual(terminalArgs(), []);
+		assert.deepStrictEqual(driver.run.terminals, []);
 	});
 });
 

@@ -40,12 +40,23 @@ export function stubMessages(answer?: (message: string, items: string[]) => stri
 	return messages;
 }
 
+// the terminal of Run SQLcl and Run SQL+: the connect string is only in its environment, because VS Code
+// shows the arguments in a message when the client fails (#142)
+export function clientTerminal(cli: string, connect: string): vscode.TerminalOptions {
+	return {
+		name: cli,
+		shellPath: 'bash',
+		shellArgs: ['-cl', `connect="$DBFLUX_CONNECT"; unset DBFLUX_CONNECT; ${cli} "$connect"`],
+		env: { DBFLUX_CONNECT: connect },
+	};
+}
+
 export interface ICommandRun {
 	tasks: vscode.Task[];
 	errors: string[];
 	warnings: string[];
 	infos: string[];
-	terminals: { name: string, shellPath?: string, shellArgs?: string[] | string }[];
+	terminals: vscode.TerminalOptions[];
 	// the commands the handler executed (runTask and the terminal commands are not listed)
 	commands: string[];
 }
@@ -113,8 +124,8 @@ export class CommandDriver {
 			return stubs.quickPick ? stubs.quickPick(list, options) : (options?.canPickMany ? [list[0]] : list[0]);
 		};
 		window.showInputBox = async (options?: vscode.InputBoxOptions) => stubs.inputBox ? stubs.inputBox(options) : options?.value;
-		window.createTerminal = (name: string, shellPath?: string, shellArgs?: string[] | string) => {
-			this.run.terminals.push({ name, shellPath, shellArgs });
+		window.createTerminal = (options: vscode.TerminalOptions) => {
+			this.run.terminals.push(options);
 			return { show: () => undefined, dispose: () => undefined };
 		};
 	}

@@ -14,6 +14,13 @@ suite('Wrap Log Selection', () => {
 		}
 	};
 
+	// the editor has no focus while the palette is open (#143)
+	test('the commands are in the palette: their enablement does not need the focus of the editor', () => {
+		const { commands } = vscode.extensions.getExtension('MaikMichel.dbflow')!.packageJSON.contributes;
+		const wrap = commands.filter((c: { command: string }) => c.command.startsWith('dbFlux.wrapLogSelection'));
+		assert.deepStrictEqual(wrap.map((c: { enablement: string }) => c.enablement), Array(3).fill('editorHasSelection'));
+	});
+
 	test('dbFlux.wrapLogSelection replaces selection with log wrapper', async () => {
 		await activateExtension();
 

@@ -11,7 +11,7 @@ import { CompileTaskStore } from '../../../stores/CompileTaskStore';
 import { compileFileRequest, compileSchemasRequest } from '../../../stores/TaskRunRequest';
 import { assertEnvironmentSnapshot, assertUploadSnapshot } from '../../helpers/environmentSnapshot';
 import { createFakeSqlClient } from '../../helpers/fakeSqlClient';
-import { CommandDriver, ICommandRun } from '../../helpers/commandDriver';
+import { clientTerminal, CommandDriver, ICommandRun } from '../../helpers/commandDriver';
 import { dbFlowSqlnetSingle, fixtureProjects, levelAPlaceholders, levelAValues, packageSpecPath, projectModes } from '../../helpers/fixtureProjects';
 import {
 	apexInstallPath, appId, compileFileCommandTask, dbFlowSqlnetFlex, dbFlowSqlnetMulti, dbFlowSqlnetSingleFull, dbFluxSqlnetSingle,
@@ -531,15 +531,11 @@ suite('Level A: Run SQLcl / Run SQL+ terminals', function () {
 	];
 
 	for (const c of cases) {
-		test(`${c.name}: bash gets the connect string as one argument`, async () => {
+		test(`${c.name}: the connect string is in the environment of the terminal, not in its arguments`, async () => {
 			const run = await openTerminal(c.files(), c.command, c.cli, c.pick);
 
 			assert.deepStrictEqual(run.errors, []);
-			assert.deepStrictEqual(run.terminals, [{
-				name: c.cli,
-				shellPath: 'bash',
-				shellArgs: ['-cl', `${c.cli} "$1"`, c.cli, `${c.user}/"${levelAValues.appPwd}"@${levelAValues.tns}`],
-			}]);
+			assert.deepStrictEqual(run.terminals, [clientTerminal(c.cli, `${c.user}/"${levelAValues.appPwd}"@${levelAValues.tns}`)]);
 		});
 	}
 
@@ -549,10 +545,11 @@ suite('Level A: Run SQLcl / Run SQL+ terminals', function () {
 		const run = await openTerminal(files, 'dbFlux.runSQLcli', 'sql');
 
 		// what the terminal runs, without the login profile (-l)
-		const [, script, ...positional] = run.terminals[0].shellArgs as string[];
+		const { shellArgs, env } = run.terminals[0];
+		const [, script] = shellArgs as string[];
 		const sqlcli = createFakeSqlClient();
 		try {
-			execFileSync('bash', ['-c', script, ...positional], { env: { ...process.env, ...sqlcli.env('success') } });
+			execFileSync('bash', ['-c', script], { env: { ...process.env, ...sqlcli.env('success'), ...env } as NodeJS.ProcessEnv });
 			assert.deepStrictEqual(sqlcli.calls().map(call => [call.name, call.argv]), [['sql', [`demo/"abc defg"@${levelAValues.tns}`]]]);
 		} finally {
 			sqlcli.dispose();
