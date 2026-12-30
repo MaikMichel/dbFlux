@@ -9,6 +9,7 @@ nav = [
   { "Tutorials" = [
     { "Overview" = "tutorials/index.md" },
     { "Your first project" = "tutorials/first-project.md" },
+    { "A project over REST" = "tutorials/rest.md" },
     { "An APEX application" = "tutorials/apex.md" },
     { "Tests and code coverage" = "tutorials/testing.md" },
   ] },

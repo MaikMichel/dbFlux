@@ -29,6 +29,8 @@ const SETTINGS = {
   'terminal.integrated.gpuAcceleration': 'off',
   'terminal.integrated.cursorBlinking': false,
   'terminal.integrated.shellIntegration.decorationsEnabled': 'never',
+  // the save dialog of VS Code, a native one can't be operated
+  'files.simpleDialog.enable': true,
   'explorer.compactFolders': false,
   'breadcrumbs.enabled': false,
   'chat.disableAIFeatures': true,
@@ -46,6 +48,7 @@ const MOD = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 export const SMALL = [820, 540];
 export const PANEL = [820, 700];
+export const REST_PANEL = [820, 860];
 export const LARGE = [1100, 700];
 
 /** A VS Code of its own with dbFlux from the VSIX: a development extension shows a test host title and theme. */

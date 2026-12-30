@@ -28,7 +28,7 @@ You edit PL/SQL, SQL, JavaScript and CSS as files in a project folder. dbFlux co
 
 ## Get started
 
-The tutorial [Your first project](https://maikmichel.github.io/dbFlux/tutorials/first-project/) takes you from an empty folder to a compiled package, with a database in a container. There are [more tutorials](https://maikmichel.github.io/dbFlux/tutorials/) for APEX applications and tests.
+The tutorial [Your first project](https://maikmichel.github.io/dbFlux/tutorials/first-project/) takes you from an empty folder to a compiled package, with a database in a container. There are [more tutorials](https://maikmichel.github.io/dbFlux/tutorials/) for REST, APEX applications and tests.
 
 ## Features
 
