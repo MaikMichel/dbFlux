@@ -4,11 +4,14 @@ If you can't reach the database over SQL*Net, dbFlux can work through ORDS, for 
 
 REST projects are always `SingleSchema`: everything runs in the schema rest_compile is installed in.
 
+To see it step by step, follow the tutorial [A project over REST](../tutorials/rest.md).
+
 ## Install rest_compile
 
 1. Install the [programs for REST](../install.md), such as `curl`.
-2. Run **dbFlux: Show REST Compile Installation Guide** and follow its steps. You run one script in SQL Workshop.
-3. Open the detail view of the script run and copy the values it printed.
+2. Make the schema available over REST, if it isn't yet: run `begin ords.enable_schema; commit; end;` in **SQL Workshop > SQL Commands**.
+3. Run **dbFlux: Show REST Compile Installation Guide** and follow its steps. You run one script in SQL Workshop.
+4. In the results of the script, choose **Detail**, click **Go** and copy the values from the end of the page.
 
 !!! warning
     `REST_CLIENT_TOKEN` is printed only once. If you lose it, run `exec rest_compile.rotate_client_token` in SQL Workshop to get a new one.

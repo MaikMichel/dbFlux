@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { APP_PASSWORD, SYS_PASSWORD, TNS } from './database.mjs';
-import { PANEL, SMALL } from './vscode.mjs';
+import { PANEL, REST_PANEL, SMALL } from './vscode.mjs';
 
 const PANEL_VALUES = {
   projectName: 'todo', dbTns: TNS, dbAppUser: 'todo', dbAppPwd: APP_PASSWORD, dbAdminUser: 'sys', workspace: 'todo', appSchema: 'todo',
@@ -51,6 +51,24 @@ export async function fillPanel(code) {
   for (const [field, value] of Object.entries(PANEL_VALUES)) {
     await code.panel.locator(`#${field}`).fill(value, { timeout: 15000 });
   }
+  await code.wait(500);
+}
+
+/** The same panel for a REST connection, with the values the install script of rest_compile printed. */
+export async function fillRestPanel(code, printed) {
+  await code.showSideBar(false);
+  await code.command('dbFlux: Initialize Project structure (dbFlux)');
+  await code.resize(REST_PANEL);
+  const { panel } = code;
+  await panel.locator('#connMode').selectOption('REST', { timeout: 15000 });
+  const fields = {
+    projectName: 'todo', restSqlUrl: printed.REST_SQL_URL, restOauthTokenUrl: printed.REST_OAUTH_TOKEN_URL, restWorkspace: 'todo',
+    restAppSchema: 'todo', restOauthBasicB64: printed.REST_OAUTH_BASIC_B64, restClientToken: printed.REST_CLIENT_TOKEN,
+  };
+  for (const [field, value] of Object.entries(fields)) {
+    await panel.locator(`#${field}`).fill(value);
+  }
+  await panel.locator('#restAllowHttp').check();
   await code.wait(500);
 }
 

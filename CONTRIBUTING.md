@@ -93,6 +93,7 @@ node run.mjs --vsix dbflux.vsix     # with a VSIX you already have
 - The pictures in the repo are replaced only when the whole page worked. After an error the script names the folder with the pictures up to that point.
 - Each page has a file in `scripts/pictures/pages/`, named like the page. It holds the texts the reader types, so change both together.
 - Look at the diff of the pictures before you commit: pictures with a time in the terminal always change.
+- The page `rest` downloads the install script of rest_compile from the dbFlow release dbFlux needs. To use another one, name the file: `INSTALL_SQL=<file> node run.mjs rest`.
 - Tried on macOS only.
 
 ## Before you open a pull request
