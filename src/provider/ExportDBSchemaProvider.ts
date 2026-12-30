@@ -7,12 +7,11 @@ import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskP
 import { CompileTaskStore, setAppPassword } from "../stores/CompileTaskStore";
 import { exportObjectRequest, exportSchemaRequest, IExportSchemaRunRequest } from "../stores/TaskRunRequest";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
+import { runWithSqlCli } from "../helper/SqlCli";
 import { getActiveFileUri, getObjectNameFromFile, getObjectTypePathFromFile, getRelativePartsFromFile, getSchemaFromFile, getWorkingFile, getWorkspaceRootPath, ltrim, matchRuleShort } from "../helper/utilities";
 import { existsSync } from "fs";
 import { exportObjectWizard, exportSchemaWizard, ExportSchemaWizardState } from "../wizards/ExportSchemaWizard";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const which = require('which');
 
 interface ExportTaskDefinition extends TaskDefinition {
   name: string;
@@ -67,6 +66,7 @@ export class ExportDBSchemaProvider extends AbstractBashTaskProvider implements 
           DBFLOW_DBPASS:     definition.runner.connectionPass,
           DBFLOW_SCHEMA:     definition.runner.schemaName!,
           DBFLOW_SCHEMA_NEW: definition.runner.schemaNameNew!,
+          DBFLOW_DB_FOLDER:  ConfigurationManager.getDBFolderName(),
           DBFLOW_EXP_GRANTS_W_OBJ:  ConfigurationManager.getGrantsOfViewsAndSourcesAtObject(),
           ...this.getRestEnv(definition.runner)
         },
@@ -111,17 +111,11 @@ export function registerExportDBSchemaCommand(projectInfos: IProjectInfos, conte
           return;
         }
 
-        const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST"
-          ? Promise.resolve()
-          : which(ConfigurationManager.getCliToUseForCompilation());
-
-        cliCheck.then(async () => {
+        void runWithSqlCli(projectInfos, async () => {
           const state:ExportSchemaWizardState = await exportSchemaWizard();
 
           await exportSchemaRequest.run({ schemaName: state.schemaName.label, schemaNameNew: state.newSchemaName });
 
-        }).catch(() => {
-          window.showErrorMessage('dbFlux: No executable "sql" found on path!');
         });
       }
     }
@@ -168,6 +162,7 @@ export class ExportDBObjectProvider extends AbstractBashTaskProvider implements 
           DBFLOW_DBPASS:            definition.runner.connectionPass,
           DBFLOW_SCHEMA:            definition.runner.schemaName!,
           DBFLOW_SCHEMA_NEW:        definition.runner.schemaNameNew!,
+          DBFLOW_DB_FOLDER:         ConfigurationManager.getDBFolderName(),
           DBFLOW_EXP_FOLDER:        definition.runner.exportFolder!,
           DBFLOW_EXP_FNAME:         definition.runner.exportFileName!,
           DBFLOW_EXP_GRANTS_W_OBJ:  ConfigurationManager.getGrantsOfViewsAndSourcesAtObject(),
@@ -234,17 +229,11 @@ export function registerExportDBObjectCommand(projectInfos: IProjectInfos, conte
             return;
           }
 
-          const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST"
-            ? Promise.resolve()
-            : which(ConfigurationManager.getCliToUseForCompilation());
-
-          cliCheck.then(async () => {
+          void runWithSqlCli(projectInfos, async () => {
             const schema = getSchemaFromFile(fileName, getDBFlowMode(context) === "dbFlux");
             const state:ExportSchemaWizardState = await exportObjectWizard(context, schema);
 
             await exportObjectRequest.run({ schemaName: state.schemaName.label, schemaNameNew: state.newSchemaName });
-          }).catch(() => {
-            window.showErrorMessage('dbFlux: No executable "sql" found on path!');
           });
         }
       }

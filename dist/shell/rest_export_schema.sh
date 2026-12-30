@@ -12,6 +12,9 @@ source "${SCRIPT_DIR}/_rest_lib.sh"
 # initialze session vars like NLS or JAVA_TOOL_OPTIONS
 initialize_session;
 
+# setting dbFlux.mapping.dbFolder
+DB_FOLDER="${DBFLOW_DB_FOLDER:-db}"
+
 ######################################################
 
 printf "${CLR_LBLUE}Connection:${NC}      ${WHITE}${REST_SQL_URL}${NC}\n"
@@ -27,7 +30,7 @@ if [[ -n "${DBFLOW_SCHEMA}" ]] && [[ "$(echo "${DBFLOW_SCHEMA}" | tr '[:lower:]'
   printf "${CLR_ORANGE}$(date '+%d.%m.%Y %H:%M:%S') >> Note: in REST mode the connected schema ${REST_APP_SCHEMA} is exported ${NC}\n"
 fi
 
-printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Schema ${DBFLOW_SCHEMA} to db/${DBFLOW_SCHEMA_NEW} ${NC}\n"
+printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Schema ${DBFLOW_SCHEMA} to ${DB_FOLDER}/${DBFLOW_SCHEMA_NEW} ${NC}\n"
 printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> ... this may take a while ${NC}\n"
 
 headers=( "grants-with-object:${DBFLOW_EXP_GRANTS_W_OBJ:-false}" )
@@ -38,4 +41,4 @@ if [[ -n "${DBFLOW_EXP_FNAME}" ]]; then
   headers+=( "file-name:${DBFLOW_EXP_FNAME}" )
 fi
 
-rest_export_to_folder "expschema" "db/${DBFLOW_SCHEMA_NEW}" "schema file" "${headers[@]}" || exit 1
+rest_export_to_folder "expschema" "${DB_FOLDER}/${DBFLOW_SCHEMA_NEW}" "schema file" "${headers[@]}" || exit 1

@@ -7,6 +7,7 @@ import * as path from "path";
 import { ConfigurationManager } from '../helper/ConfigurationManager';
 import { stripNumericPrefix } from "../helper/SchemaFolder";
 import { LoggingService } from '../helper/LoggingService';
+import { refuseInRestMode } from '../helper/ModeGuard';
 import { createDirectoryPath, getSubFolders, getWorkspaceRootPath, showInformationProgress, stripSuffix, warnUnchangedFiles, writeNewFile } from '../helper/utilities';
 import { ExportTaskStore } from '../stores/ExportTaskStore';
 import { getAvailableObjectTypes } from '../wizards/CreateObjectWizard';
@@ -223,10 +224,11 @@ export async function addCustomTriggerRun(context:ExtensionContext) {
 
 
     const folderName = await getFirstValidSubfolder(context);
+    const dbFolder = ConfigurationManager.getDBFolderName();
     // Neues Element, das hinzugefügt werden soll
     const newTrigger = {
-        "triggeringExpression": `db\\/${folderName}\\/(tables|tables/tables_ddl)\\/.+\\.sql`,
-        "runFile": `db/${folderName}/.hooks/post/010_demo.tables.sql`,
+        "triggeringExpression": `${dbFolder.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\/${folderName}\\/(tables|tables/tables_ddl)\\/.+\\.sql`,
+        "runFile": `${dbFolder}/${folderName}/.hooks/post/010_demo.tables.sql`,
         "runFileParameters": ["dev", "dev", "${fileBasename}"]
     };
 
@@ -797,6 +799,10 @@ export function registerAddHookFileCommand() {
 
 export function registerAddCustomtriggerRunCommand(context: ExtensionContext) {
   return commands.registerCommand("dbFlux.addCustomTriggerRun", async () => {
+    // custom triggers never run in REST mode
+    if (refuseInRestMode(await getProjectInfos(context), "Add Custom Trigger Run")) {
+      return;
+    }
     addCustomTriggerRun(context);
   });
 }

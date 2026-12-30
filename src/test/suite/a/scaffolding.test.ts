@@ -5,11 +5,12 @@ import * as vscode from 'vscode';
 
 import { getProjectInfos, IProjectInfos } from '../../../provider/AbstractBashTaskProvider';
 import {
-	addCustomTriggerRun, registerAddApplicationCommand, registerAddApplicationPluginCommand, registerAddHookFileCommand, registerAddReportTypeFolderCommand,
+	addCustomTriggerRun, registerAddCustomtriggerRunCommand, registerAddApplicationCommand, registerAddApplicationPluginCommand, registerAddHookFileCommand, registerAddReportTypeFolderCommand,
 	registerAddRESTModuleCommand, registerAddSchemaCommand, registerAddStaticApplicationFolderCommand, registerAddWorkspaceCommand,
 } from '../../../provider/AddFolderCommands';
+import { ConfigurationManager } from '../../../helper/ConfigurationManager';
 import { CommandDriver } from '../../helpers/commandDriver';
-import { dbFlowEnvFiles, fixtureProjects, ProjectMode, projectModes } from '../../helpers/fixtureProjects';
+import { dbFlowEnvFiles, dbFlowRest, fixtureProjects, ProjectMode, projectModes } from '../../helpers/fixtureProjects';
 import { extensionRoot } from '../../helpers/paths';
 import { stubQuickInputs } from '../../helpers/quickInputs';
 import { clearTestWorkspace, closeAllEditors, fakeContext, testWorkspaceRoot, waitUntil, writeProjectFiles } from '../../helpers/testProject';
@@ -268,6 +269,32 @@ suite('Scaffolding commands', function () {
 				assert.deepStrictEqual(driver.run.errors, []);
 			});
 		}
+
+		test('uses the name of the db folder from the settings, escaped in the expression', async () => {
+			writeProject('SINGLE');
+			const original = ConfigurationManager.getDBFolderName;
+			(ConfigurationManager as any).getDBFolderName = () => 'my.db';
+			try {
+				driver = new CommandDriver(fakeContext());
+				await addCustomTriggerRun(fakeContext());
+			} finally {
+				(ConfigurationManager as any).getDBFolderName = original;
+			}
+
+			const [run] = JSON.parse(read('.vscode/settings.json'))['dbFlux.customTriggerRuns'];
+			assert.strictEqual(run.runFile, `my.db/${tableSchema.SINGLE}/.hooks/post/010_demo.tables.sql`);
+			assert.match(`my.db/${tableSchema.SINGLE}/tables/emp.sql`, new RegExp(run.triggeringExpression));
+			assert.doesNotMatch(`myxdb/${tableSchema.SINGLE}/tables/emp.sql`, new RegExp(run.triggeringExpression));
+		});
+
+		test('is refused in a REST project and writes nothing', async () => {
+			writeProjectFiles(testWorkspaceRoot(), dbFlowRest());
+			driver = new CommandDriver(fakeContext());
+			const handler = await driver.register(registerAddCustomtriggerRunCommand);
+			await handler();
+			assert.deepStrictEqual(driver.run.warnings, ['dbFlux: Add Custom Trigger Run is not available in REST mode.']);
+			assert.ok(!exists('.vscode/settings.json'));
+		});
 
 		test('keeps the existing settings and trigger runs', async () => {
 			writeProject('MULTI', {

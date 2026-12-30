@@ -52,6 +52,10 @@
 - Fix: #89 Reset password is available in dbFlux projects too: it forgets the passwords you entered in this session, saved ones stay
 - Fix: #96 REST - a dbFlux project set up in the config panel is no longer treated as incomplete
 - Fix: #97 The Project Mode dropdown of the config panels is readable in a project without a saved mode
+- Fix: #139 A new dbFlow project is active right after Save & Initialize; before, the window had to be reloaded
+- Fix: #139 The export and test commands show the real error; before, every error was reported as a missing SQL client, in REST mode too
+- Fix: #139 With another name for the `db` folder (`dbFlux.mapping.dbFolder`), schema and object exports, the utPLSQL package commands and Add Custom Trigger Run use that folder
+- Chg: #139 Add Custom Trigger Run is not offered in REST mode, where triggers never run; `ctrl+alt+g` is bound only in dbFlux and dbFlow projects; the three Wrap Selection commands have different titles
 - Fix: The `OS-Time` line in the terminal no longer ends in `,5N` on macOS
 - Fix: #15 dbLock locks only files of the project below `db/` and `static/`; the button in the dbLock view says so for any other file. Unlock current File is offered for every file, so a lock set by accident can be removed
 - Fix: #16 A new, empty file is filled with the snippet dbFlux ships for its object type also without a PL/SQL extension, and never the file that was open before

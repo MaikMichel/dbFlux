@@ -24,6 +24,7 @@ function openWorkspaceRoot(): string {
 // commands that need a SQL*Net connection and are hidden and refused in REST projects
 const SQLNET_ONLY_COMMANDS = [
 	'dbFlux.runTriggerForCurrentFile',
+	'dbFlux.addCustomTriggerRun',
 	'dbFlux.executeTests',
 	'dbFlux.executeTestPackage',
 	'dbFlux.executeTestPackageWithCodeCoverage',

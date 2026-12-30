@@ -3,6 +3,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { ConfigurationManager, focusProblemPanel } from "../helper/ConfigurationManager";
+import { runWithSqlCli } from "../helper/SqlCli";
 import { getActiveFileUri, getApplicationIdFromPath, getPassword, getStaticReference, getWorkingFile, getWorkspaceRootPath, matchRuleShort, rtrim } from "../helper/utilities";
 import { configurationReady, AbstractBashTaskProvider, buildConnectionUser, getDBFolderPath, getDBSchemaFolders, getProjectInfos, IBashInfos, inferProjectMode, IProjectInfos } from "./AbstractBashTaskProvider";
 import { CompileTaskStore, setAdminPassword, setAdminUserName, setAppPassword } from "../stores/CompileTaskStore";
@@ -21,8 +22,6 @@ import { enableWarningsSetting } from "../helper/PlsqlWarnings";
 import { singleProxyCheck } from "../helper/SingleProxyCheck";
 import { refuseInRestMode } from "../helper/ModeGuard";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const which = require('which');
 
 interface OraTaskDefinition extends TaskDefinition {
   name:   string;
@@ -253,31 +252,14 @@ export function registerCompileSchemasCommand(projectInfos: IProjectInfos, conte
               return;
             }
 
-            const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST"
-              ? Promise.resolve()
-              : which(ConfigurationManager.getCliToUseForCompilation());
-
-            cliCheck.then(async () => {
+            void runWithSqlCli(projectInfos, async () => {
               await compileSchemasRequest.run({ compileOption: compileOption.label });
-            }, reportMissingCli).catch(reportCommandError);
+            });
           }
         }
       }
     }
   });
-}
-
-// only the which check of the SQL client ends here
-function reportMissingCli(e: unknown) {
-  LoggingService.logError(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`, e);
-  window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
-}
-
-// any other error of a command, shown once with its own message
-function reportCommandError(e: unknown) {
-  const message = `dbFlux: ${e instanceof Error ? e.message : String(e)}`;
-  LoggingService.logError(message, e);
-  window.showErrorMessage(message);
 }
 
 export function registerCompileFileCommand(projectInfos: IProjectInfos, context: ExtensionContext, commandKey: string = 'dbFlux.compileFile') {
@@ -341,11 +323,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
         || (!insideSetup
           && appPasswordAvailable)) {
 
-        const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST"
-          ? Promise.resolve()
-          : which(ConfigurationManager.getCliToUseForCompilation());
-
-        cliCheck.then(async () => {
+        void runWithSqlCli(projectInfos, async () => {
 
 
           let compilable = true;
@@ -519,7 +497,7 @@ export function registerCompileFileCommand(projectInfos: IProjectInfos, context:
               window.showWarningMessage('Current filetype or location is not supported by dbFlux ...');
             }
           }
-        }, reportMissingCli).catch(reportCommandError);
+        });
 
 
 

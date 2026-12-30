@@ -31,7 +31,7 @@ The commands that exist only as buttons or menu items of a view are not listed h
 | Run SQL+ | | not over REST | `dbFlux.run.SQLplus` |
 | Run SQLcl | | not over REST | `dbFlux.run.SQLcl` |
 | [Run trigger for current File](../guides/triggers-and-hooks.md#run-only-the-triggers) | | not over REST | `dbFlux.runTriggerForCurrentFile` |
-| [Add Custom Trigger Run](../guides/triggers-and-hooks.md) | | | `dbFlux.addCustomTriggerRun` |
+| [Add Custom Trigger Run](../guides/triggers-and-hooks.md) | | not over REST | `dbFlux.addCustomTriggerRun` |
 | [Add .hook file](../guides/triggers-and-hooks.md#add-a-hook-for-dbflow) | | | `dbFlux.addHookFile` |
 | [Create Object](../guides/create-objects.md) | ++ctrl+alt+c++ | | `dbFlux.createObjectWizard` |
 | [Create ObjectType Snippet](../guides/create-objects.md#change-what-new-files-contain) | | | `dbFlux.createObjectTypeSnippet` |
@@ -48,8 +48,8 @@ The commands that exist only as buttons or menu items of a view are not listed h
 | [Write package name.selection to ClipBoard](../guides/editor-helpers.md#copy-a-name-with-its-package) | ++ctrl+alt+a++ | packages, types and tables | `dbFlux.copySelectionWithFilenameToClipBoard` |
 | [Goto folder](../guides/editor-helpers.md#go-to-a-folder) | ++ctrl+alt+g++ | | `dbFlux.gotoToFolder` |
 | [Wrap Selection with Logging Method](../guides/editor-helpers.md#log-a-variable) | ++ctrl+alt+w++ ++ctrl+alt+w++ | replaces the selection; in every folder | `dbFlux.wrapLogSelection` |
-| [Wrap Selection with Logging Method](../guides/editor-helpers.md#log-a-variable) | ++ctrl+alt+w++ ++ctrl+alt+down++ | below the line; in every folder | `dbFlux.wrapLogSelection.down` |
-| [Wrap Selection with Logging Method](../guides/editor-helpers.md#log-a-variable) | ++ctrl+alt+w++ ++ctrl+alt+up++ | above the line; in every folder | `dbFlux.wrapLogSelection.up` |
+| [Wrap Selection with Logging Method (below the line)](../guides/editor-helpers.md#log-a-variable) | ++ctrl+alt+w++ ++ctrl+alt+down++ | in every folder | `dbFlux.wrapLogSelection.down` |
+| [Wrap Selection with Logging Method (above the line)](../guides/editor-helpers.md#log-a-variable) | ++ctrl+alt+w++ ++ctrl+alt+up++ | in every folder | `dbFlux.wrapLogSelection.up` |
 | [Add Table to Column-Viewer](../guides/column-viewer.md#add-a-table) | | choose from a list | `dbflux.showTableDetails.treeview.add_item` |
 | [Add Table to Column-Viewer](../guides/column-viewer.md#add-a-table) | ++ctrl+shift+t++ | the open file or the selection | `dbflux.showTableDetails.treeview.add_item_context` |
 | [Add Column-Snippet](../guides/column-viewer.md#insert-columns-with-a-snippet) | | | `dbflux.showTableDetails.addColumnSnippet` |

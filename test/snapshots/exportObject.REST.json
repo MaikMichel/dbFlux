@@ -7,6 +7,7 @@
     "DBFLOW_DBPASS": "{{REST_BASIC_B64}}",
     "DBFLOW_DBTNS": null,
     "DBFLOW_DBUSER": "",
+    "DBFLOW_DB_FOLDER": "db",
     "DBFLOW_EXP_FNAME": "demo_pkg.pks",
     "DBFLOW_EXP_FOLDER": "sources/packages",
     "DBFLOW_EXP_GRANTS_W_OBJ": "false",

@@ -198,8 +198,8 @@ The [command reference](https://maikmichel.github.io/dbFlux/reference/commands/)
 | Write package name.selection to ClipBoard | `ctrl+alt+a` |
 | Goto folder | `ctrl+alt+g` |
 | Wrap Selection with Logging Method | `ctrl+alt+w ctrl+alt+w` |
-| Wrap Selection with Logging Method | `ctrl+alt+w ctrl+alt+down` |
-| Wrap Selection with Logging Method | `ctrl+alt+w ctrl+alt+up` |
+| Wrap Selection with Logging Method (below the line) | `ctrl+alt+w ctrl+alt+down` |
+| Wrap Selection with Logging Method (above the line) | `ctrl+alt+w ctrl+alt+up` |
 | Add Table to Column-Viewer | |
 | Add Table to Column-Viewer | `ctrl+shift+t` |
 | Add Column-Snippet | |

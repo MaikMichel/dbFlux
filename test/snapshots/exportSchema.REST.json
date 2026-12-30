@@ -7,6 +7,7 @@
     "DBFLOW_DBPASS": "{{REST_BASIC_B64}}",
     "DBFLOW_DBTNS": null,
     "DBFLOW_DBUSER": "",
+    "DBFLOW_DB_FOLDER": "db",
     "DBFLOW_EXP_GRANTS_W_OBJ": "false",
     "DBFLOW_REST_ALLOW_HTTP": "FALSE",
     "DBFLOW_REST_APP_SCHEMA": "DEMO",

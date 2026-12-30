@@ -6,18 +6,14 @@ import * as Handlebars from "handlebars";
 import { getPassword, getWorkingFile, getWorkspaceRootPath, matchRuleShort } from "../helper/utilities";
 import { configurationReady, AbstractBashTaskProvider, getDBSchemaFolders, getDBUserFromPath, getProjectInfos, IBashInfos, IProjectInfos, refuseDoubleQuotePassword } from "./AbstractBashTaskProvider";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
+import { runWithSqlCli } from "../helper/SqlCli";
 import { TestTaskStore } from "../stores/TestTaskStore";
 import { TestMode, testRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "fs";
 
 import { parse } from "junit2json";
-import { LoggingService } from "../helper/LoggingService";
 import { refuseInRestMode } from "../helper/ModeGuard";
-
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const which = require('which');
 
 interface TestTaskDefinition extends TaskDefinition {
   name: TestMode;
@@ -161,14 +157,12 @@ export function registerExecuteTestPackageCommand(projectInfos: IProjectInfos, c
 
 
         if (extensionAllowed.map(ext => ext.toLowerCase()).includes(fileExtension.toLowerCase()) && (insideTests)) {
-          which(ConfigurationManager.getCliToUseForCompilation()).then(async () => {
+          void runWithSqlCli(projectInfos, async () => {
             TestTaskStore.getInstance().selectedSchemas = [ConfigurationManager.getDBFolderName() + "/" + getDBUserFromPath(fileName, projectInfos)];
             TestTaskStore.getInstance().fileName = fileName;
             TestTaskStore.getInstance().selectedMethod = methodName;
 
-            testRequest.run({ mode: "executeTestPackage" });
-          }).catch(() => {
-            window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
+            await testRequest.run({ mode: "executeTestPackage" });
           });
         } else {
           window.showWarningMessage('Current filetype is not supported by dbFlux ...');
@@ -198,17 +192,15 @@ export function registerExecuteTestPackageCommandWithCodeCoverage(projectInfos: 
 
 
         if (extensionAllowed.map(ext => ext.toLowerCase()).includes(fileExtension.toLowerCase()) && (insideTests)) {
-          which(ConfigurationManager.getCliToUseForCompilation()).then(async () => {
+          void runWithSqlCli(projectInfos, async () => {
             TestTaskStore.getInstance().selectedSchemas = [ConfigurationManager.getDBFolderName() + "/" + getDBUserFromPath(fileName, projectInfos)];
             TestTaskStore.getInstance().fileName = fileName;
             TestTaskStore.getInstance().selectedMethod = "";
             TestTaskStore.getInstance().targetPackage = (await getTargetPackages())?.join('|');
 
             if (TestTaskStore.getInstance().targetPackage) {
-              testRequest.run({ mode: "executeTestPackageWithCodeCoverage" });
+              await testRequest.run({ mode: "executeTestPackageWithCodeCoverage" });
             }
-          }).catch((e:any) => {
-            window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path! ${e}`);
           });
         } else {
           window.showWarningMessage('Current filetype is not supported by dbFlux ...');
@@ -251,11 +243,8 @@ export function registerExecuteTestsTaskCommand(projectInfos: IProjectInfos, con
         }
 
         if (schemaSelected) {
-          which(ConfigurationManager.getCliToUseForCompilation()).then(async () => {
+          void runWithSqlCli(projectInfos, async () => {
             await testRequest.run({ mode: "executeTests" });
-          }).catch((error: any) => {
-            LoggingService.logError(error, error);
-            window.showErrorMessage(`dbFlux: No executable ${ConfigurationManager.getCliToUseForCompilation()} found on path!`);
           });
         }
       }

@@ -9,10 +9,8 @@ import { commands, ExtensionContext, ShellExecution, Task, TaskDefinition, TaskP
 import { exportAPEXPluginRequest, exportAPEXRequest } from "../stores/TaskRunRequest";
 import { setAppPassword } from "../stores/CompileTaskStore";
 import { ConfigurationManager } from "../helper/ConfigurationManager";
-import { LoggingService } from "../helper/LoggingService";
+import { runWithSqlCli } from "../helper/SqlCli";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const which = require('which');
 
 interface ExportTaskDefinition extends TaskDefinition {
   name: string;
@@ -198,8 +196,7 @@ export function registerExportAPEXCommand(projectInfos: IProjectInfos, context: 
         return;
       }
 
-      const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST" ? Promise.resolve() : which('sql');
-      cliCheck.then(async () => {
+      void runWithSqlCli(projectInfos, async () => {
         const hasDbPasses = projectInfos.dbPasses && Object.keys(projectInfos.dbPasses).length > 0;
         const showWildCard = (!projectInfos.isFlexMode || !(hasDbPasses));
 
@@ -212,9 +209,7 @@ export function registerExportAPEXCommand(projectInfos: IProjectInfos, context: 
         } else {
           window.setStatusBarMessage('dbFlux: No Application found or selected', 2000);
         }
-      }).catch(() => {
-        window.showErrorMessage('dbFlux: No executable "sql" found on path!');
-      });
+      }, 'sql');
     }
   });
 };
@@ -228,27 +223,17 @@ export function registerExportAPEXPluginCommand(projectInfos: IProjectInfos, con
         return;
       }
 
-      const cliCheck: Promise<unknown> = projectInfos.dbConnMode === "REST" ? Promise.resolve() : which('sql');
-      cliCheck.then(async () => {
-        try {
+      void runWithSqlCli(projectInfos, async () => {
+        const pluginFolder = await ExportTaskStore.getInstance().getAppPlugID(projectInfos, false);
 
-          const pluginFolder = await ExportTaskStore.getInstance().getAppPlugID(projectInfos, false);
-
-          if (pluginFolder !== undefined) {
-
-            if (await setAppPassword(projectInfos, context, pluginFolder)) {
-              await exportAPEXPluginRequest.run({ pluginFolder });
-            }
-          } else {
-            window.setStatusBarMessage('dbFlux: No Plugin found or selected', 2000);
+        if (pluginFolder !== undefined) {
+          if (await setAppPassword(projectInfos, context, pluginFolder)) {
+            await exportAPEXPluginRequest.run({ pluginFolder });
           }
-        } catch (err) {
-          LoggingService.logError(err+"", err);
-          window.showErrorMessage(err+"");
+        } else {
+          window.setStatusBarMessage('dbFlux: No Plugin found or selected', 2000);
         }
-      }).catch(() => {
-        window.showErrorMessage('dbFlux: No executable "sql" found on path!');
-      });
+      }, 'sql');
     }
 
   });

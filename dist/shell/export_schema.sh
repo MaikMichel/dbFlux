@@ -9,6 +9,9 @@ source "${SCRIPT_DIR}/_lib.sh"
 # initialze session vars like NLS or JAVA_TOOL_OPTIONS
 initialize_session;
 
+# setting dbFlux.mapping.dbFolder
+DB_FOLDER="${DBFLOW_DB_FOLDER:-db}"
+
 ######################################################
 
 printf "${CLR_LBLUE}Connection:${NC}      ${WHITE}${DBFLOW_DBUSER}/${DBFLOW_DBTNS}${NC}\n"
@@ -18,7 +21,7 @@ printf "${CLR_LBLUE}Type:${NC}            ${WHITE}${DBFLOW_EXP_FOLDER}${NC}\n"
 printf "${CLR_LBLUE}Object:${NC}          ${WHITE}${DBFLOW_EXP_FNAME}${NC}\n"
 printf "${CLR_LBLUE}Grant w.Objects:${NC} ${WHITE}${DBFLOW_EXP_GRANTS_W_OBJ}${NC}\n"
 echo
-printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Schema ${DBFLOW_SCHEMA} to db/${DBFLOW_SCHEMA_NEW} ${NC}\n"
+printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> exporting Schema ${DBFLOW_SCHEMA} to ${DB_FOLDER}/${DBFLOW_SCHEMA_NEW} ${NC}\n"
 printf "${CLR_LBLUE}$(date '+%d.%m.%Y %H:%M:%S') >> ... this may take a while ${NC}\n"
 
 ANOFUNCTIONS=$( cat "${SCRIPT_DIR}/../sql/export_anonymous_function.sql" )
@@ -33,7 +36,7 @@ if [[ ${DBFLOW_SQLCLI} == "sqlplus" ]]; then
     PREPSTMT=":contents :=  to_base64(get_zip(p_folder => '${DBFLOW_EXP_FOLDER}', p_file_name => '${DBFLOW_EXP_FNAME}', p_grant_with_object => ${DBFLOW_EXP_GRANTS_W_OBJ}));"
   fi
 
-  sqlplus -s -l ${DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS} << EOF > db/"${DBFLOW_SCHEMA}".zip.base64
+  sqlplus -s -l ${DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS} << EOF > "${DB_FOLDER}/${DBFLOW_SCHEMA}".zip.base64
     set verify off
     set scan off
     set feedback off
@@ -74,7 +77,7 @@ else
     PREPSTMT="v_content := to_base64(get_zip(p_folder => '${DBFLOW_EXP_FOLDER}', p_file_name => '${DBFLOW_EXP_FNAME}', p_grant_with_object => ${DBFLOW_EXP_GRANTS_W_OBJ}));"
   fi
 
-    sql -s -l ${DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS} << EOF > db/"${DBFLOW_SCHEMA}".zip.base64
+    sql -s -l ${DBFLOW_DBUSER}/'"'"${DBFLOW_DBPASS}"'"'@${DBFLOW_DBTNS} << EOF > "${DB_FOLDER}/${DBFLOW_SCHEMA}".zip.base64
     set verify off
     set scan off
     set feedback off
@@ -108,4 +111,4 @@ EOF
 fi
 
 # unpack_export stops the script when the client printed no readable archive
-unpack_export "db/${DBFLOW_SCHEMA}" "db/${DBFLOW_SCHEMA_NEW}" "schema file" || exit 1
+unpack_export "${DB_FOLDER}/${DBFLOW_SCHEMA}" "${DB_FOLDER}/${DBFLOW_SCHEMA_NEW}" "schema file" || exit 1

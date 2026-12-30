@@ -23,6 +23,7 @@ const modeKeys = ['isRestMode', 'isSingleMode', 'isDbFlowFlexMode', 'isDBFluxMod
 
 // every command whose enablement (or command palette when) uses a mode key, and where its refusal is tested
 const gatedCommands: Record<string, string> = {
+	'dbFlux.addCustomTriggerRun': 'REST: scaffolding.test.ts',
 	'dbFlux.runTriggerForCurrentFile': 'REST: restModeGuard.test.ts',
 	'dbFlux.executeTests': 'REST: restModeGuard.test.ts',
 	'dbFlux.executeTestPackage': 'REST: restModeGuard.test.ts',

@@ -1,5 +1,7 @@
 import * as assert from 'assert';
 import * as vscode from 'vscode';
+import { isInTestFolder } from '../../../extension';
+import { stubMessages } from '../../helpers/commandDriver';
 import { ViewFileDecorationProvider } from '../../../provider/ViewFileDecorationProvider';
 import { DBLockTreeView } from '../../../ui/DBLockTreeView';
 import { ConfigurationManager } from '../../../helper/ConfigurationManager';
@@ -137,6 +139,46 @@ suite('Reload dbFlux', () => {
       }
     });
   }
+
+  // #139: createDBFlow runs in a folder dbFlux is not active in yet
+  test('the end of createDBFlow activates a new dbFlow project', async () => {
+    const ext = vscode.extensions.getExtension('MaikMichel.dbflow');
+    assert.ok(ext, 'extension must be present');
+    await ext.activate();
+    clearTestWorkspace();
+    await vscode.commands.executeCommand('dbFlux.reloadExtension');
+    const active = async () => (await vscode.commands.getCommands(true)).includes('dbFlux.compileFile');
+    assert.strictEqual(await active(), false, 'not active without a project');
+
+    const messages = stubMessages();
+    try {
+      writeProjectFiles(testWorkspaceRoot(), dbFlowSqlnetSingle());
+      await vscode.tasks.executeTask(new vscode.Task({ type: 'dbFlux', name: 'createDBFlow' }, vscode.TaskScope.Workspace, 'createDBFlow', 'dbFlux',
+        new vscode.ShellExecution('true')));
+      for (let i = 0; i < 100 && !(await active()); i++) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      assert.strictEqual(await active(), true, 'the project commands are registered');
+      assert.deepStrictEqual(messages.infos, ['dbFlow Project initialized, reloading extension settings']);
+    } finally {
+      messages.dispose();
+      clearTestWorkspace();
+      await vscode.commands.executeCommand('dbFlux.reloadExtension');
+    }
+  }).timeout(20000);
+
+  test('the utPLSQL package commands follow the name of the db folder', () => {
+    const original = ConfigurationManager.getDBFolderName;
+    try {
+      assert.ok(isInTestFolder('db/demo/tests/packages/test_demo.pks'));
+      assert.ok(!isInTestFolder('db/demo/sources/packages/demo.pks'));
+      (ConfigurationManager as any).getDBFolderName = () => 'database';
+      assert.ok(isInTestFolder('database/demo/tests/packages/test_demo.pks'));
+      assert.ok(!isInTestFolder('db/demo/tests/packages/test_demo.pks'));
+    } finally {
+      (ConfigurationManager as any).getDBFolderName = original;
+    }
+  });
 
   // #45: the commands hidden by "dbLockEnabled" and "isDBFluxMode" are refused by not being registered at all
   test('with a dbFlow project and dbLock disabled, the dbLock and dbFlux-only commands are not registered', async () => {
