@@ -85,3 +85,7 @@ _Avoid_: env fixture, golden file
 **Upload snapshot**:
 The recorded SQL file that dbFlux writes to upload a static or plugin file, with the minified versions in it. The environment snapshot of that command only names the file. Level A checks that dbFlux still writes it; level C runs it.
 _Avoid_: upload fixture, golden file
+
+**Setup snapshot**:
+The recorded setup scripts (users, workspace, install) that dbFlux writes for a new dbFlux project. Level A checks that dbFlux still writes them; level C runs them.
+_Avoid_: setup fixture, golden file

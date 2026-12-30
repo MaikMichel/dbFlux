@@ -10,7 +10,7 @@ Most functionality is exposed as VS Code tasks of type `dbFlux`. Providers exten
 
 Connection users depend on the project mode (`buildConnectionUser`). In SINGLE mode `DB_APP_USER` always wins: every schema folder connects as plain `DB_APP_USER` without a proxy, and per-schema secrets are ignored. In MULTI and FLEX mode a schema folder connects as `DB_APP_USER[schema]`, or directly as `schema` when a `dbFlux_[SCHEMA]_PWD` secret exists. Always look up the password for the connecting user, not the folder name. Known breaking change: older SINGLE projects that relied on a proxy (for example `deploy_user[myschema]`) now connect as plain `DB_APP_USER`, including dbFlux projects without a stored mode that are detected as SINGLE. This is intended.
 
-When no project mode is stored, `inferProjectMode` detects it from the schema folders under `db/` (one folder matching the APP schema = SINGLE, three folders matching DATA/LOGIC/APP = MULTI, no readable folder = SINGLE, otherwise FLEX). The detected mode is not saved automatically.
+When no project mode is stored, `inferProjectMode` detects it from the schema folders under `db/` (one folder matching the APP schema = SINGLE, three folders matching DATA/LOGIC/APP = MULTI, with no readable folder the configured schemas decide: three different ones = MULTI, two = FLEX, else SINGLE; otherwise FLEX). The detected mode is not saved automatically.
 
 ## Build, Test, and Development Commands
 

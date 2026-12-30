@@ -40,7 +40,7 @@ Critical providers:
 - `CompileTaskProvider` → `deploy.sh` or `rest_compile.sh` (PL/SQL compile / REST upload)
 - `ExportTaskProvider` → `export_app.sh` (APEX export)
 - `RestTaskProvider` → `export_rest.sh` (REST export)
-- `TestTaskProvider` → `compile.sh` (utPLSQL)
+- `TestTaskProvider` → `test.sh` (utPLSQL)
 - `GenerateDBFlowProjectProvider` → `create_dbflow.sh` (project scaffolding)
 
 ### Schema / Connection Resolution
@@ -82,7 +82,7 @@ Connection modes:
 
 ### Shell Scripts
 
-All business logic for DB interaction lives in `dist/shell/`. TypeScript providers are thin wrappers that set up the environment and launch the correct script. The scripts ship in the VSIX as they are (they are not in `src/`).
+Everything that runs as a task against the DB lives in `dist/shell/`. The one exception is a silent background check that is no task: the leftover proxy check (`src/helper/SingleProxyCheck.ts`) queries from TypeScript. TypeScript providers are thin wrappers that set up the environment and launch the correct script. The scripts ship in the VSIX as they are (they are not in `src/`).
 
 ## Key Files
 
