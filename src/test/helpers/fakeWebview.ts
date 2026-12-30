@@ -1,10 +1,11 @@
+import * as vm from 'vm';
 import * as vscode from 'vscode';
 
 import { waitUntil } from './testProject';
 
 // Webview panels for the level A tests of the config panels and the REST compile guide:
 // window.createWebviewPanel returns a fake panel, so a test can read the html the extension
-// rendered and send the messages the page would post (the page's script never runs).
+// rendered and send the messages the page would post (the page's script runs only in runPage).
 
 export interface IFakeWebviewPanel {
 	viewType: string;
@@ -19,6 +20,40 @@ export interface IFakeWebviewPanel {
 	// a message from the page, as the script would post it; resolves when the extension has handled it
 	send(message: unknown): Promise<void>;
 	dispose(): void;
+}
+
+export interface IPage {
+	value(id: string): string;
+	// sets a field like the user does and runs its onchange handler
+	change(id: string, value: string, handler: string): void;
+}
+
+// Runs the script of a rendered page against its form fields, just enough DOM for the config panels.
+export function runPage(html: string): IPage {
+	const unescape = (text: string) => text.replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+	const elements = new Map<string, { value: string, checked: boolean, disabled: boolean, style: Record<string, string>, textContent: string }>();
+	for (const [tag, id] of html.matchAll(/<[a-z]+\b[^>]*\bid="([^"]+)"[^>]*>/g)) {
+		let value = /\bvalue="([^"]*)"/.exec(tag)?.[1] ?? '';
+		if (tag.startsWith('<select')) {
+			const from = html.indexOf(tag);
+			const options = [...html.slice(from, html.indexOf('</select>', from)).matchAll(/<option value="([^"]*)"([^>]*)>/g)];
+			value = (options.find(option => /\bselected\b/.test(option[2])) ?? options[0])[1];
+		}
+		elements.set(id, { value: unescape(value), checked: /\schecked\b/.test(tag), disabled: false, style: {}, textContent: '' });
+	}
+	const context = vm.createContext({
+		acquireVsCodeApi: () => ({ postMessage: () => undefined }),
+		document: { getElementById: (id: string) => elements.get(id) ?? null },
+		window: { addEventListener: () => undefined },
+	});
+	vm.runInContext(/<script[^>]*>([\s\S]*)<\/script>/.exec(html)![1], context);
+	return {
+		value: id => elements.get(id)!.value,
+		change: (id, value, handler) => {
+			elements.get(id)!.value = value;
+			vm.runInContext(`${handler}()`, context);
+		},
+	};
 }
 
 export class FakeWebviews {
